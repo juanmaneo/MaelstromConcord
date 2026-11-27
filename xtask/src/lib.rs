@@ -3,7 +3,7 @@ use std::process::Command;
 
 pub mod upstream_build;
 
-pub const USAGE: &str = "Usage: cargo xtask <command>\n\nCommands:\n  oracle    Build the Alliance + Coriolis Oracle image with Podman and Nix\n  upstream  Build the pinned upstream suites with Podman and Nix\n  test      Run the Rust workspace test suite\n  coverage  Require 100% file, line, region, and function coverage\n";
+pub const USAGE: &str = "Usage: cargo xtask <command>\n\nCommands:\n  oracle    Build the Alliance + Coriolis Oracle image with Podman and Nix\n  upstream  Build the pinned upstream suites with Podman and Nix\n  test      Run the Rust workspace test suite\n  coverage  Generate a report and require 100% coverage\n  gate      Run the strict 100% coverage gate\n";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandSpec {
@@ -79,7 +79,7 @@ fn command_for(task: &str, workspace_root: &Path) -> Result<CommandSpec, String>
             ][..],
         ),
         "test" => ("cargo", &["test", "--workspace", "--all-targets"][..]),
-        "coverage" => (
+        "coverage" | "gate" => (
             "cargo",
             &[
                 "llvm-cov",
@@ -100,7 +100,7 @@ fn command_for(task: &str, workspace_root: &Path) -> Result<CommandSpec, String>
     };
 
     let mut command = CommandSpec::new(program, args, workspace_root);
-    if task == "coverage" {
+    if matches!(task, "coverage" | "gate") {
         command.coverage_report = Some(workspace_root.join("target/coverage.json"));
     }
     Ok(command)
@@ -284,35 +284,37 @@ mod tests {
     }
 
     #[test]
-    fn coverage_task_requires_full_file_line_region_and_function_coverage() {
-        let args = ["coverage".to_owned()];
-        let result = dispatch(&args, Path::new("/repo"), &mut |spec| {
-            assert_eq!(spec.program, "cargo");
-            assert_eq!(
-                spec.args,
-                &[
-                    "llvm-cov",
-                    "--workspace",
-                    "--all-targets",
-                    "--json",
-                    "--output-path",
-                    "target/coverage.json",
-                    "--fail-under-lines",
-                    "100",
-                    "--fail-under-regions",
-                    "100",
-                    "--fail-under-functions",
-                    "100",
-                ]
-            );
-            assert_eq!(
-                spec.coverage_report,
-                Some(Path::new("/repo/target/coverage.json").to_path_buf())
-            );
-            Ok(())
-        });
+    fn coverage_and_gate_tasks_require_full_file_line_region_and_function_coverage() {
+        for task in ["coverage", "gate"] {
+            let args = [task.to_owned()];
+            let result = dispatch(&args, Path::new("/repo"), &mut |spec| {
+                assert_eq!(spec.program, "cargo");
+                assert_eq!(
+                    spec.args,
+                    &[
+                        "llvm-cov",
+                        "--workspace",
+                        "--all-targets",
+                        "--json",
+                        "--output-path",
+                        "target/coverage.json",
+                        "--fail-under-lines",
+                        "100",
+                        "--fail-under-regions",
+                        "100",
+                        "--fail-under-functions",
+                        "100",
+                    ]
+                );
+                assert_eq!(
+                    spec.coverage_report,
+                    Some(Path::new("/repo/target/coverage.json").to_path_buf())
+                );
+                Ok(())
+            });
 
-        assert_eq!(result, Ok(()));
+            assert_eq!(result, Ok(()));
+        }
     }
 
     #[test]

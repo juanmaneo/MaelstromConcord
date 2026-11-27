@@ -10,13 +10,30 @@ Repository task automation is implemented in Rust and exposed through Cargo's `x
 - `cargo xtask oracle` builds the Oracle image, including both pinned suites.
 - `cargo xtask upstream` builds the upstream stage containing the source checkouts and installed suites.
 - `cargo xtask test` runs every workspace test target.
-- `cargo xtask coverage` requires 100% per-file line, total line, region, and function coverage. It verifies each file's exact covered-line count from llvm-cov JSON because cargo-llvm-cov 0.9.1's `--fail-under-file-lines 100` rejects even files at exactly 100%.
+- `cargo xtask coverage` and `cargo xtask gate` enforce 100% per-file line, total line, region, and function coverage. The gate verifies each file's exact covered-line count from llvm-cov JSON because cargo-llvm-cov 0.9.1's `--fail-under-file-lines 100` rejects even files at exactly 100%.
 
 The `Dockerfile` starts from `docker.io/nixos/nix:2.36.0` and uses the locked Nixpkgs inputs in
 `flake.lock` to build Alliance and Coriolis. Podman/Buildah's normal layer cache reuses the Nix
 package environment and upstream source layers; no prebuilt local Oracle image is required. The
 Rust `upstream-builder` validates the Alliance installer result, tolerating only the known failure
 in deprecated `nero`, then builds Coriolis.
+
+## License
+
+This repository's code is licensed under the GNU Lesser General Public License, version 3.0 or later
+(LGPL-3.0-or-later); see [`LICENSE`](LICENSE). LGPL-3.0 incorporates the terms of GPL-3.0, available
+in [`COPYING`](COPYING). The Alliance v5.1.1 and Coriolis v2.5.4 upstream projects remain subject to
+their own copyright and license notices. In particular, Alliance includes LGPL-licensed base libraries.
+
+## Acknowledgments
+
+I gratefully acknowledge LIP6 and the teachers who taught me while I was a student at Université
+Pierre et Marie Curie (UPMC). Their teaching inspired this project, which I offer as a tribute to
+them and to LIP6's contributions to open-source electronic design automation.
+
+A fun personal footnote: I am still credited upstream in Coriolis's
+[`hurricane/src/analog/TransistorPair.cpp`](https://github.com/lip6/coriolis/blob/v2.5.4/hurricane/src/analog/TransistorPair.cpp)
+author header—a fitting reminder of my connection to LIP6.
 
 Build the complete Oracle image with Podman:
 
