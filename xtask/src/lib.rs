@@ -10,6 +10,7 @@ pub struct CommandSpec {
     pub program: &'static str,
     pub args: &'static [&'static str],
     pub cwd: PathBuf,
+    pub coverage_report: Option<PathBuf>,
 }
 
 impl CommandSpec {
@@ -18,6 +19,7 @@ impl CommandSpec {
             program,
             args,
             cwd: cwd.to_path_buf(),
+            coverage_report: None,
         }
     }
 }
@@ -83,8 +85,9 @@ fn command_for(task: &str, workspace_root: &Path) -> Result<CommandSpec, String>
                 "llvm-cov",
                 "--workspace",
                 "--all-targets",
-                "--fail-under-file-lines",
-                "100",
+                "--json",
+                "--output-path",
+                "target/coverage.json",
                 "--fail-under-lines",
                 "100",
                 "--fail-under-regions",
@@ -96,7 +99,11 @@ fn command_for(task: &str, workspace_root: &Path) -> Result<CommandSpec, String>
         unknown => return Err(format!("unknown xtask command: {unknown}\n\n{USAGE}")),
     };
 
-    Ok(CommandSpec::new(program, args, workspace_root))
+    let mut command = CommandSpec::new(program, args, workspace_root);
+    if task == "coverage" {
+        command.coverage_report = Some(workspace_root.join("target/coverage.json"));
+    }
+    Ok(command)
 }
 
 pub fn execute_command(spec: &CommandSpec) -> Result<(), String> {
@@ -106,14 +113,61 @@ pub fn execute_command(spec: &CommandSpec) -> Result<(), String> {
         .status()
         .map_err(|error| format!("could not run {}: {error}", spec.program))?;
 
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!(
+    if !status.success() {
+        return Err(format!(
             "{} {:?} exited with {status}",
             spec.program, spec.args
-        ))
+        ));
     }
+
+    if let Some(report_path) = &spec.coverage_report {
+        let report = std::fs::read_to_string(report_path).map_err(|error| {
+            format!(
+                "could not read per-file coverage report {}: {error}",
+                report_path.display()
+            )
+        })?;
+        verify_file_line_coverage(&report)?;
+    }
+
+    Ok(())
+}
+
+fn verify_file_line_coverage(report: &str) -> Result<(), String> {
+    let report: serde_json::Value = serde_json::from_str(report)
+        .map_err(|error| format!("could not parse per-file coverage report: {error}"))?;
+    let exports = report["data"]
+        .as_array()
+        .ok_or_else(|| "per-file coverage report has no data array".to_owned())?;
+    let mut file_count = 0;
+
+    for export in exports {
+        let files = export["files"]
+            .as_array()
+            .ok_or_else(|| "per-file coverage report has no files array".to_owned())?;
+        for file in files {
+            let filename = file["filename"].as_str().unwrap_or("<unknown>");
+            let lines = &file["summary"]["lines"];
+            let count = lines["count"]
+                .as_u64()
+                .ok_or_else(|| format!("coverage report has no line count for {filename}"))?;
+            let covered = lines["covered"].as_u64().ok_or_else(|| {
+                format!("coverage report has no covered-line count for {filename}")
+            })?;
+            if covered != count {
+                return Err(format!(
+                    "file line coverage is {covered}/{count} for {filename}; required 100%"
+                ));
+            }
+            file_count += 1;
+        }
+    }
+
+    if file_count == 0 {
+        return Err("per-file coverage report contains no files".to_owned());
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -180,6 +234,7 @@ mod tests {
                         ".",
                     ],
                     cwd: workspace_root.clone(),
+                    coverage_report: None,
                 }
             );
             Ok(())
@@ -239,8 +294,9 @@ mod tests {
                     "llvm-cov",
                     "--workspace",
                     "--all-targets",
-                    "--fail-under-file-lines",
-                    "100",
+                    "--json",
+                    "--output-path",
+                    "target/coverage.json",
                     "--fail-under-lines",
                     "100",
                     "--fail-under-regions",
@@ -248,6 +304,10 @@ mod tests {
                     "--fail-under-functions",
                     "100",
                 ]
+            );
+            assert_eq!(
+                spec.coverage_report,
+                Some(Path::new("/repo/target/coverage.json").to_path_buf())
             );
             Ok(())
         });
@@ -286,5 +346,109 @@ mod tests {
         let spec = CommandSpec::new("/bin/false", &[], Path::new("."));
         let error = execute_command(&spec).expect_err("nonzero command should fail");
         assert!(error.contains("exited with exit status"));
+    }
+
+    #[test]
+    fn execute_command_validates_a_successful_coverage_report() {
+        let report_path = std::env::temp_dir().join(format!(
+            "maelstrom-concord-coverage-{}.json",
+            std::process::id()
+        ));
+        std::fs::write(
+            &report_path,
+            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":2}}}]}]}"#,
+        )
+        .expect("coverage fixture should be written");
+        let mut spec = CommandSpec::new("/bin/true", &[], Path::new("."));
+        spec.coverage_report = Some(report_path.clone());
+
+        assert_eq!(execute_command(&spec), Ok(()));
+        std::fs::remove_file(report_path).expect("coverage fixture should be removed");
+    }
+
+    #[test]
+    fn execute_command_reports_a_missing_coverage_report() {
+        let report_path = std::env::temp_dir().join(format!(
+            "maelstrom-concord-missing-coverage-{}.json",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&report_path);
+        let mut spec = CommandSpec::new("/bin/true", &[], Path::new("."));
+        spec.coverage_report = Some(report_path);
+
+        let error = execute_command(&spec).expect_err("missing report should fail");
+        assert!(error.contains("could not read per-file coverage report"));
+    }
+
+    #[test]
+    fn execute_command_rejects_uncovered_files_in_a_coverage_report() {
+        let report_path = std::env::temp_dir().join(format!(
+            "maelstrom-concord-uncovered-coverage-{}.json",
+            std::process::id()
+        ));
+        std::fs::write(
+            &report_path,
+            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":1}}}]}]}"#,
+        )
+        .expect("coverage fixture should be written");
+        let mut spec = CommandSpec::new("/bin/true", &[], Path::new("."));
+        spec.coverage_report = Some(report_path.clone());
+
+        let error = execute_command(&spec).expect_err("uncovered file should fail");
+        assert!(error.contains("1/2 for src/lib.rs"));
+        std::fs::remove_file(report_path).expect("coverage fixture should be removed");
+    }
+
+    #[test]
+    fn file_line_coverage_accepts_exactly_fully_covered_files() {
+        let report = r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":2}}}]}]}"#;
+        assert_eq!(super::verify_file_line_coverage(report), Ok(()));
+    }
+
+    #[test]
+    fn file_line_coverage_rejects_any_uncovered_line() {
+        let report = r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":3,"covered":2}}}]}]}"#;
+        let error =
+            super::verify_file_line_coverage(report).expect_err("uncovered line should fail");
+        assert!(error.contains("2/3 for src/lib.rs"));
+    }
+
+    #[test]
+    fn file_line_coverage_rejects_invalid_json_and_missing_data() {
+        assert!(
+            super::verify_file_line_coverage("not json")
+                .expect_err("invalid JSON should fail")
+                .contains("could not parse")
+        );
+        assert_eq!(
+            super::verify_file_line_coverage("{}"),
+            Err("per-file coverage report has no data array".to_owned())
+        );
+    }
+
+    #[test]
+    fn file_line_coverage_rejects_missing_file_arrays_and_empty_reports() {
+        assert_eq!(
+            super::verify_file_line_coverage(r#"{"data":[{}]}"#),
+            Err("per-file coverage report has no files array".to_owned())
+        );
+        assert_eq!(
+            super::verify_file_line_coverage(r#"{"data":[{"files":[]}] }"#),
+            Err("per-file coverage report contains no files".to_owned())
+        );
+    }
+
+    #[test]
+    fn file_line_coverage_requires_both_line_counts() {
+        let missing_total = super::verify_file_line_coverage(
+            r#"{"data":[{"files":[{"summary":{"lines":{"covered":1}}}]}]}"#,
+        )
+        .expect_err("missing total should fail");
+        assert!(missing_total.contains("no line count for <unknown>"));
+        assert!(super::verify_file_line_coverage(
+            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":1}}}]}]}"#
+        )
+        .expect_err("missing covered count should fail")
+        .contains("no covered-line count for src/lib.rs"));
     }
 }

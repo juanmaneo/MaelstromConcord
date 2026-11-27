@@ -10,9 +10,9 @@ Repository task automation is implemented in Rust and exposed through Cargo's `x
 - `cargo xtask oracle` builds the Oracle image, including both pinned suites.
 - `cargo xtask upstream` builds the upstream stage containing the source checkouts and installed suites.
 - `cargo xtask test` runs every workspace test target.
-- `cargo xtask coverage` requires 100% file-line, line, region, and function coverage.
+- `cargo xtask coverage` requires 100% per-file line, total line, region, and function coverage. It verifies each file's exact covered-line count from llvm-cov JSON because cargo-llvm-cov 0.9.1's `--fail-under-file-lines 100` rejects even files at exactly 100%.
 
-The `Dockerfile` starts from `docker.io/nixos/nix:2.36.0` and uses the locked Nixpkgs input in
+The `Dockerfile` starts from `docker.io/nixos/nix:2.36.0` and uses the locked Nixpkgs inputs in
 `flake.lock` to build Alliance and Coriolis. Podman/Buildah's normal layer cache reuses the Nix
 package environment and upstream source layers; no prebuilt local Oracle image is required. The
 Rust `upstream-builder` validates the Alliance installer result, tolerating only the known failure

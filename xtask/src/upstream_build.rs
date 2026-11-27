@@ -89,8 +89,13 @@ pub fn build_upstream(root: &Path, runner: &mut impl CommandRunner) -> Result<()
 
 fn alliance_command(root: &Path) -> BuildCommand {
     BuildCommand {
-        program: root.join("src/coriolis/bootstrap/allianceInstaller.sh"),
-        args: vec!["--github-runner=/opt".to_owned()],
+        program: PathBuf::from("bash"),
+        args: vec![
+            root.join("src/coriolis/bootstrap/allianceInstaller.sh")
+                .display()
+                .to_string(),
+            "--github-runner=/opt".to_owned(),
+        ],
         env: vec![
             ("CXX".to_owned(), "g++ -std=gnu++14".to_owned()),
             ("CFLAGS".to_owned(), format!("-g -O2 {LEGACY_C_FLAGS}")),
@@ -105,15 +110,22 @@ fn alliance_command(root: &Path) -> BuildCommand {
     }
 }
 
+// Coriolis enables -Werror=format-security for legacy calls with non-literal format strings.
 fn coriolis_command(root: &Path, jobs: usize) -> BuildCommand {
     BuildCommand {
-        program: root.join("src/coriolis/bootstrap/ccb.py"),
+        program: PathBuf::from("python3"),
         args: vec![
+            root.join("src/coriolis/bootstrap/ccb.py")
+                .display()
+                .to_string(),
             format!("--root={}", root.display()),
             "--project=coriolis".to_owned(),
             format!("--make=-j{jobs} install"),
         ],
-        env: vec![("CXXFLAGS".to_owned(), "-include algorithm".to_owned())],
+        env: vec![(
+            "CXXFLAGS".to_owned(),
+            "-include algorithm -Wno-error=format-security".to_owned(),
+        )],
         cwd: root.join("src/coriolis"),
     }
 }
@@ -303,11 +315,16 @@ mod tests {
         assert_eq!(runner.commands.len(), 2);
 
         let alliance = &runner.commands[0];
+        assert_eq!(alliance.program, PathBuf::from("bash"));
         assert_eq!(
-            alliance.program,
-            root.join("src/coriolis/bootstrap/allianceInstaller.sh")
+            alliance.args,
+            [
+                root.join("src/coriolis/bootstrap/allianceInstaller.sh")
+                    .display()
+                    .to_string(),
+                "--github-runner=/opt".to_owned(),
+            ]
         );
-        assert_eq!(alliance.args, ["--github-runner=/opt"]);
         assert_eq!(alliance.cwd, root.join("src/coriolis"));
         assert!(
             alliance
@@ -327,15 +344,24 @@ mod tests {
         );
 
         let coriolis = &runner.commands[1];
-        assert_eq!(coriolis.program, root.join("src/coriolis/bootstrap/ccb.py"));
+        assert_eq!(coriolis.program, PathBuf::from("python3"));
         assert_eq!(coriolis.cwd, root.join("src/coriolis"));
-        assert_eq!(coriolis.args[0], format!("--root={}", root.display()));
-        assert_eq!(coriolis.args[1], "--project=coriolis");
-        assert!(coriolis.args[2].starts_with("--make=-j"));
-        assert!(coriolis.args[2].ends_with(" install"));
+        assert_eq!(
+            coriolis.args[0],
+            root.join("src/coriolis/bootstrap/ccb.py")
+                .display()
+                .to_string()
+        );
+        assert_eq!(coriolis.args[1], format!("--root={}", root.display()));
+        assert_eq!(coriolis.args[2], "--project=coriolis");
+        assert!(coriolis.args[3].starts_with("--make=-j"));
+        assert!(coriolis.args[3].ends_with(" install"));
         assert_eq!(
             coriolis.env,
-            [("CXXFLAGS".to_owned(), "-include algorithm".to_owned())]
+            [(
+                "CXXFLAGS".to_owned(),
+                "-include algorithm -Wno-error=format-security".to_owned()
+            )]
         );
         remove_root(&root);
     }
@@ -482,9 +508,16 @@ mod tests {
     }
 
     #[test]
-    fn command_execution_does_not_require_a_preexisting_installer() {
+    fn alliance_command_runs_the_script_with_bash_from_the_environment() {
         let root = Path::new("/root-that-does-not-exist");
         let command = super::alliance_command(root);
-        assert!(command.program.ends_with("allianceInstaller.sh"));
+        assert_eq!(command.program, PathBuf::from("bash"));
+        assert_eq!(
+            command.args[0],
+            root.join("src/coriolis/bootstrap/allianceInstaller.sh")
+                .display()
+                .to_string()
+        );
+        assert_eq!(command.args[1], "--github-runner=/opt");
     }
 }

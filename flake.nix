@@ -1,12 +1,16 @@
 {
   description = "Build environment for the Alliance and Coriolis Oracle suites";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    cmakeNixpkgs.url = "github:NixOS/nixpkgs/nixos-24.11";
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, cmakeNixpkgs }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
+      cmakePkgs = import cmakeNixpkgs { inherit system; };
       python = pkgs.python312.withPackages (packages: [
         packages.doit
         packages.setuptools
@@ -21,14 +25,13 @@
           boost
           bzip2
           cargo
-          cmake
           eigen
           flex
           gcc14
           git
           gmp
           gnumake
-          lemon
+          lemon-graph
           libtool
           motif
           pkg-config
@@ -42,6 +45,8 @@
           libsForQt5.qtbase
           libsForQt5.qtsvg
           libsForQt5.qwt
+          # Coriolis 2.5 sets a CMake policy removed by CMake 4.
+          cmakePkgs.cmake
         ];
 
         shellHook = ''
