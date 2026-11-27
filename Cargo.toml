@@ -1,0 +1,10 @@
+[workspace]
+members = ["xtask"]
+resolver = "3"
+
+[package]
+name = "maelstrom-concord"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]

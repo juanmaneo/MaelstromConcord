@@ -1,0 +1,56 @@
+{
+  description = "Build environment for the Alliance and Coriolis Oracle suites";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+
+  outputs = { self, nixpkgs }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+      python = pkgs.python312.withPackages (packages: [
+        packages.doit
+        packages.setuptools
+      ]);
+      suiteTop = "/opt/coriolis-2.x/Linux.x86_64/Release.Shared/install";
+    in {
+      devShells.${system}.default = pkgs.mkShell {
+        packages = with pkgs; [
+          autoconf
+          automake
+          bison
+          boost
+          bzip2
+          cargo
+          cmake
+          eigen
+          flex
+          gcc14
+          git
+          gmp
+          gnumake
+          lemon
+          libtool
+          motif
+          pkg-config
+          python
+          rapidjson
+          rustc
+          tcl
+          zlib
+          xorg.libXpm
+          xorg.libXt
+          libsForQt5.qtbase
+          libsForQt5.qtsvg
+          libsForQt5.qwt
+        ];
+
+        shellHook = ''
+          export ALLIANCE_TOP="${suiteTop}"
+          export CORIOLIS_TOP="${suiteTop}"
+          export PATH="${suiteTop}/bin:$PATH"
+          export PYTHONPATH="${suiteTop}/lib64/python3/dist-packages''${PYTHONPATH:+:$PYTHONPATH}"
+          export LD_LIBRARY_PATH="${suiteTop}/lib:${suiteTop}/lib64''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        '';
+      };
+    };
+}
