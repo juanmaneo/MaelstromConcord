@@ -53,8 +53,8 @@
           export ALLIANCE_TOP="${suiteTop}"
           export CORIOLIS_TOP="${suiteTop}"
           export PATH="${suiteTop}/bin:$PATH"
-          export PYTHONPATH="${suiteTop}/lib64/python3/dist-packages''${PYTHONPATH:+:$PYTHONPATH}"
-          export LD_LIBRARY_PATH="${suiteTop}/lib:${suiteTop}/lib64''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export PYTHONPATH="${suiteTop}/${python.sitePackages}''${PYTHONPATH:+:$PYTHONPATH}"
+          export LD_LIBRARY_PATH="${suiteTop}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         '';
       };
     };
