@@ -38,10 +38,7 @@ pub fn dispatch(
             println!("{USAGE}");
             return Ok(());
         }
-        [task] => match command_for(task, workspace_root) {
-            Ok(command) => command,
-            Err(error) => return Err(error),
-        },
+        [task] => command_for(task, workspace_root)?,
         _ => return Err("expected exactly one xtask command".to_owned()),
     };
 
