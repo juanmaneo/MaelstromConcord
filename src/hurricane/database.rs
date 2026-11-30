@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::Box;
+use super::{Box, Unit};
 
 static NEXT_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -23,6 +23,54 @@ pub struct TechnologyId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BasicLayerId {
+    database: u64,
+    index: usize,
+}
+
+/// Hurricane's `BasicLayer::Material`, with the codes that `BasicLayer.Material(code)` accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Material {
+    NWell = 0,
+    PWell = 1,
+    NImplant = 2,
+    PImplant = 3,
+    Active = 4,
+    Poly = 5,
+    Cut = 6,
+    Metal = 7,
+    Blockage = 8,
+    Info = 9,
+    Other = 10,
+}
+
+impl Material {
+    const ALL: [Self; 11] = [
+        Self::NWell,
+        Self::PWell,
+        Self::NImplant,
+        Self::PImplant,
+        Self::Active,
+        Self::Poly,
+        Self::Cut,
+        Self::Metal,
+        Self::Blockage,
+        Self::Info,
+        Self::Other,
+    ];
+
+    pub fn from_code(code: i32) -> Option<Self> {
+        usize::try_from(code)
+            .ok()
+            .and_then(|index| Self::ALL.get(index).copied())
+    }
+
+    pub const fn code(self) -> i32 {
+        self as i32
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatabaseError {
     Destroyed,
@@ -34,6 +82,8 @@ pub enum DatabaseError {
     DuplicateCell,
     TechnologyAlreadyExists,
     InvalidTechnology,
+    DuplicateBasicLayer,
+    InvalidBasicLayer,
 }
 
 struct Library {
@@ -53,6 +103,16 @@ struct Cell {
 
 struct Technology {
     name: String,
+    basic_layers: Vec<BasicLayerId>,
+    basic_layer_names: HashMap<String, BasicLayerId>,
+}
+
+struct BasicLayer {
+    technology: TechnologyId,
+    name: String,
+    material: Material,
+    minimal_size: Unit,
+    minimal_spacing: Unit,
 }
 
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
@@ -66,6 +126,7 @@ pub struct DataBase {
     cells: Vec<Option<Cell>>,
     technology: Option<TechnologyId>,
     technologies: Vec<Option<Technology>>,
+    basic_layers: Vec<Option<BasicLayer>>,
     destroyed: bool,
 }
 
@@ -78,6 +139,7 @@ impl DataBase {
             cells: Vec::new(),
             technology: None,
             technologies: Vec::new(),
+            basic_layers: Vec::new(),
             destroyed: false,
         }
     }
@@ -351,7 +413,11 @@ impl DataBase {
             database: self.id,
             index: self.technologies.len(),
         };
-        self.technologies.push(Some(Technology { name }));
+        self.technologies.push(Some(Technology {
+            name,
+            basic_layers: Vec::new(),
+            basic_layer_names: HashMap::new(),
+        }));
         self.technology = Some(id);
         Ok(id)
     }
@@ -383,9 +449,140 @@ impl DataBase {
 
     pub fn destroy_technology(&mut self, id: TechnologyId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        self.technology(id)?;
+        let basic_layers = self.technology(id)?.basic_layers.clone();
+        for layer_id in basic_layers {
+            self.basic_layers[layer_id.index] = None;
+        }
         self.technologies[id.index] = None;
         self.technology = None;
+        Ok(())
+    }
+
+    pub fn create_basic_layer(
+        &mut self,
+        technology_id: TechnologyId,
+        name: impl Into<String>,
+        material: Material,
+        minimal_size: Unit,
+        minimal_spacing: Unit,
+    ) -> Result<BasicLayerId, DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        let id = BasicLayerId {
+            database: self.id,
+            index: self.basic_layers.len(),
+        };
+        {
+            let technology = self.technology_mut(technology_id)?;
+            if technology.basic_layer_names.contains_key(&name) {
+                return Err(DatabaseError::DuplicateBasicLayer);
+            }
+            technology.basic_layers.push(id);
+            technology.basic_layer_names.insert(name.clone(), id);
+        }
+        self.basic_layers.push(Some(BasicLayer {
+            technology: technology_id,
+            name,
+            material,
+            minimal_size,
+            minimal_spacing,
+        }));
+        Ok(id)
+    }
+
+    pub fn get_basic_layer(
+        &self,
+        technology_id: TechnologyId,
+        name: &str,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self
+            .technology(technology_id)?
+            .basic_layer_names
+            .get(name)
+            .copied())
+    }
+
+    pub fn get_basic_layer_name(&self, id: BasicLayerId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.basic_layer(id)?.name)
+    }
+
+    pub fn get_basic_layer_technology(
+        &self,
+        id: BasicLayerId,
+    ) -> Result<TechnologyId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.technology)
+    }
+
+    pub fn get_basic_layer_material(&self, id: BasicLayerId) -> Result<Material, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.material)
+    }
+
+    pub fn get_basic_layer_minimal_size(&self, id: BasicLayerId) -> Result<Unit, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.minimal_size)
+    }
+
+    pub fn get_basic_layer_minimal_spacing(&self, id: BasicLayerId) -> Result<Unit, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.minimal_spacing)
+    }
+
+    pub fn set_basic_layer_name(
+        &mut self,
+        id: BasicLayerId,
+        name: impl Into<String>,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+
+        let (technologies, basic_layers) = (&mut self.technologies, &mut self.basic_layers);
+        let layer = basic_layers
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidBasicLayer)?;
+        if layer.name == name {
+            return Ok(());
+        }
+        let technology_id = layer.technology;
+        if technology_id.database != self.id {
+            return Err(DatabaseError::InvalidTechnology);
+        }
+        let technology = technologies
+            .get_mut(technology_id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidTechnology)?;
+        if technology.basic_layer_names.contains_key(&name) {
+            return Err(DatabaseError::DuplicateBasicLayer);
+        }
+        technology.basic_layer_names.remove(&layer.name);
+        technology.basic_layer_names.insert(name.clone(), id);
+        layer.name = name;
+        Ok(())
+    }
+
+    pub fn destroy_basic_layer(&mut self, id: BasicLayerId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let (technology_id, name) = {
+            let layer = self.basic_layer(id)?;
+            (layer.technology, layer.name.clone())
+        };
+        let technology = self.technology_mut(technology_id)?;
+        technology.basic_layers.retain(|candidate| *candidate != id);
+        technology.basic_layer_names.remove(&name);
+        self.basic_layers[id.index] = None;
         Ok(())
     }
 
@@ -404,6 +601,7 @@ impl DataBase {
         self.clear()?;
         self.technology = None;
         self.technologies.clear();
+        self.basic_layers.clear();
         self.destroyed = true;
         Ok(())
     }
@@ -456,6 +654,16 @@ impl DataBase {
             .ok_or(DatabaseError::InvalidCell)
     }
 
+    fn basic_layer(&self, id: BasicLayerId) -> Result<&BasicLayer, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+        self.basic_layers
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidBasicLayer)
+    }
+
     fn technology(&self, id: TechnologyId) -> Result<&Technology, DatabaseError> {
         if id.database != self.id {
             return Err(DatabaseError::InvalidTechnology);
@@ -479,7 +687,7 @@ impl DataBase {
 
 #[cfg(test)]
 mod tests {
-    use super::{CellId, DataBase, DatabaseError, LibraryId, TechnologyId};
+    use super::{BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, TechnologyId};
     use crate::hurricane::{Box, Unit};
 
     #[test]
@@ -1003,5 +1211,290 @@ mod tests {
             database.create_technology("new"),
             Err(DatabaseError::Destroyed)
         );
+    }
+
+    #[test]
+    fn creates_renames_and_destroys_basic_layers() {
+        let mut database = DataBase::create();
+        let technology = database.create_technology("tech").unwrap();
+        assert_eq!(database.get_basic_layer(technology, "metal1"), Ok(None));
+
+        let metal = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 3, 4)
+            .unwrap();
+        assert_eq!(
+            database.get_basic_layer(technology, "metal1"),
+            Ok(Some(metal))
+        );
+        assert_eq!(database.get_basic_layer(technology, "missing"), Ok(None));
+        assert_eq!(database.get_basic_layer_name(metal), Ok("metal1"));
+        assert_eq!(database.get_basic_layer_technology(metal), Ok(technology));
+        assert_eq!(
+            database.get_basic_layer_material(metal),
+            Ok(Material::Metal)
+        );
+        assert_eq!(database.get_basic_layer_minimal_size(metal), Ok(3));
+        assert_eq!(database.get_basic_layer_minimal_spacing(metal), Ok(4));
+
+        assert_eq!(database.set_basic_layer_name(metal, "metal2"), Ok(()));
+        assert_eq!(database.get_basic_layer(technology, "metal1"), Ok(None));
+        assert_eq!(
+            database.get_basic_layer(technology, "metal2"),
+            Ok(Some(metal))
+        );
+        assert_eq!(database.get_basic_layer_name(metal), Ok("metal2"));
+        assert_eq!(database.set_basic_layer_name(metal, "metal2"), Ok(()));
+
+        assert_eq!(database.destroy_basic_layer(metal), Ok(()));
+        assert_eq!(database.get_basic_layer(technology, "metal2"), Ok(None));
+        assert_eq!(
+            database.get_basic_layer_name(metal),
+            Err(DatabaseError::InvalidBasicLayer)
+        );
+
+        let recreated = database
+            .create_basic_layer(technology, "metal2", Material::Metal, 0, 0)
+            .unwrap();
+        assert_ne!(recreated, metal);
+        assert_eq!(
+            database.get_basic_layer(technology, "metal2"),
+            Ok(Some(recreated))
+        );
+    }
+
+    #[test]
+    fn material_codes_round_trip_and_reject_out_of_range_values() {
+        for (index, material) in Material::ALL.into_iter().enumerate() {
+            let code = i32::try_from(index).unwrap();
+            assert_eq!(material.code(), code);
+            assert_eq!(Material::from_code(code), Some(material));
+        }
+        for code in [-1, 11, i32::MIN, i32::MAX] {
+            assert_eq!(Material::from_code(code), None);
+        }
+    }
+
+    #[test]
+    fn rejects_empty_and_duplicate_basic_layer_names_without_mutating() {
+        let mut database = DataBase::create();
+        let technology = database.create_technology("tech").unwrap();
+        assert_eq!(
+            database.create_basic_layer(technology, "", Material::Poly, 0, 0),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(database.get_basic_layer(technology, ""), Ok(None));
+
+        let metal = database
+            .create_basic_layer(technology, "metal", Material::Metal, 0, 0)
+            .unwrap();
+        let poly = database
+            .create_basic_layer(technology, "poly", Material::Poly, 0, 0)
+            .unwrap();
+        assert_eq!(
+            database.create_basic_layer(technology, "metal", Material::Cut, 0, 0),
+            Err(DatabaseError::DuplicateBasicLayer)
+        );
+        assert_eq!(
+            database.set_basic_layer_name(poly, "metal"),
+            Err(DatabaseError::DuplicateBasicLayer)
+        );
+        assert_eq!(
+            database.set_basic_layer_name(poly, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(
+            database.get_basic_layer(technology, "metal"),
+            Ok(Some(metal))
+        );
+        assert_eq!(database.get_basic_layer(technology, "poly"), Ok(Some(poly)));
+        assert_eq!(database.get_basic_layer_name(poly), Ok("poly"));
+        assert_eq!(database.get_basic_layer_material(poly), Ok(Material::Poly));
+    }
+
+    #[test]
+    fn rejects_basic_layers_on_invalid_technologies() {
+        let mut first = DataBase::create();
+        let mut second = DataBase::create();
+        let foreign = second.create_technology("foreign").unwrap();
+        let technology = first.create_technology("tech").unwrap();
+        let fabricated = TechnologyId {
+            database: technology.database,
+            index: 99,
+        };
+
+        for handle in [foreign, fabricated] {
+            assert_eq!(
+                first.create_basic_layer(handle, "metal", Material::Metal, 0, 0),
+                Err(DatabaseError::InvalidTechnology)
+            );
+            assert_eq!(
+                first.get_basic_layer(handle, "metal"),
+                Err(DatabaseError::InvalidTechnology)
+            );
+        }
+        assert_eq!(first.get_basic_layer(technology, "metal"), Ok(None));
+    }
+
+    #[test]
+    fn rejects_foreign_stale_and_fabricated_basic_layer_handles() {
+        let mut first = DataBase::create();
+        let mut second = DataBase::create();
+        let second_technology = second.create_technology("tech").unwrap();
+        let foreign = second
+            .create_basic_layer(second_technology, "metal", Material::Metal, 0, 0)
+            .unwrap();
+        let technology = first.create_technology("tech").unwrap();
+        let stale = first
+            .create_basic_layer(technology, "stale", Material::Metal, 0, 0)
+            .unwrap();
+        first.destroy_basic_layer(stale).unwrap();
+        let fabricated = BasicLayerId {
+            database: stale.database,
+            index: 99,
+        };
+
+        for handle in [foreign, stale, fabricated] {
+            assert_eq!(
+                first.get_basic_layer_name(handle),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+            assert_eq!(
+                first.get_basic_layer_technology(handle),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+            assert_eq!(
+                first.get_basic_layer_material(handle),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+            assert_eq!(
+                first.get_basic_layer_minimal_size(handle),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+            assert_eq!(
+                first.get_basic_layer_minimal_spacing(handle),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+            assert_eq!(
+                first.set_basic_layer_name(handle, "renamed"),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+            assert_eq!(
+                first.destroy_basic_layer(handle),
+                Err(DatabaseError::InvalidBasicLayer)
+            );
+        }
+        assert_eq!(
+            first.get_basic_layer(second_technology, "metal"),
+            Err(DatabaseError::InvalidTechnology)
+        );
+        assert_eq!(first.get_basic_layer(technology, "stale"), Ok(None));
+    }
+
+    #[test]
+    fn destroying_technology_invalidates_its_basic_layers() {
+        let mut database = DataBase::create();
+        let technology = database.create_technology("tech").unwrap();
+        let metal = database
+            .create_basic_layer(technology, "metal", Material::Metal, 0, 0)
+            .unwrap();
+
+        assert_eq!(database.destroy_technology(technology), Ok(()));
+        assert_eq!(
+            database.get_basic_layer_name(metal),
+            Err(DatabaseError::InvalidBasicLayer)
+        );
+        assert_eq!(
+            database.set_basic_layer_name(metal, "renamed"),
+            Err(DatabaseError::InvalidBasicLayer)
+        );
+
+        let recreated = database.create_technology("tech").unwrap();
+        let metal = database
+            .create_basic_layer(recreated, "metal", Material::Metal, 0, 0)
+            .unwrap();
+        assert_eq!(
+            database.get_basic_layer(recreated, "metal"),
+            Ok(Some(metal))
+        );
+    }
+
+    #[test]
+    fn destroy_invalidates_basic_layers_and_technologies() {
+        let mut database = DataBase::create();
+        let technology = database.create_technology("tech").unwrap();
+        let metal = database
+            .create_basic_layer(technology, "metal", Material::Metal, 0, 0)
+            .unwrap();
+
+        database.destroy().unwrap();
+        assert_eq!(
+            database.get_basic_layer(technology, "metal"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_basic_layer_name(metal),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_basic_layer_technology(metal),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_basic_layer_material(metal),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_basic_layer_minimal_size(metal),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_basic_layer_minimal_spacing(metal),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.set_basic_layer_name(metal, "renamed"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.destroy_basic_layer(metal),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.create_basic_layer(technology, "new", Material::Metal, 0, 0),
+            Err(DatabaseError::Destroyed)
+        );
+    }
+
+    #[test]
+    fn corrupted_basic_layer_technology_links_return_errors() {
+        let mut database = DataBase::create();
+        let technology = database.create_technology("tech").unwrap();
+        let metal = database
+            .create_basic_layer(technology, "metal", Material::Metal, 0, 0)
+            .unwrap();
+        let foreign_technology = TechnologyId {
+            database: database.id.wrapping_add(1),
+            index: technology.index,
+        };
+        let fabricated_technology = TechnologyId {
+            database: database.id,
+            index: 99,
+        };
+
+        for corrupted in [foreign_technology, fabricated_technology] {
+            database.basic_layers[metal.index]
+                .as_mut()
+                .unwrap()
+                .technology = corrupted;
+            assert_eq!(
+                database.set_basic_layer_name(metal, "renamed"),
+                Err(DatabaseError::InvalidTechnology)
+            );
+            assert_eq!(
+                database.destroy_basic_layer(metal),
+                Err(DatabaseError::InvalidTechnology)
+            );
+            assert_eq!(database.get_basic_layer_name(metal), Ok("metal"));
+        }
     }
 }
