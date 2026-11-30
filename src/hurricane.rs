@@ -1,4 +1,5 @@
 pub mod r#box;
+pub mod database;
 pub mod dbu;
 pub mod interval;
 pub mod point;

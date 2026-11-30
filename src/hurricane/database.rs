@@ -1,0 +1,679 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::Box;
+
+static NEXT_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LibraryId {
+    database: u64,
+    index: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CellId {
+    database: u64,
+    index: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabaseError {
+    Destroyed,
+    InvalidLibrary,
+    InvalidCell,
+    EmptyName,
+    RootLibraryAlreadyExists,
+    DuplicateLibrary,
+    DuplicateCell,
+}
+
+struct Library {
+    parent: Option<LibraryId>,
+    name: String,
+    children: Vec<LibraryId>,
+    child_names: HashMap<String, LibraryId>,
+    cells: Vec<CellId>,
+    cell_names: HashMap<String, CellId>,
+}
+
+struct Cell {
+    library: LibraryId,
+    name: String,
+    abutment_box: Box,
+}
+
+/// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
+///
+/// Unlike Hurricane's process-wide singleton, each Rust database is independent. IDs are
+/// opaque, database-scoped handles, and become invalid when their objects are destroyed.
+pub struct DataBase {
+    id: u64,
+    root_library: Option<LibraryId>,
+    libraries: Vec<Option<Library>>,
+    cells: Vec<Option<Cell>>,
+    destroyed: bool,
+}
+
+impl DataBase {
+    pub fn create() -> Self {
+        Self {
+            id: NEXT_DATABASE_ID.fetch_add(1, Ordering::Relaxed),
+            root_library: None,
+            libraries: Vec::new(),
+            cells: Vec::new(),
+            destroyed: false,
+        }
+    }
+
+    pub const fn get_root_library(&self) -> Option<LibraryId> {
+        self.root_library
+    }
+
+    pub fn create_library(
+        &mut self,
+        parent: Option<LibraryId>,
+        name: impl Into<String>,
+    ) -> Result<LibraryId, DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+
+        match parent {
+            Some(parent_id) => {
+                let id = LibraryId {
+                    database: self.id,
+                    index: self.libraries.len(),
+                };
+                {
+                    let parent_library = self.library_mut(parent_id)?;
+                    if parent_library.child_names.contains_key(&name) {
+                        return Err(DatabaseError::DuplicateLibrary);
+                    }
+                    parent_library.children.push(id);
+                    parent_library.child_names.insert(name.clone(), id);
+                }
+                self.libraries.push(Some(Library {
+                    parent: Some(parent_id),
+                    name,
+                    children: Vec::new(),
+                    child_names: HashMap::new(),
+                    cells: Vec::new(),
+                    cell_names: HashMap::new(),
+                }));
+                Ok(id)
+            }
+            None if self.root_library.is_some() => Err(DatabaseError::RootLibraryAlreadyExists),
+            None => {
+                let id = LibraryId {
+                    database: self.id,
+                    index: self.libraries.len(),
+                };
+                self.libraries.push(Some(Library {
+                    parent: None,
+                    name,
+                    children: Vec::new(),
+                    child_names: HashMap::new(),
+                    cells: Vec::new(),
+                    cell_names: HashMap::new(),
+                }));
+                self.root_library = Some(id);
+                Ok(id)
+            }
+        }
+    }
+
+    pub fn create_cell(
+        &mut self,
+        library_id: LibraryId,
+        name: impl Into<String>,
+    ) -> Result<CellId, DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        let id = CellId {
+            database: self.id,
+            index: self.cells.len(),
+        };
+        {
+            let library = self.library_mut(library_id)?;
+            if library.cell_names.contains_key(&name) {
+                return Err(DatabaseError::DuplicateCell);
+            }
+            library.cells.push(id);
+            library.cell_names.insert(name.clone(), id);
+        }
+        self.cells.push(Some(Cell {
+            library: library_id,
+            name,
+            abutment_box: Box::empty(),
+        }));
+        Ok(id)
+    }
+
+    pub fn get_library(
+        &self,
+        parent_id: LibraryId,
+        name: &str,
+    ) -> Result<Option<LibraryId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.library(parent_id)?.child_names.get(name).copied())
+    }
+
+    pub fn get_library_name(&self, id: LibraryId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.library(id)?.name)
+    }
+
+    pub fn get_libraries(&self, id: LibraryId) -> Result<Vec<LibraryId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.library(id)?.children.clone())
+    }
+
+    pub fn get_cell_in_library(
+        &self,
+        library_id: LibraryId,
+        name: &str,
+    ) -> Result<Option<CellId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.library(library_id)?.cell_names.get(name).copied())
+    }
+
+    pub fn get_cells(&self, library_id: LibraryId) -> Result<Vec<CellId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.library(library_id)?.cells.clone())
+    }
+
+    /// Searches the root library and all descendants, matching `DataBase::getCell(name)`.
+    pub fn get_cell(&self, name: &str) -> Result<Option<CellId>, DatabaseError> {
+        self.ensure_alive()?;
+        let Some(root) = self.root_library else {
+            return Ok(None);
+        };
+        let mut pending = vec![root];
+        while let Some(library_id) = pending.pop() {
+            let library = self.library(library_id)?;
+            if let Some(cell_id) = library
+                .cells
+                .iter()
+                .copied()
+                .find(|id| self.cell(*id).is_ok_and(|cell| cell.name == name))
+            {
+                return Ok(Some(cell_id));
+            }
+            pending.extend(library.children.iter().copied());
+        }
+        Ok(None)
+    }
+
+    pub fn get_cell_name(&self, id: CellId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.cell(id)?.name)
+    }
+
+    pub fn get_cell_library(&self, id: CellId) -> Result<LibraryId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.cell(id)?.library)
+    }
+
+    pub fn get_abutment_box(&self, id: CellId) -> Result<Box, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.cell(id)?.abutment_box)
+    }
+
+    /// In this hierarchy-only port there are no instances or geometry beyond the abutment box.
+    pub fn get_bounding_box(&self, id: CellId) -> Result<Box, DatabaseError> {
+        self.get_abutment_box(id)
+    }
+
+    pub fn set_abutment_box(&mut self, id: CellId, abutment_box: Box) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.cell_mut(id)?.abutment_box = abutment_box;
+        Ok(())
+    }
+
+    pub fn destroy_cell(&mut self, id: CellId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let (library_id, name) = {
+            let cell = self.cell(id)?;
+            (cell.library, cell.name.clone())
+        };
+        let library = self.library_mut(library_id)?;
+        library.cells.retain(|candidate| *candidate != id);
+        library.cell_names.remove(&name);
+        self.cells[id.index] = None;
+        Ok(())
+    }
+
+    pub fn destroy_library(&mut self, id: LibraryId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let (parent, name, children, cells) = {
+            let library = self.library(id)?;
+            (
+                library.parent,
+                library.name.clone(),
+                library.children.clone(),
+                library.cells.clone(),
+            )
+        };
+
+        for cell_id in cells {
+            self.destroy_cell(cell_id)?;
+        }
+        for child_id in children {
+            self.destroy_library(child_id)?;
+        }
+
+        if let Some(parent_id) = parent {
+            let parent = self.library_mut(parent_id)?;
+            parent.children.retain(|candidate| *candidate != id);
+            parent.child_names.remove(&name);
+        } else {
+            self.root_library = None;
+        }
+        self.libraries[id.index] = None;
+        Ok(())
+    }
+
+    /// Removes all libraries and cells while keeping the database reusable.
+    pub fn clear(&mut self) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        if let Some(root_id) = self.root_library {
+            self.destroy_library(root_id)?;
+        }
+        Ok(())
+    }
+
+    /// Destroys the hierarchy and invalidates all subsequent database operations.
+    pub fn destroy(&mut self) -> Result<(), DatabaseError> {
+        self.clear()?;
+        self.destroyed = true;
+        Ok(())
+    }
+
+    fn ensure_alive(&self) -> Result<(), DatabaseError> {
+        if self.destroyed {
+            Err(DatabaseError::Destroyed)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn library(&self, id: LibraryId) -> Result<&Library, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidLibrary);
+        }
+        self.libraries
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidLibrary)
+    }
+
+    fn library_mut(&mut self, id: LibraryId) -> Result<&mut Library, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidLibrary);
+        }
+        self.libraries
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidLibrary)
+    }
+
+    fn cell(&self, id: CellId) -> Result<&Cell, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidCell);
+        }
+        self.cells
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidCell)
+    }
+
+    fn cell_mut(&mut self, id: CellId) -> Result<&mut Cell, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidCell);
+        }
+        self.cells
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidCell)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CellId, DataBase, DatabaseError, LibraryId};
+    use crate::hurricane::{Box, Unit};
+
+    #[test]
+    fn creates_root_nested_libraries_and_cells_with_oracle_lookups() {
+        let mut database = DataBase::create();
+        assert_eq!(database.get_root_library(), None);
+        assert_eq!(database.get_cell("top"), Ok(None));
+
+        let root = database.create_library(None, "root").unwrap();
+        let work = database.create_library(Some(root), "work").unwrap();
+        let cell = database.create_cell(work, "top").unwrap();
+
+        assert_eq!(database.get_root_library(), Some(root));
+        assert_eq!(database.get_library_name(root), Ok("root"));
+        assert_eq!(database.get_library(root, "work"), Ok(Some(work)));
+        assert_eq!(database.get_library(root, "missing"), Ok(None));
+        assert_eq!(database.get_libraries(root), Ok(vec![work]));
+        assert_eq!(database.get_cell_in_library(work, "top"), Ok(Some(cell)));
+        assert_eq!(database.get_cell_in_library(work, "missing"), Ok(None));
+        assert_eq!(database.get_cells(work), Ok(vec![cell]));
+        assert_eq!(database.get_cell("top"), Ok(Some(cell)));
+        assert_eq!(database.get_cell_name(cell), Ok("top"));
+        assert_eq!(database.get_cell_library(cell), Ok(work));
+        assert!(database.get_abutment_box(cell).unwrap().is_empty());
+        assert!(database.get_bounding_box(cell).unwrap().is_empty());
+
+        let abutment = Box::new(1, 2, 30, 40);
+        assert_eq!(database.set_abutment_box(cell, abutment), Ok(()));
+        assert_eq!(database.get_abutment_box(cell), Ok(abutment));
+        assert_eq!(database.get_bounding_box(cell), Ok(abutment));
+    }
+
+    #[test]
+    fn rejects_empty_and_duplicate_names_without_corrupting_the_hierarchy() {
+        let mut database = DataBase::create();
+        assert_eq!(
+            database.create_library(None, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        let root = database.create_library(None, "root").unwrap();
+        assert_eq!(
+            database.create_library(None, "another"),
+            Err(DatabaseError::RootLibraryAlreadyExists)
+        );
+        assert_eq!(
+            database.create_library(Some(root), ""),
+            Err(DatabaseError::EmptyName)
+        );
+        let work = database.create_library(Some(root), "work").unwrap();
+        assert_eq!(
+            database.create_library(Some(root), "work"),
+            Err(DatabaseError::DuplicateLibrary)
+        );
+        assert_eq!(
+            database.create_cell(work, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        let cell = database.create_cell(work, "top").unwrap();
+        assert_eq!(
+            database.create_cell(work, "top"),
+            Err(DatabaseError::DuplicateCell)
+        );
+        assert_eq!(database.get_cell_in_library(work, "top"), Ok(Some(cell)));
+        assert_eq!(database.get_library(root, "work"), Ok(Some(work)));
+    }
+
+    #[test]
+    fn rejects_foreign_stale_and_fabricated_handles() {
+        let mut first = DataBase::create();
+        let mut second = DataBase::create();
+        let first_root = first.create_library(None, "root").unwrap();
+        let second_root = second.create_library(None, "root").unwrap();
+        let first_cell = first.create_cell(first_root, "cell").unwrap();
+        let second_cell = second.create_cell(second_root, "cell").unwrap();
+
+        assert_eq!(
+            first.library_mut(second_root).err(),
+            Some(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.set_abutment_box(second_cell, crate::hurricane::Box::empty()),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_library_name(second_root),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.get_library(second_root, "child"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.get_libraries(second_root),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.get_cell_in_library(second_root, "cell"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.get_cells(second_root),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.get_cell_library(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_abutment_box(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.destroy_library(second_root),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.get_cell_name(CellId {
+                database: first_root.database,
+                index: 99
+            }),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            second.get_cell_name(first_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_library_name(LibraryId {
+                database: first_root.database,
+                index: 99
+            }),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.create_library(Some(second_root), "foreign"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            first.create_cell(second_root, "foreign"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+
+        first.destroy_cell(first_cell).unwrap();
+        assert_eq!(
+            first.get_cell_name(first_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.destroy_cell(first_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(first.get_cells(first_root), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn corrupted_root_and_ownership_links_return_errors_instead_of_panicking() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "cell").unwrap();
+        let invalid_library = LibraryId {
+            database: database.id,
+            index: 99,
+        };
+
+        database.root_library = Some(invalid_library);
+        assert_eq!(
+            database.get_cell("missing"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        database.root_library = Some(root);
+        database.cells[cell.index].as_mut().unwrap().library = invalid_library;
+        assert_eq!(
+            database.destroy_cell(cell),
+            Err(DatabaseError::InvalidLibrary)
+        );
+    }
+
+    #[test]
+    fn corrupted_child_collections_and_parent_links_fail_safely() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let invalid_library = LibraryId {
+            database: database.id,
+            index: 99,
+        };
+        let invalid_cell = CellId {
+            database: database.id,
+            index: 99,
+        };
+
+        database.libraries[root.index]
+            .as_mut()
+            .unwrap()
+            .cells
+            .push(invalid_cell);
+        assert_eq!(
+            database.destroy_library(root),
+            Err(DatabaseError::InvalidCell)
+        );
+
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        database.libraries[root.index]
+            .as_mut()
+            .unwrap()
+            .children
+            .push(invalid_library);
+        assert_eq!(
+            database.destroy_library(root),
+            Err(DatabaseError::InvalidLibrary)
+        );
+
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let child = database.create_library(Some(root), "child").unwrap();
+        database.libraries[child.index].as_mut().unwrap().parent = Some(invalid_library);
+        assert_eq!(
+            database.destroy_library(child),
+            Err(DatabaseError::InvalidLibrary)
+        );
+
+        let mut database = DataBase::create();
+        database.root_library = Some(invalid_library);
+        assert_eq!(database.clear(), Err(DatabaseError::InvalidLibrary));
+    }
+
+    #[test]
+    fn recursive_destruction_and_clear_invalidate_descendant_handles() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let work = database.create_library(Some(root), "work").unwrap();
+        let leaf = database.create_library(Some(work), "leaf").unwrap();
+        let root_cell = database.create_cell(root, "root-cell").unwrap();
+        let leaf_cell = database.create_cell(leaf, "leaf-cell").unwrap();
+        assert_eq!(database.get_cell("leaf-cell"), Ok(Some(leaf_cell)));
+
+        database.destroy_library(work).unwrap();
+        assert_eq!(database.get_library(root, "work"), Ok(None));
+        assert_eq!(
+            database.get_library_name(work),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
+            database.get_cell_name(leaf_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(database.get_cell("leaf-cell"), Ok(None));
+        assert_eq!(database.get_cell_name(root_cell), Ok("root-cell"));
+
+        database.clear().unwrap();
+        assert_eq!(database.get_root_library(), None);
+        assert_eq!(
+            database.get_cell_name(root_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        database.clear().unwrap();
+        let new_root = database.create_library(None, "new-root").unwrap();
+        assert_eq!(database.get_root_library(), Some(new_root));
+
+        database.destroy_library(new_root).unwrap();
+        assert_eq!(database.get_root_library(), None);
+    }
+
+    #[test]
+    fn destroy_invalidates_database_operations() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+
+        database.destroy().unwrap();
+        assert_eq!(database.get_root_library(), None);
+        assert_eq!(database.get_cell("top"), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.create_library(None, "root"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.create_cell(root, "new"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_library(root, "child"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_library_name(root),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.get_libraries(root), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_cell_in_library(root, "top"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.get_cells(root), Err(DatabaseError::Destroyed));
+        assert_eq!(database.get_cell_name(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_cell_library(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_abutment_box(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_bounding_box(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.set_abutment_box(cell, Box::empty()),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.destroy_cell(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.destroy_library(root),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.clear(), Err(DatabaseError::Destroyed));
+        assert_eq!(database.destroy(), Err(DatabaseError::Destroyed));
+    }
+
+    #[test]
+    fn handles_use_signed_hurricane_units_without_narrowing() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "large").unwrap();
+        let box_ = Box::new(Unit::MIN, Unit::MIN, Unit::MAX, Unit::MAX);
+        database.set_abutment_box(cell, box_).unwrap();
+        assert_eq!(database.get_abutment_box(cell), Ok(box_));
+    }
+}
