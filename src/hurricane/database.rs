@@ -17,6 +17,12 @@ pub struct CellId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TechnologyId {
+    database: u64,
+    index: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatabaseError {
     Destroyed,
@@ -26,6 +32,8 @@ pub enum DatabaseError {
     RootLibraryAlreadyExists,
     DuplicateLibrary,
     DuplicateCell,
+    TechnologyAlreadyExists,
+    InvalidTechnology,
 }
 
 struct Library {
@@ -43,6 +51,10 @@ struct Cell {
     abutment_box: Box,
 }
 
+struct Technology {
+    name: String,
+}
+
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
 ///
 /// Unlike Hurricane's process-wide singleton, each Rust database is independent. IDs are
@@ -52,6 +64,8 @@ pub struct DataBase {
     root_library: Option<LibraryId>,
     libraries: Vec<Option<Library>>,
     cells: Vec<Option<Cell>>,
+    technology: Option<TechnologyId>,
+    technologies: Vec<Option<Technology>>,
     destroyed: bool,
 }
 
@@ -62,6 +76,8 @@ impl DataBase {
             root_library: None,
             libraries: Vec::new(),
             cells: Vec::new(),
+            technology: None,
+            technologies: Vec::new(),
             destroyed: false,
         }
     }
@@ -318,7 +334,63 @@ impl DataBase {
         Ok(())
     }
 
-    /// Removes all libraries and cells while keeping the database reusable.
+    /// Creates the database's single technology. Hurricane allows only one per database.
+    pub fn create_technology(
+        &mut self,
+        name: impl Into<String>,
+    ) -> Result<TechnologyId, DatabaseError> {
+        self.ensure_alive()?;
+        if self.technology.is_some() {
+            return Err(DatabaseError::TechnologyAlreadyExists);
+        }
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        let id = TechnologyId {
+            database: self.id,
+            index: self.technologies.len(),
+        };
+        self.technologies.push(Some(Technology { name }));
+        self.technology = Some(id);
+        Ok(id)
+    }
+
+    pub fn get_technology(&self) -> Result<Option<TechnologyId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.technology)
+    }
+
+    pub fn get_technology_name(&self, id: TechnologyId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.technology(id)?.name)
+    }
+
+    pub fn set_technology_name(
+        &mut self,
+        id: TechnologyId,
+        name: impl Into<String>,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let technology = self.technology_mut(id)?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        technology.name = name;
+        Ok(())
+    }
+
+    pub fn destroy_technology(&mut self, id: TechnologyId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.technology(id)?;
+        self.technologies[id.index] = None;
+        self.technology = None;
+        Ok(())
+    }
+
+    /// Removes all libraries and cells while keeping the database reusable. The technology is
+    /// not part of the library hierarchy, so it survives.
     pub fn clear(&mut self) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         if let Some(root_id) = self.root_library {
@@ -327,9 +399,11 @@ impl DataBase {
         Ok(())
     }
 
-    /// Destroys the hierarchy and invalidates all subsequent database operations.
+    /// Destroys the hierarchy and technology, and invalidates all subsequent database operations.
     pub fn destroy(&mut self) -> Result<(), DatabaseError> {
         self.clear()?;
+        self.technology = None;
+        self.technologies.clear();
         self.destroyed = true;
         Ok(())
     }
@@ -381,11 +455,31 @@ impl DataBase {
             .and_then(Option::as_mut)
             .ok_or(DatabaseError::InvalidCell)
     }
+
+    fn technology(&self, id: TechnologyId) -> Result<&Technology, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidTechnology);
+        }
+        self.technologies
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidTechnology)
+    }
+
+    fn technology_mut(&mut self, id: TechnologyId) -> Result<&mut Technology, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidTechnology);
+        }
+        self.technologies
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidTechnology)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CellId, DataBase, DatabaseError, LibraryId};
+    use super::{CellId, DataBase, DatabaseError, LibraryId, TechnologyId};
     use crate::hurricane::{Box, Unit};
 
     #[test]
@@ -794,5 +888,120 @@ mod tests {
         let box_ = Box::new(Unit::MIN, Unit::MIN, Unit::MAX, Unit::MAX);
         database.set_abutment_box(cell, box_).unwrap();
         assert_eq!(database.get_abutment_box(cell), Ok(box_));
+    }
+
+    #[test]
+    fn creates_renames_and_destroys_technology() {
+        let mut database = DataBase::create();
+        assert_eq!(database.get_technology(), Ok(None));
+
+        let technology = database.create_technology("tech").unwrap();
+        assert_eq!(database.get_technology(), Ok(Some(technology)));
+        assert_eq!(database.get_technology_name(technology), Ok("tech"));
+
+        assert_eq!(database.set_technology_name(technology, "renamed"), Ok(()));
+        assert_eq!(database.get_technology_name(technology), Ok("renamed"));
+        assert_eq!(database.set_technology_name(technology, "renamed"), Ok(()));
+        assert_eq!(database.get_technology_name(technology), Ok("renamed"));
+
+        assert_eq!(database.destroy_technology(technology), Ok(()));
+        assert_eq!(database.get_technology(), Ok(None));
+        assert_eq!(
+            database.get_technology_name(technology),
+            Err(DatabaseError::InvalidTechnology)
+        );
+
+        let recreated = database.create_technology("tech").unwrap();
+        assert_ne!(recreated, technology);
+        assert_eq!(
+            database.get_technology_name(technology),
+            Err(DatabaseError::InvalidTechnology)
+        );
+        assert_eq!(database.get_technology_name(recreated), Ok("tech"));
+    }
+
+    #[test]
+    fn rejects_duplicate_and_empty_technology_names_without_mutating() {
+        let mut database = DataBase::create();
+        assert_eq!(
+            database.create_technology(""),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(database.get_technology(), Ok(None));
+
+        let technology = database.create_technology("tech").unwrap();
+        assert_eq!(
+            database.create_technology("other"),
+            Err(DatabaseError::TechnologyAlreadyExists)
+        );
+        assert_eq!(
+            database.create_technology(""),
+            Err(DatabaseError::TechnologyAlreadyExists)
+        );
+        assert_eq!(
+            database.set_technology_name(technology, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(database.get_technology(), Ok(Some(technology)));
+        assert_eq!(database.get_technology_name(technology), Ok("tech"));
+    }
+
+    #[test]
+    fn rejects_foreign_stale_and_fabricated_technology_handles() {
+        let mut first = DataBase::create();
+        let mut second = DataBase::create();
+        let foreign = second.create_technology("foreign").unwrap();
+        let technology = first.create_technology("tech").unwrap();
+        let fabricated = TechnologyId {
+            database: technology.database,
+            index: 99,
+        };
+
+        for handle in [foreign, fabricated] {
+            assert_eq!(
+                first.get_technology_name(handle),
+                Err(DatabaseError::InvalidTechnology)
+            );
+            assert_eq!(
+                first.set_technology_name(handle, "renamed"),
+                Err(DatabaseError::InvalidTechnology)
+            );
+            assert_eq!(
+                first.destroy_technology(handle),
+                Err(DatabaseError::InvalidTechnology)
+            );
+        }
+        assert_eq!(first.get_technology_name(technology), Ok("tech"));
+    }
+
+    #[test]
+    fn clear_keeps_technology_and_destroy_invalidates_it() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        database.create_cell(root, "top").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+
+        database.clear().unwrap();
+        assert_eq!(database.get_technology(), Ok(Some(technology)));
+        assert_eq!(database.get_technology_name(technology), Ok("tech"));
+
+        database.destroy().unwrap();
+        assert_eq!(database.get_technology(), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_technology_name(technology),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.set_technology_name(technology, "renamed"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.destroy_technology(technology),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.create_technology("new"),
+            Err(DatabaseError::Destroyed)
+        );
     }
 }
