@@ -220,6 +220,45 @@ impl DataBase {
         Ok(self.cell(id)?.library)
     }
 
+    pub fn set_cell_name(
+        &mut self,
+        id: CellId,
+        name: impl Into<String>,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidCell);
+        }
+
+        let (libraries, cells) = (&mut self.libraries, &mut self.cells);
+        let cell = cells
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidCell)?;
+        let library_id = cell.library;
+        if library_id.database != self.id {
+            return Err(DatabaseError::InvalidLibrary);
+        }
+        let library = libraries
+            .get_mut(library_id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidLibrary)?;
+
+        if cell.name != name {
+            if library.cell_names.contains_key(&name) {
+                return Err(DatabaseError::DuplicateCell);
+            }
+            library.cell_names.remove(&cell.name);
+            library.cell_names.insert(name.clone(), id);
+            cell.name = name;
+        }
+        Ok(())
+    }
+
     pub fn get_abutment_box(&self, id: CellId) -> Result<Box, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.cell(id)?.abutment_box)
@@ -380,6 +419,54 @@ mod tests {
     }
 
     #[test]
+    fn renames_cells_and_reindexes_all_lookups() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let work = database.create_library(Some(root), "work").unwrap();
+        let cell = database.create_cell(work, "before").unwrap();
+
+        assert_eq!(database.set_cell_name(cell, "after"), Ok(()));
+        assert_eq!(database.get_cell_name(cell), Ok("after"));
+        assert_eq!(database.get_cell_in_library(work, "before"), Ok(None));
+        assert_eq!(database.get_cell_in_library(work, "after"), Ok(Some(cell)));
+        assert_eq!(database.get_cell("before"), Ok(None));
+        assert_eq!(database.get_cell("after"), Ok(Some(cell)));
+
+        assert_eq!(database.set_cell_name(cell, "after"), Ok(()));
+        assert_eq!(database.get_cell_in_library(work, "after"), Ok(Some(cell)));
+        assert_eq!(database.get_cells(work), Ok(vec![cell]));
+    }
+
+    #[test]
+    fn rejects_empty_and_duplicate_cell_renames_without_mutating_names() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let work = database.create_library(Some(root), "work").unwrap();
+        let original = database.create_cell(work, "original").unwrap();
+        let occupied = database.create_cell(work, "occupied").unwrap();
+
+        assert_eq!(
+            database.set_cell_name(original, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(
+            database.set_cell_name(original, "occupied"),
+            Err(DatabaseError::DuplicateCell)
+        );
+        assert_eq!(database.get_cell_name(original), Ok("original"));
+        assert_eq!(database.get_cell_name(occupied), Ok("occupied"));
+        assert_eq!(
+            database.get_cell_in_library(work, "original"),
+            Ok(Some(original))
+        );
+        assert_eq!(
+            database.get_cell_in_library(work, "occupied"),
+            Ok(Some(occupied))
+        );
+        assert_eq!(database.get_cells(work), Ok(vec![original, occupied]));
+    }
+
+    #[test]
     fn rejects_empty_and_duplicate_names_without_corrupting_the_hierarchy() {
         let mut database = DataBase::create();
         assert_eq!(
@@ -428,6 +515,20 @@ mod tests {
         );
         assert_eq!(
             first.set_abutment_box(second_cell, crate::hurricane::Box::empty()),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.set_cell_name(second_cell, "renamed"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.set_cell_name(
+                CellId {
+                    database: first_root.database,
+                    index: 99,
+                },
+                "renamed",
+            ),
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(
@@ -519,9 +620,23 @@ mod tests {
         database.root_library = Some(root);
         database.cells[cell.index].as_mut().unwrap().library = invalid_library;
         assert_eq!(
+            database.set_cell_name(cell, "renamed"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(
             database.destroy_cell(cell),
             Err(DatabaseError::InvalidLibrary)
         );
+
+        database.cells[cell.index].as_mut().unwrap().library = LibraryId {
+            database: database.id.wrapping_add(1),
+            index: root.index,
+        };
+        assert_eq!(
+            database.set_cell_name(cell, "renamed"),
+            Err(DatabaseError::InvalidLibrary)
+        );
+        assert_eq!(database.get_cell_name(cell), Ok("cell"));
     }
 
     #[test]
@@ -642,6 +757,10 @@ mod tests {
         );
         assert_eq!(database.get_cells(root), Err(DatabaseError::Destroyed));
         assert_eq!(database.get_cell_name(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.set_cell_name(cell, "renamed"),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(
             database.get_cell_library(cell),
             Err(DatabaseError::Destroyed)
