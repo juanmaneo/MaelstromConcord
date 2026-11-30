@@ -29,6 +29,12 @@ pub struct BasicLayerId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NetId {
+    database: u64,
+    index: usize,
+}
+
 /// Hurricane's `BasicLayer::Material`, with the codes that `BasicLayer.Material(code)` accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Material {
@@ -84,6 +90,8 @@ pub enum DatabaseError {
     InvalidTechnology,
     DuplicateBasicLayer,
     InvalidBasicLayer,
+    DuplicateNet,
+    InvalidNet,
 }
 
 struct Library {
@@ -99,6 +107,8 @@ struct Cell {
     library: LibraryId,
     name: String,
     abutment_box: Box,
+    nets: Vec<NetId>,
+    net_names: HashMap<String, NetId>,
 }
 
 struct Technology {
@@ -115,6 +125,12 @@ struct BasicLayer {
     minimal_spacing: Unit,
 }
 
+struct Net {
+    cell: CellId,
+    name: String,
+    is_global: bool,
+}
+
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
 ///
 /// Unlike Hurricane's process-wide singleton, each Rust database is independent. IDs are
@@ -127,6 +143,7 @@ pub struct DataBase {
     technology: Option<TechnologyId>,
     technologies: Vec<Option<Technology>>,
     basic_layers: Vec<Option<BasicLayer>>,
+    nets: Vec<Option<Net>>,
     destroyed: bool,
 }
 
@@ -140,6 +157,7 @@ impl DataBase {
             technology: None,
             technologies: Vec::new(),
             basic_layers: Vec::new(),
+            nets: Vec::new(),
             destroyed: false,
         }
     }
@@ -229,6 +247,8 @@ impl DataBase {
             library: library_id,
             name,
             abutment_box: Box::empty(),
+            nets: Vec::new(),
+            net_names: HashMap::new(),
         }));
         Ok(id)
     }
@@ -298,6 +318,67 @@ impl DataBase {
         Ok(self.cell(id)?.library)
     }
 
+    pub fn create_net(
+        &mut self,
+        cell_id: CellId,
+        name: impl Into<String>,
+    ) -> Result<NetId, DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        let id = NetId {
+            database: self.id,
+            index: self.nets.len(),
+        };
+        {
+            let cell = self.cell_mut(cell_id)?;
+            if cell.net_names.contains_key(&name) {
+                return Err(DatabaseError::DuplicateNet);
+            }
+            cell.nets.push(id);
+            cell.net_names.insert(name.clone(), id);
+        }
+        self.nets.push(Some(Net {
+            cell: cell_id,
+            name,
+            is_global: false,
+        }));
+        Ok(id)
+    }
+
+    pub fn get_net(&self, cell_id: CellId, name: &str) -> Result<Option<NetId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.cell(cell_id)?.net_names.get(name).copied())
+    }
+
+    pub fn get_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.cell(cell_id)?.nets.clone())
+    }
+
+    pub fn get_net_name(&self, id: NetId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.net(id)?.name)
+    }
+
+    pub fn get_net_cell(&self, id: NetId) -> Result<CellId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.cell)
+    }
+
+    pub fn is_net_global(&self, id: NetId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.is_global)
+    }
+
+    pub fn set_net_global(&mut self, id: NetId, is_global: bool) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.net_mut(id)?.is_global = is_global;
+        Ok(())
+    }
+
     pub fn set_cell_name(
         &mut self,
         id: CellId,
@@ -355,14 +436,30 @@ impl DataBase {
 
     pub fn destroy_cell(&mut self, id: CellId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let (library_id, name) = {
+        let (library_id, name, nets) = {
             let cell = self.cell(id)?;
-            (cell.library, cell.name.clone())
+            (cell.library, cell.name.clone(), cell.nets.clone())
         };
+        for net_id in nets {
+            self.destroy_net(net_id)?;
+        }
         let library = self.library_mut(library_id)?;
         library.cells.retain(|candidate| *candidate != id);
         library.cell_names.remove(&name);
         self.cells[id.index] = None;
+        Ok(())
+    }
+
+    pub fn destroy_net(&mut self, id: NetId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let (cell_id, name) = {
+            let net = self.net(id)?;
+            (net.cell, net.name.clone())
+        };
+        let cell = self.cell_mut(cell_id)?;
+        cell.nets.retain(|candidate| *candidate != id);
+        cell.net_names.remove(&name);
+        self.nets[id.index] = None;
         Ok(())
     }
 
@@ -654,6 +751,26 @@ impl DataBase {
             .ok_or(DatabaseError::InvalidCell)
     }
 
+    fn net(&self, id: NetId) -> Result<&Net, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidNet);
+        }
+        self.nets
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidNet)
+    }
+
+    fn net_mut(&mut self, id: NetId) -> Result<&mut Net, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidNet);
+        }
+        self.nets
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidNet)
+    }
+
     fn basic_layer(&self, id: BasicLayerId) -> Result<&BasicLayer, DatabaseError> {
         if id.database != self.id {
             return Err(DatabaseError::InvalidBasicLayer);
@@ -687,7 +804,9 @@ impl DataBase {
 
 #[cfg(test)]
 mod tests {
-    use super::{BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, TechnologyId};
+    use super::{
+        BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetId, TechnologyId,
+    };
     use crate::hurricane::{Box, Unit};
 
     #[test]
@@ -1496,5 +1615,146 @@ mod tests {
             );
             assert_eq!(database.get_basic_layer_name(metal), Ok("metal"));
         }
+    }
+
+    #[test]
+    fn creates_reads_updates_and_destroys_nets() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let other_cell = database.create_cell(root, "other").unwrap();
+
+        assert_eq!(database.get_net(cell, "signal"), Ok(None));
+        assert_eq!(database.get_nets(cell), Ok(Vec::new()));
+        assert_eq!(database.create_net(cell, ""), Err(DatabaseError::EmptyName));
+
+        let signal = database.create_net(cell, "signal").unwrap();
+        assert_eq!(database.get_net(cell, "signal"), Ok(Some(signal)));
+        assert_eq!(database.get_net(cell, "missing"), Ok(None));
+        assert_eq!(database.get_nets(cell), Ok(vec![signal]));
+        assert_eq!(database.get_net_name(signal), Ok("signal"));
+        assert_eq!(database.get_net_cell(signal), Ok(cell));
+        assert_eq!(database.is_net_global(signal), Ok(false));
+        assert_eq!(database.set_net_global(signal, true), Ok(()));
+        assert_eq!(database.is_net_global(signal), Ok(true));
+        assert_eq!(database.set_net_global(signal, false), Ok(()));
+        assert_eq!(database.is_net_global(signal), Ok(false));
+
+        assert_eq!(
+            database.create_net(cell, "signal"),
+            Err(DatabaseError::DuplicateNet)
+        );
+        let other_signal = database.create_net(other_cell, "signal").unwrap();
+        assert_ne!(signal, other_signal);
+
+        assert_eq!(database.destroy_net(signal), Ok(()));
+        assert_eq!(database.get_net(cell, "signal"), Ok(None));
+        assert_eq!(database.get_nets(cell), Ok(Vec::new()));
+        assert_eq!(
+            database.get_net_name(signal),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(database.destroy_net(signal), Err(DatabaseError::InvalidNet));
+
+        let recreated = database.create_net(cell, "signal").unwrap();
+        assert_ne!(recreated, signal);
+        assert_eq!(database.get_nets(cell), Ok(vec![recreated]));
+    }
+
+    #[test]
+    fn rejects_invalid_net_and_cell_handles() {
+        let mut first = DataBase::create();
+        let mut second = DataBase::create();
+        let first_root = first.create_library(None, "first").unwrap();
+        let second_root = second.create_library(None, "second").unwrap();
+        let first_cell = first.create_cell(first_root, "top").unwrap();
+        let second_cell = second.create_cell(second_root, "top").unwrap();
+        let foreign = second.create_net(second_cell, "foreign").unwrap();
+        let stale = first.create_net(first_cell, "stale").unwrap();
+        first.destroy_net(stale).unwrap();
+        let fabricated = NetId {
+            database: first.id,
+            index: 99,
+        };
+
+        assert_eq!(
+            first.create_net(second_cell, "bad"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_net(second_cell, "foreign"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(first.get_nets(second_cell), Err(DatabaseError::InvalidCell));
+        for id in [foreign, stale, fabricated] {
+            assert_eq!(first.get_net_name(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.get_net_cell(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_global(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(
+                first.set_net_global(id, true),
+                Err(DatabaseError::InvalidNet)
+            );
+            assert_eq!(first.destroy_net(id), Err(DatabaseError::InvalidNet));
+        }
+        assert_eq!(first.get_nets(first_cell), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn corrupted_net_ownership_links_fail_safely() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let invalid_cell = CellId {
+            database: database.id,
+            index: 99,
+        };
+        database.nets[net.index].as_mut().unwrap().cell = invalid_cell;
+        assert_eq!(database.destroy_net(net), Err(DatabaseError::InvalidCell));
+        assert_eq!(database.get_net_name(net), Ok("signal"));
+
+        let mut other = DataBase::create();
+        let root = other.create_library(None, "root").unwrap();
+        let cell = other.create_cell(root, "top").unwrap();
+        let database_id = other.id;
+        other.cell_mut(cell).unwrap().nets.push(NetId {
+            database: database_id,
+            index: 99,
+        });
+        assert_eq!(other.destroy_cell(cell), Err(DatabaseError::InvalidNet));
+        assert_eq!(other.get_cell_name(cell), Ok("top"));
+    }
+
+    #[test]
+    fn destroying_cells_and_databases_invalidates_owned_nets() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+
+        assert_eq!(database.destroy_cell(cell), Ok(()));
+        assert_eq!(database.get_net_name(net), Err(DatabaseError::InvalidNet));
+        assert_eq!(database.destroy_net(net), Err(DatabaseError::InvalidNet));
+
+        let cell = database.create_cell(root, "next").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        database.destroy().unwrap();
+        assert_eq!(
+            database.create_net(cell, "new"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_net(cell, "signal"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.get_nets(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(database.get_net_name(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.get_net_cell(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_global(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.set_net_global(net, true),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.destroy_net(net), Err(DatabaseError::Destroyed));
     }
 }
