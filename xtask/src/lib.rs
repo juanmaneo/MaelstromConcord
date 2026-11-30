@@ -85,12 +85,6 @@ fn command_for(task: &str, workspace_root: &Path) -> Result<CommandSpec, String>
                 "--json",
                 "--output-path",
                 "target/coverage.json",
-                "--fail-under-lines",
-                "100",
-                "--fail-under-regions",
-                "100",
-                "--fail-under-functions",
-                "100",
             ][..],
         ),
         unknown => return Err(format!("unknown xtask command: {unknown}\n\n{USAGE}")),
@@ -124,13 +118,13 @@ pub fn execute_command(spec: &CommandSpec) -> Result<(), String> {
                 report_path.display()
             )
         })?;
-        verify_file_line_coverage(&report)?;
+        verify_file_coverage(&report)?
     }
 
     Ok(())
 }
 
-fn verify_file_line_coverage(report: &str) -> Result<(), String> {
+fn verify_file_coverage(report: &str) -> Result<(), String> {
     let report: serde_json::Value = serde_json::from_str(report)
         .map_err(|error| format!("could not parse per-file coverage report: {error}"))?;
     let exports = report["data"]
@@ -144,17 +138,19 @@ fn verify_file_line_coverage(report: &str) -> Result<(), String> {
             .ok_or_else(|| "per-file coverage report has no files array".to_owned())?;
         for file in files {
             let filename = file["filename"].as_str().unwrap_or("<unknown>");
-            let lines = &file["summary"]["lines"];
-            let count = lines["count"]
-                .as_u64()
-                .ok_or_else(|| format!("coverage report has no line count for {filename}"))?;
-            let covered = lines["covered"].as_u64().ok_or_else(|| {
-                format!("coverage report has no covered-line count for {filename}")
-            })?;
-            if covered != count {
-                return Err(format!(
-                    "file line coverage is {covered}/{count} for {filename}; required 100%"
-                ));
+            for metric in ["lines", "regions", "functions"] {
+                let coverage = &file["summary"][metric];
+                let count = coverage["count"].as_u64().ok_or_else(|| {
+                    format!("coverage report has no {metric} count for {filename}")
+                })?;
+                let covered = coverage["covered"].as_u64().ok_or_else(|| {
+                    format!("coverage report has no covered {metric} count for {filename}")
+                })?;
+                if covered != count {
+                    return Err(format!(
+                        "file {metric} coverage is {covered}/{count} for {filename}; required 100%"
+                    ));
+                }
             }
             file_count += 1;
         }
@@ -295,12 +291,6 @@ mod tests {
                         "--json",
                         "--output-path",
                         "target/coverage.json",
-                        "--fail-under-lines",
-                        "100",
-                        "--fail-under-regions",
-                        "100",
-                        "--fail-under-functions",
-                        "100",
                     ]
                 );
                 assert_eq!(
@@ -355,7 +345,7 @@ mod tests {
         ));
         std::fs::write(
             &report_path,
-            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":2}}}]}]}"#,
+            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":2},"regions":{"count":3,"covered":3},"functions":{"count":1,"covered":1}}}]}]}"#,
         )
         .expect("coverage fixture should be written");
         let mut spec = CommandSpec::new("/bin/true", &[], Path::new("."));
@@ -387,7 +377,7 @@ mod tests {
         ));
         std::fs::write(
             &report_path,
-            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":1}}}]}]}"#,
+            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":1},"regions":{"count":3,"covered":3},"functions":{"count":1,"covered":1}}}]}]}"#,
         )
         .expect("coverage fixture should be written");
         let mut spec = CommandSpec::new("/bin/true", &[], Path::new("."));
@@ -399,55 +389,101 @@ mod tests {
     }
 
     #[test]
-    fn file_line_coverage_accepts_exactly_fully_covered_files() {
-        let report = r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":2}}}]}]}"#;
-        assert_eq!(super::verify_file_line_coverage(report), Ok(()));
+    fn file_coverage_accepts_exactly_fully_covered_files() {
+        let report = r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":2,"covered":2},"regions":{"count":3,"covered":3},"functions":{"count":1,"covered":1}}}]}]}"#;
+        assert_eq!(super::verify_file_coverage(report), Ok(()));
     }
 
     #[test]
-    fn file_line_coverage_rejects_any_uncovered_line() {
-        let report = r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":3,"covered":2}}}]}]}"#;
-        let error =
-            super::verify_file_line_coverage(report).expect_err("uncovered line should fail");
-        assert!(error.contains("2/3 for src/lib.rs"));
+    fn file_coverage_rejects_uncovered_lines_regions_and_functions() {
+        for (metric, summary, expected) in [
+            (
+                "line",
+                "\"lines\":{\"count\":3,\"covered\":2},\"regions\":{\"count\":1,\"covered\":1},\"functions\":{\"count\":1,\"covered\":1}",
+                "file lines coverage is 2/3",
+            ),
+            (
+                "region",
+                "\"lines\":{\"count\":1,\"covered\":1},\"regions\":{\"count\":3,\"covered\":2},\"functions\":{\"count\":1,\"covered\":1}",
+                "file regions coverage is 2/3",
+            ),
+            (
+                "function",
+                "\"lines\":{\"count\":1,\"covered\":1},\"regions\":{\"count\":1,\"covered\":1},\"functions\":{\"count\":3,\"covered\":2}",
+                "file functions coverage is 2/3",
+            ),
+        ] {
+            let report = format!(
+                r#"{{"data":[{{"files":[{{"filename":"src/lib.rs","summary":{{{summary}}}}}]}}]}}"#
+            );
+            let error = super::verify_file_coverage(&report).expect_err(metric);
+            assert!(error.contains(expected));
+        }
     }
 
     #[test]
-    fn file_line_coverage_rejects_invalid_json_and_missing_data() {
+    fn file_coverage_rejects_invalid_json_and_missing_data() {
         assert!(
-            super::verify_file_line_coverage("not json")
+            super::verify_file_coverage("not json")
                 .expect_err("invalid JSON should fail")
                 .contains("could not parse")
         );
         assert_eq!(
-            super::verify_file_line_coverage("{}"),
+            super::verify_file_coverage("{}"),
             Err("per-file coverage report has no data array".to_owned())
         );
     }
 
     #[test]
-    fn file_line_coverage_rejects_missing_file_arrays_and_empty_reports() {
+    fn file_coverage_rejects_missing_file_arrays_and_empty_reports() {
         assert_eq!(
-            super::verify_file_line_coverage(r#"{"data":[{}]}"#),
+            super::verify_file_coverage(r#"{"data":[{}]}"#),
             Err("per-file coverage report has no files array".to_owned())
         );
         assert_eq!(
-            super::verify_file_line_coverage(r#"{"data":[{"files":[]}] }"#),
+            super::verify_file_coverage(r#"{"data":[{"files":[]}] }"#),
             Err("per-file coverage report contains no files".to_owned())
         );
     }
 
     #[test]
-    fn file_line_coverage_requires_both_line_counts() {
-        let missing_total = super::verify_file_line_coverage(
-            r#"{"data":[{"files":[{"summary":{"lines":{"covered":1}}}]}]}"#,
-        )
-        .expect_err("missing total should fail");
-        assert!(missing_total.contains("no line count for <unknown>"));
-        assert!(super::verify_file_line_coverage(
-            r#"{"data":[{"files":[{"filename":"src/lib.rs","summary":{"lines":{"count":1}}}]}]}"#
-        )
-        .expect_err("missing covered count should fail")
-        .contains("no covered-line count for src/lib.rs"));
+    fn file_coverage_requires_total_and_covered_counts_for_each_metric() {
+        for metric in ["lines", "regions", "functions"] {
+            let missing_total = ["lines", "regions", "functions"]
+                .map(|name| {
+                    if name == metric {
+                        format!(r#""{name}":{{"covered":1}}"#)
+                    } else {
+                        format!(r#""{name}":{{"count":1,"covered":1}}"#)
+                    }
+                })
+                .join(",");
+            let missing_total = format!(
+                r#"{{"data":[{{"files":[{{"filename":"src/lib.rs","summary":{{{missing_total}}}}}]}}]}}"#
+            );
+            assert!(
+                super::verify_file_coverage(&missing_total)
+                    .expect_err("missing total should fail")
+                    .contains(&format!("no {metric} count for src/lib.rs"))
+            );
+
+            let missing_covered = ["lines", "regions", "functions"]
+                .map(|name| {
+                    if name == metric {
+                        format!(r#""{name}":{{"count":1}}"#)
+                    } else {
+                        format!(r#""{name}":{{"count":1,"covered":1}}"#)
+                    }
+                })
+                .join(",");
+            let missing_covered = format!(
+                r#"{{"data":[{{"files":[{{"filename":"src/lib.rs","summary":{{{missing_covered}}}}}]}}]}}"#
+            );
+            assert!(
+                super::verify_file_coverage(&missing_covered)
+                    .expect_err("missing covered count should fail")
+                    .contains(&format!("no covered {metric} count for src/lib.rs"))
+            );
+        }
     }
 }
