@@ -2,6 +2,7 @@ pub mod r#box;
 pub mod dbu;
 pub mod interval;
 pub mod point;
+pub mod transformation;
 
 pub use r#box::Box;
 
