@@ -35,6 +35,53 @@ pub struct NetId {
     index: usize,
 }
 
+/// Hurricane's `Net::Type` codes exposed by the Python binding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum NetType {
+    Undefined = 0,
+    Logical = 1,
+    Clock = 2,
+    Power = 3,
+    Ground = 4,
+    Blockage = 5,
+    Fused = 6,
+}
+
+impl NetType {
+    const ALL: [Self; 7] = [
+        Self::Undefined,
+        Self::Logical,
+        Self::Clock,
+        Self::Power,
+        Self::Ground,
+        Self::Blockage,
+        Self::Fused,
+    ];
+
+    pub fn from_code(code: i32) -> Option<Self> {
+        usize::try_from(code)
+            .ok()
+            .and_then(|index| Self::ALL.get(index).copied())
+    }
+
+    pub const fn code(self) -> i32 {
+        self as i32
+    }
+
+    fn from_python_set_type(code: i32) -> Self {
+        match code {
+            0 => Self::Undefined,
+            1 => Self::Logical,
+            2 => Self::Clock,
+            3 => Self::Power,
+            4 => Self::Ground,
+            5 => Self::Blockage,
+            _ => Self::Undefined,
+        }
+    }
+}
+
 /// Hurricane's `BasicLayer::Material`, with the codes that `BasicLayer.Material(code)` accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Material {
@@ -129,6 +176,7 @@ struct Net {
     cell: CellId,
     name: String,
     is_global: bool,
+    net_type: NetType,
 }
 
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
@@ -344,6 +392,7 @@ impl DataBase {
             cell: cell_id,
             name,
             is_global: false,
+            net_type: NetType::Logical,
         }));
         Ok(id)
     }
@@ -377,6 +426,46 @@ impl DataBase {
         self.ensure_alive()?;
         self.net_mut(id)?.is_global = is_global;
         Ok(())
+    }
+
+    pub fn get_net_type(&self, id: NetId) -> Result<NetType, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.net_type)
+    }
+
+    pub fn set_net_type(&mut self, id: NetId, code: i32) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.net_mut(id)?.net_type = NetType::from_python_set_type(code);
+        Ok(())
+    }
+
+    pub fn is_net_logical(&self, id: NetId) -> Result<bool, DatabaseError> {
+        Ok(self.get_net_type(id)? == NetType::Logical)
+    }
+
+    pub fn is_net_clock(&self, id: NetId) -> Result<bool, DatabaseError> {
+        Ok(self.get_net_type(id)? == NetType::Clock)
+    }
+
+    pub fn is_net_power(&self, id: NetId) -> Result<bool, DatabaseError> {
+        Ok(self.get_net_type(id)? == NetType::Power)
+    }
+
+    pub fn is_net_ground(&self, id: NetId) -> Result<bool, DatabaseError> {
+        Ok(self.get_net_type(id)? == NetType::Ground)
+    }
+
+    pub fn is_net_blockage(&self, id: NetId) -> Result<bool, DatabaseError> {
+        Ok(self.get_net_type(id)? == NetType::Blockage)
+    }
+
+    pub fn is_net_fused(&self, id: NetId) -> Result<bool, DatabaseError> {
+        Ok(self.get_net_type(id)? == NetType::Fused)
+    }
+
+    pub fn is_net_supply(&self, id: NetId) -> Result<bool, DatabaseError> {
+        let net_type = self.get_net_type(id)?;
+        Ok(matches!(net_type, NetType::Power | NetType::Ground))
     }
 
     pub fn set_cell_name(
@@ -805,7 +894,8 @@ impl DataBase {
 #[cfg(test)]
 mod tests {
     use super::{
-        BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetId, TechnologyId,
+        BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetId, NetType,
+        TechnologyId,
     };
     use crate::hurricane::{Box, Unit};
 
@@ -1635,6 +1725,14 @@ mod tests {
         assert_eq!(database.get_net_name(signal), Ok("signal"));
         assert_eq!(database.get_net_cell(signal), Ok(cell));
         assert_eq!(database.is_net_global(signal), Ok(false));
+        assert_eq!(database.get_net_type(signal), Ok(NetType::Logical));
+        assert_eq!(database.is_net_logical(signal), Ok(true));
+        assert_eq!(database.is_net_clock(signal), Ok(false));
+        assert_eq!(database.is_net_power(signal), Ok(false));
+        assert_eq!(database.is_net_ground(signal), Ok(false));
+        assert_eq!(database.is_net_blockage(signal), Ok(false));
+        assert_eq!(database.is_net_fused(signal), Ok(false));
+        assert_eq!(database.is_net_supply(signal), Ok(false));
         assert_eq!(database.set_net_global(signal, true), Ok(()));
         assert_eq!(database.is_net_global(signal), Ok(true));
         assert_eq!(database.set_net_global(signal, false), Ok(()));
@@ -1659,6 +1757,53 @@ mod tests {
         let recreated = database.create_net(cell, "signal").unwrap();
         assert_ne!(recreated, signal);
         assert_eq!(database.get_nets(cell), Ok(vec![recreated]));
+    }
+
+    #[test]
+    fn net_type_codes_and_classification_match_hurricane() {
+        for (code, net_type) in NetType::ALL.into_iter().enumerate() {
+            let code = i32::try_from(code).unwrap();
+            assert_eq!(NetType::from_code(code), Some(net_type));
+            assert_eq!(net_type.code(), code);
+        }
+        for code in [-1, 7, i32::MIN, i32::MAX] {
+            assert_eq!(NetType::from_code(code), None);
+        }
+
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        for (code, expected) in [
+            (0, NetType::Undefined),
+            (1, NetType::Logical),
+            (2, NetType::Clock),
+            (3, NetType::Power),
+            (4, NetType::Ground),
+            (5, NetType::Blockage),
+            (6, NetType::Undefined),
+            (-1, NetType::Undefined),
+            (7, NetType::Undefined),
+        ] {
+            assert_eq!(database.set_net_type(net, code), Ok(()));
+            assert_eq!(database.get_net_type(net), Ok(expected));
+            assert_eq!(
+                database.is_net_logical(net),
+                Ok(expected == NetType::Logical)
+            );
+            assert_eq!(database.is_net_clock(net), Ok(expected == NetType::Clock));
+            assert_eq!(database.is_net_power(net), Ok(expected == NetType::Power));
+            assert_eq!(database.is_net_ground(net), Ok(expected == NetType::Ground));
+            assert_eq!(
+                database.is_net_blockage(net),
+                Ok(expected == NetType::Blockage)
+            );
+            assert_eq!(database.is_net_fused(net), Ok(false));
+            assert_eq!(
+                database.is_net_supply(net),
+                Ok(matches!(expected, NetType::Power | NetType::Ground))
+            );
+        }
     }
 
     #[test]
@@ -1690,10 +1835,19 @@ mod tests {
             assert_eq!(first.get_net_name(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.get_net_cell(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_global(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.get_net_type(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_logical(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_clock(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_power(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_ground(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_blockage(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_fused(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_supply(id), Err(DatabaseError::InvalidNet));
             assert_eq!(
                 first.set_net_global(id, true),
                 Err(DatabaseError::InvalidNet)
             );
+            assert_eq!(first.set_net_type(id, 2), Err(DatabaseError::InvalidNet));
             assert_eq!(first.destroy_net(id), Err(DatabaseError::InvalidNet));
         }
         assert_eq!(first.get_nets(first_cell), Ok(Vec::new()));
@@ -1751,10 +1905,19 @@ mod tests {
         assert_eq!(database.get_net_name(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.get_net_cell(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_global(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.get_net_type(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_logical(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_clock(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_power(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_ground(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_blockage(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_fused(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_supply(net), Err(DatabaseError::Destroyed));
         assert_eq!(
             database.set_net_global(net, true),
             Err(DatabaseError::Destroyed)
         );
+        assert_eq!(database.set_net_type(net, 2), Err(DatabaseError::Destroyed));
         assert_eq!(database.destroy_net(net), Err(DatabaseError::Destroyed));
     }
 }
