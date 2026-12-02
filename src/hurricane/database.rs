@@ -228,6 +228,8 @@ struct Net {
     cell: CellId,
     name: String,
     is_global: bool,
+    is_external: bool,
+    is_automatic: bool,
     net_type: NetType,
     direction: NetDirection,
 }
@@ -445,6 +447,8 @@ impl DataBase {
             cell: cell_id,
             name,
             is_global: false,
+            is_external: false,
+            is_automatic: false,
             net_type: NetType::Logical,
             direction: NetDirection::Undefined,
         }));
@@ -479,6 +483,36 @@ impl DataBase {
     pub fn set_net_global(&mut self, id: NetId, is_global: bool) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         self.net_mut(id)?.is_global = is_global;
+        Ok(())
+    }
+
+    pub fn is_net_external(&self, id: NetId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.is_external)
+    }
+
+    pub fn set_net_external(&mut self, id: NetId, is_external: bool) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let net = self.net_mut(id)?;
+        if net.is_external && !is_external {
+            net.direction = NetDirection::Undefined;
+        }
+        net.is_external = is_external;
+        Ok(())
+    }
+
+    pub fn is_net_automatic(&self, id: NetId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.is_automatic)
+    }
+
+    pub fn set_net_automatic(
+        &mut self,
+        id: NetId,
+        is_automatic: bool,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.net_mut(id)?.is_automatic = is_automatic;
         Ok(())
     }
 
@@ -1790,6 +1824,8 @@ mod tests {
         assert_eq!(database.get_net_name(signal), Ok("signal"));
         assert_eq!(database.get_net_cell(signal), Ok(cell));
         assert_eq!(database.is_net_global(signal), Ok(false));
+        assert_eq!(database.is_net_external(signal), Ok(false));
+        assert_eq!(database.is_net_automatic(signal), Ok(false));
         assert_eq!(database.get_net_type(signal), Ok(NetType::Logical));
         assert_eq!(
             database.get_net_direction(signal),
@@ -1876,6 +1912,35 @@ mod tests {
     }
 
     #[test]
+    fn net_external_and_automatic_flags_match_hurricane_transitions() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+
+        assert_eq!(database.set_net_direction(net, 2), Ok(()));
+        assert_eq!(database.set_net_external(net, false), Ok(()));
+        assert_eq!(database.get_net_direction(net), Ok(NetDirection::Out));
+        assert_eq!(database.set_net_external(net, true), Ok(()));
+        assert_eq!(database.is_net_external(net), Ok(true));
+        assert_eq!(database.get_net_direction(net), Ok(NetDirection::Out));
+        assert_eq!(database.set_net_direction(net, 1), Ok(()));
+        assert_eq!(database.set_net_external(net, true), Ok(()));
+        assert_eq!(database.get_net_direction(net), Ok(NetDirection::In));
+        assert_eq!(database.set_net_external(net, false), Ok(()));
+        assert_eq!(database.is_net_external(net), Ok(false));
+        assert_eq!(database.get_net_direction(net), Ok(NetDirection::Undefined));
+        assert_eq!(database.set_net_direction(net, 2), Ok(()));
+        assert_eq!(database.set_net_external(net, false), Ok(()));
+        assert_eq!(database.get_net_direction(net), Ok(NetDirection::Out));
+
+        assert_eq!(database.set_net_automatic(net, true), Ok(()));
+        assert_eq!(database.is_net_automatic(net), Ok(true));
+        assert_eq!(database.set_net_automatic(net, false), Ok(()));
+        assert_eq!(database.is_net_automatic(net), Ok(false));
+    }
+
+    #[test]
     fn net_direction_codes_and_python_setter_match_hurricane() {
         let directions = [
             NetDirection::Undefined,
@@ -1947,6 +2012,16 @@ mod tests {
             assert_eq!(first.get_net_name(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.get_net_cell(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_global(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.is_net_external(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(
+                first.set_net_external(id, true),
+                Err(DatabaseError::InvalidNet)
+            );
+            assert_eq!(first.is_net_automatic(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(
+                first.set_net_automatic(id, true),
+                Err(DatabaseError::InvalidNet)
+            );
             assert_eq!(first.get_net_type(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.get_net_direction(id), Err(DatabaseError::InvalidNet));
             assert_eq!(
@@ -2022,6 +2097,19 @@ mod tests {
         assert_eq!(database.get_net_name(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.get_net_cell(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_global(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.is_net_external(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.set_net_external(net, true),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.is_net_automatic(net),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.set_net_automatic(net, true),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(database.get_net_type(net), Err(DatabaseError::Destroyed));
         assert_eq!(
             database.get_net_direction(net),
