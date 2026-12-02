@@ -209,6 +209,7 @@ struct Cell {
     abutment_box: Box,
     nets: Vec<NetId>,
     net_names: HashMap<String, NetId>,
+    net_aliases: HashMap<String, NetId>,
 }
 
 struct Technology {
@@ -354,6 +355,7 @@ impl DataBase {
             abutment_box: Box::empty(),
             nets: Vec::new(),
             net_names: HashMap::new(),
+            net_aliases: HashMap::new(),
         }));
         Ok(id)
     }
@@ -439,7 +441,7 @@ impl DataBase {
         };
         {
             let cell = self.cell_mut(cell_id)?;
-            if cell.net_names.contains_key(&name) {
+            if cell.net_names.contains_key(&name) || cell.net_aliases.contains_key(&name) {
                 return Err(DatabaseError::DuplicateNet);
             }
             cell.nets.push(id);
@@ -460,7 +462,12 @@ impl DataBase {
 
     pub fn get_net(&self, cell_id: CellId, name: &str) -> Result<Option<NetId>, DatabaseError> {
         self.ensure_alive()?;
-        Ok(self.cell(cell_id)?.net_names.get(name).copied())
+        let cell = self.cell(cell_id)?;
+        Ok(cell
+            .net_names
+            .get(name)
+            .or_else(|| cell.net_aliases.get(name))
+            .copied())
     }
 
     pub fn get_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
@@ -503,13 +510,56 @@ impl DataBase {
         if net.name == name {
             return Ok(());
         }
-        if cell.net_names.contains_key(&name) {
+        let swap_alias = cell.net_aliases.get(&name) == Some(&id);
+        if !swap_alias
+            && (cell.net_names.contains_key(&name) || cell.net_aliases.contains_key(&name))
+        {
             return Err(DatabaseError::DuplicateNet);
+        }
+        if swap_alias {
+            cell.net_aliases.remove(&name);
         }
         cell.net_names.remove(&net.name);
         cell.net_names.insert(name.clone(), id);
+        if swap_alias {
+            cell.net_aliases.insert(net.name.clone(), id);
+        }
         net.name = name;
         Ok(())
+    }
+
+    pub fn add_net_alias(
+        &mut self,
+        id: NetId,
+        name: impl Into<String>,
+    ) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        let (cell_id, current_name) = {
+            let net = self.net(id)?;
+            (net.cell, net.name.clone())
+        };
+        let cell = self.cell_mut(cell_id)?;
+        if current_name == name || cell.net_aliases.get(&name) == Some(&id) {
+            return Ok(true);
+        }
+        if cell.net_names.contains_key(&name) || cell.net_aliases.contains_key(&name) {
+            return Ok(false);
+        }
+        cell.net_aliases.insert(name, id);
+        Ok(true)
+    }
+
+    pub fn remove_net_alias(&mut self, id: NetId, name: &str) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        let cell_id = self.net(id)?.cell;
+        let cell = self.cell_mut(cell_id)?;
+        if cell.net_aliases.get(name) == Some(&id) {
+            cell.net_aliases.remove(name);
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 
     pub fn get_net_cell(&self, id: NetId) -> Result<CellId, DatabaseError> {
@@ -712,6 +762,7 @@ impl DataBase {
         let cell = self.cell_mut(cell_id)?;
         cell.nets.retain(|candidate| *candidate != id);
         cell.net_names.remove(&name);
+        cell.net_aliases.retain(|_, alias_net| *alias_net != id);
         self.nets[id.index] = None;
         Ok(())
     }
@@ -1405,6 +1456,7 @@ mod tests {
         let mut database = DataBase::create();
         let root = database.create_library(None, "root").unwrap();
         let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
 
         database.destroy().unwrap();
         assert_eq!(database.get_root_library(), None);
@@ -1453,6 +1505,14 @@ mod tests {
             Err(DatabaseError::Destroyed)
         );
         assert_eq!(database.destroy_cell(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.add_net_alias(net, "alias"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.remove_net_alias(net, "alias"),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(
             database.destroy_library(root),
             Err(DatabaseError::Destroyed)
@@ -1965,6 +2025,48 @@ mod tests {
     }
 
     #[test]
+    fn net_aliases_match_hurricane_lookup_and_rename_behavior() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let other = database.create_net(cell, "other").unwrap();
+
+        assert_eq!(database.add_net_alias(net, "signal"), Ok(true));
+        assert_eq!(database.add_net_alias(net, "port"), Ok(true));
+        assert_eq!(database.add_net_alias(net, "port"), Ok(true));
+        assert_eq!(database.get_net(cell, "port"), Ok(Some(net)));
+        assert_eq!(
+            database.create_net(cell, "port"),
+            Err(DatabaseError::DuplicateNet)
+        );
+        assert_eq!(database.add_net_alias(other, "port"), Ok(false));
+        assert_eq!(database.add_net_alias(net, "other"), Ok(false));
+        assert_eq!(database.add_net_alias(other, "occupied-alias"), Ok(true));
+        assert_eq!(database.add_net_alias(net, "occupied-alias"), Ok(false));
+        assert_eq!(
+            database.set_net_name(net, "occupied-alias"),
+            Err(DatabaseError::DuplicateNet)
+        );
+
+        assert_eq!(database.set_net_name(net, "port"), Ok(()));
+        assert_eq!(database.get_net_name(net), Ok("port"));
+        assert_eq!(database.get_net(cell, "signal"), Ok(Some(net)));
+        assert_eq!(database.get_net(cell, "port"), Ok(Some(net)));
+        assert_eq!(database.remove_net_alias(net, "signal"), Ok(true));
+        assert_eq!(database.get_net(cell, "signal"), Ok(None));
+        assert_eq!(database.remove_net_alias(net, "signal"), Ok(false));
+        assert_eq!(database.remove_net_alias(net, "port"), Ok(false));
+        assert_eq!(database.remove_net_alias(net, "missing"), Ok(false));
+
+        assert_eq!(database.add_net_alias(net, "legacy"), Ok(true));
+        assert_eq!(database.destroy_net(net), Ok(()));
+        assert_eq!(database.get_net(cell, "legacy"), Ok(None));
+        assert_eq!(database.get_net(cell, "port"), Ok(None));
+        assert_eq!(database.get_net_name(other), Ok("other"));
+    }
+
+    #[test]
     fn net_type_codes_and_classification_match_hurricane() {
         for (code, net_type) in NetType::ALL.into_iter().enumerate() {
             let code = i32::try_from(code).unwrap();
@@ -2121,6 +2223,14 @@ mod tests {
         );
         assert_eq!(first.get_nets(second_cell), Err(DatabaseError::InvalidCell));
         for id in [foreign, stale, fabricated] {
+            assert_eq!(
+                first.add_net_alias(id, "alias"),
+                Err(DatabaseError::InvalidNet)
+            );
+            assert_eq!(
+                first.remove_net_alias(id, "alias"),
+                Err(DatabaseError::InvalidNet)
+            );
             assert_eq!(first.get_net_name(id), Err(DatabaseError::InvalidNet));
             assert_eq!(
                 first.set_net_name(id, "renamed"),
@@ -2181,6 +2291,14 @@ mod tests {
         database.nets[net.index].as_mut().unwrap().cell = invalid_cell;
         assert_eq!(
             database.set_net_name(net, "renamed"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.add_net_alias(net, "alias"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.remove_net_alias(net, "alias"),
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(database.destroy_net(net), Err(DatabaseError::InvalidCell));
