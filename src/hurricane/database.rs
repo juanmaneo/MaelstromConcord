@@ -207,6 +207,7 @@ struct Cell {
     library: LibraryId,
     name: String,
     abutment_box: Box,
+    is_terminal_netlist: bool,
     nets: Vec<NetId>,
     net_names: HashMap<String, NetId>,
     net_aliases: HashMap<String, NetId>,
@@ -353,6 +354,7 @@ impl DataBase {
             library: library_id,
             name,
             abutment_box: Box::empty(),
+            is_terminal_netlist: false,
             nets: Vec::new(),
             net_names: HashMap::new(),
             net_aliases: HashMap::new(),
@@ -423,6 +425,21 @@ impl DataBase {
     pub fn get_cell_library(&self, id: CellId) -> Result<LibraryId, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.cell(id)?.library)
+    }
+
+    pub fn is_cell_terminal_netlist(&self, id: CellId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.cell(id)?.is_terminal_netlist)
+    }
+
+    pub fn set_cell_terminal_netlist(
+        &mut self,
+        id: CellId,
+        is_terminal_netlist: bool,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.cell_mut(id)?.is_terminal_netlist = is_terminal_netlist;
+        Ok(())
     }
 
     pub fn create_net(
@@ -1248,13 +1265,27 @@ mod tests {
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(
-            first.set_cell_name(
-                CellId {
-                    database: first_root.database,
-                    index: 99,
-                },
-                "renamed",
-            ),
+            first.is_cell_terminal_netlist(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.set_cell_terminal_netlist(second_cell, true),
+            Err(DatabaseError::InvalidCell)
+        );
+        let fabricated_cell = CellId {
+            database: first_root.database,
+            index: 99,
+        };
+        assert_eq!(
+            first.set_cell_name(fabricated_cell, "renamed"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.is_cell_terminal_netlist(fabricated_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.set_cell_terminal_netlist(fabricated_cell, true),
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(
@@ -1484,6 +1515,14 @@ mod tests {
         );
         assert_eq!(database.get_cells(root), Err(DatabaseError::Destroyed));
         assert_eq!(database.get_cell_name(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.is_cell_terminal_netlist(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.set_cell_terminal_netlist(cell, true),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(
             database.set_cell_name(cell, "renamed"),
             Err(DatabaseError::Destroyed)
@@ -2195,6 +2234,21 @@ mod tests {
             assert_eq!(database.set_net_direction(net, code), Ok(()));
             assert_eq!(database.get_net_direction(net), Ok(expected));
         }
+    }
+
+    #[test]
+    fn terminal_netlist_flag_matches_hurricane_cell_state() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+
+        assert_eq!(database.is_cell_terminal_netlist(cell), Ok(false));
+        assert_eq!(database.set_cell_terminal_netlist(cell, true), Ok(()));
+        assert_eq!(database.is_cell_terminal_netlist(cell), Ok(true));
+        assert_eq!(database.set_cell_terminal_netlist(cell, true), Ok(()));
+        assert_eq!(database.is_cell_terminal_netlist(cell), Ok(true));
+        assert_eq!(database.set_cell_terminal_netlist(cell, false), Ok(()));
+        assert_eq!(database.is_cell_terminal_netlist(cell), Ok(false));
     }
 
     #[test]
