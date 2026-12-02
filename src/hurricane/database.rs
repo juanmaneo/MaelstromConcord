@@ -489,7 +489,45 @@ impl DataBase {
 
     pub fn get_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
         self.ensure_alive()?;
-        Ok(self.cell(cell_id)?.nets.clone())
+        let mut nets = self.cell(cell_id)?.nets.clone();
+        nets.reverse();
+        Ok(nets)
+    }
+
+    pub fn get_external_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| net.is_external)
+    }
+
+    pub fn get_clock_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| net.net_type == NetType::Clock)
+    }
+
+    pub fn get_supply_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| {
+            matches!(net.net_type, NetType::Power | NetType::Ground)
+        })
+    }
+
+    pub fn get_power_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| net.net_type == NetType::Power)
+    }
+
+    pub fn get_ground_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| net.net_type == NetType::Ground)
+    }
+
+    fn get_filtered_nets(
+        &self,
+        cell_id: CellId,
+        filter: impl Fn(&Net) -> bool,
+    ) -> Result<Vec<NetId>, DatabaseError> {
+        let mut filtered = Vec::new();
+        for net_id in self.get_nets(cell_id)? {
+            if filter(self.net(net_id)?) {
+                filtered.push(net_id);
+            }
+        }
+        Ok(filtered)
     }
 
     pub fn get_net_name(&self, id: NetId) -> Result<&str, DatabaseError> {
@@ -1520,6 +1558,20 @@ mod tests {
             Err(DatabaseError::Destroyed)
         );
         assert_eq!(
+            database.get_external_nets(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.get_clock_nets(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_supply_nets(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.get_power_nets(cell), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_ground_nets(cell),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
             database.set_cell_terminal_netlist(cell, true),
             Err(DatabaseError::Destroyed)
         );
@@ -2045,7 +2097,7 @@ mod tests {
         assert_eq!(database.get_net_name(first), Ok("renamed"));
         assert_eq!(database.get_net(cell, "first"), Ok(None));
         assert_eq!(database.get_net(cell, "renamed"), Ok(Some(first)));
-        assert_eq!(database.get_nets(cell), Ok(vec![first, second]));
+        assert_eq!(database.get_nets(cell), Ok(vec![second, first]));
         assert_eq!(database.set_net_name(first, "renamed"), Ok(()));
         assert_eq!(database.get_net_name(other), Ok("first"));
 
@@ -2103,6 +2155,79 @@ mod tests {
         assert_eq!(database.get_net(cell, "legacy"), Ok(None));
         assert_eq!(database.get_net(cell, "port"), Ok(None));
         assert_eq!(database.get_net_name(other), Ok("other"));
+    }
+
+    #[test]
+    fn filtered_net_collections_match_hurricane_filters_and_order() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let empty_cell = database.create_cell(root, "empty").unwrap();
+
+        assert_eq!(database.get_external_nets(empty_cell), Ok(Vec::new()));
+        assert_eq!(database.get_clock_nets(empty_cell), Ok(Vec::new()));
+        assert_eq!(database.get_supply_nets(empty_cell), Ok(Vec::new()));
+        assert_eq!(database.get_power_nets(empty_cell), Ok(Vec::new()));
+        assert_eq!(database.get_ground_nets(empty_cell), Ok(Vec::new()));
+
+        let logical = database.create_net(cell, "logical").unwrap();
+        let clock = database.create_net(cell, "clock").unwrap();
+        let power = database.create_net(cell, "power").unwrap();
+        let ground = database.create_net(cell, "ground").unwrap();
+        let external = database.create_net(cell, "external").unwrap();
+        let external_ground = database.create_net(cell, "external-ground").unwrap();
+        database.set_net_type(clock, 2).unwrap();
+        database.set_net_type(power, 3).unwrap();
+        database.set_net_type(ground, 4).unwrap();
+        database.set_net_external(external, true).unwrap();
+        database.set_net_type(external_ground, 4).unwrap();
+        database.set_net_external(external_ground, true).unwrap();
+
+        assert_eq!(
+            database.get_nets(cell),
+            Ok(vec![
+                external_ground,
+                external,
+                ground,
+                power,
+                clock,
+                logical
+            ])
+        );
+        assert_eq!(
+            database.get_external_nets(cell),
+            Ok(vec![external_ground, external])
+        );
+        assert_eq!(database.get_clock_nets(cell), Ok(vec![clock]));
+        assert_eq!(
+            database.get_supply_nets(cell),
+            Ok(vec![external_ground, ground, power])
+        );
+        assert_eq!(database.get_power_nets(cell), Ok(vec![power]));
+        assert_eq!(
+            database.get_ground_nets(cell),
+            Ok(vec![external_ground, ground])
+        );
+    }
+
+    #[test]
+    fn filtered_net_collections_reject_corrupted_net_handles() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        database.cells[cell.index]
+            .as_mut()
+            .unwrap()
+            .nets
+            .push(NetId {
+                database: database.id,
+                index: 99,
+            });
+
+        assert_eq!(
+            database.get_external_nets(cell),
+            Err(DatabaseError::InvalidNet)
+        );
     }
 
     #[test]
@@ -2276,6 +2401,26 @@ mod tests {
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(first.get_nets(second_cell), Err(DatabaseError::InvalidCell));
+        assert_eq!(
+            first.get_external_nets(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_clock_nets(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_supply_nets(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_power_nets(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            first.get_ground_nets(second_cell),
+            Err(DatabaseError::InvalidCell)
+        );
         for id in [foreign, stale, fabricated] {
             assert_eq!(
                 first.add_net_alias(id, "alias"),
