@@ -473,6 +473,45 @@ impl DataBase {
         Ok(&self.net(id)?.name)
     }
 
+    pub fn set_net_name(
+        &mut self,
+        id: NetId,
+        name: impl Into<String>,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidNet);
+        }
+
+        let (cells, nets) = (&mut self.cells, &mut self.nets);
+        let net = nets
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidNet)?;
+        let cell_id = net.cell;
+        if cell_id.database != self.id {
+            return Err(DatabaseError::InvalidCell);
+        }
+        let cell = cells
+            .get_mut(cell_id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidCell)?;
+        if net.name == name {
+            return Ok(());
+        }
+        if cell.net_names.contains_key(&name) {
+            return Err(DatabaseError::DuplicateNet);
+        }
+        cell.net_names.remove(&net.name);
+        cell.net_names.insert(name.clone(), id);
+        net.name = name;
+        Ok(())
+    }
+
     pub fn get_net_cell(&self, id: NetId) -> Result<CellId, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.net(id)?.cell)
@@ -1894,6 +1933,38 @@ mod tests {
     }
 
     #[test]
+    fn renames_nets_and_reindexes_cell_lookups() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let other_cell = database.create_cell(root, "other").unwrap();
+        let first = database.create_net(cell, "first").unwrap();
+        let second = database.create_net(cell, "second").unwrap();
+        let other = database.create_net(other_cell, "first").unwrap();
+
+        assert_eq!(database.set_net_name(first, "renamed"), Ok(()));
+        assert_eq!(database.get_net_name(first), Ok("renamed"));
+        assert_eq!(database.get_net(cell, "first"), Ok(None));
+        assert_eq!(database.get_net(cell, "renamed"), Ok(Some(first)));
+        assert_eq!(database.get_nets(cell), Ok(vec![first, second]));
+        assert_eq!(database.set_net_name(first, "renamed"), Ok(()));
+        assert_eq!(database.get_net_name(other), Ok("first"));
+
+        assert_eq!(
+            database.set_net_name(first, "second"),
+            Err(DatabaseError::DuplicateNet)
+        );
+        assert_eq!(database.get_net_name(first), Ok("renamed"));
+        assert_eq!(database.get_net(cell, "renamed"), Ok(Some(first)));
+        assert_eq!(database.get_net(cell, "second"), Ok(Some(second)));
+        assert_eq!(
+            database.set_net_name(first, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(database.get_net_name(first), Ok("renamed"));
+    }
+
+    #[test]
     fn net_type_codes_and_classification_match_hurricane() {
         for (code, net_type) in NetType::ALL.into_iter().enumerate() {
             let code = i32::try_from(code).unwrap();
@@ -2051,6 +2122,10 @@ mod tests {
         assert_eq!(first.get_nets(second_cell), Err(DatabaseError::InvalidCell));
         for id in [foreign, stale, fabricated] {
             assert_eq!(first.get_net_name(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(
+                first.set_net_name(id, "renamed"),
+                Err(DatabaseError::InvalidNet)
+            );
             assert_eq!(first.get_net_cell(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_global(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_external(id), Err(DatabaseError::InvalidNet));
@@ -2104,7 +2179,20 @@ mod tests {
             index: 99,
         };
         database.nets[net.index].as_mut().unwrap().cell = invalid_cell;
+        assert_eq!(
+            database.set_net_name(net, "renamed"),
+            Err(DatabaseError::InvalidCell)
+        );
         assert_eq!(database.destroy_net(net), Err(DatabaseError::InvalidCell));
+        assert_eq!(database.get_net_name(net), Ok("signal"));
+        database.nets[net.index].as_mut().unwrap().cell = CellId {
+            database: database.id.wrapping_add(1),
+            index: cell.index,
+        };
+        assert_eq!(
+            database.set_net_name(net, "renamed"),
+            Err(DatabaseError::InvalidCell)
+        );
         assert_eq!(database.get_net_name(net), Ok("signal"));
 
         let mut other = DataBase::create();
@@ -2143,6 +2231,10 @@ mod tests {
         );
         assert_eq!(database.get_nets(cell), Err(DatabaseError::Destroyed));
         assert_eq!(database.get_net_name(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.set_net_name(net, "renamed"),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(database.get_net_cell(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_global(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_external(net), Err(DatabaseError::Destroyed));
