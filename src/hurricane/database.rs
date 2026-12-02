@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use super::point::Point;
 use super::{Box, Unit};
 
 static NEXT_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
@@ -232,6 +233,7 @@ struct Net {
     is_automatic: bool,
     net_type: NetType,
     direction: NetDirection,
+    position: Point,
 }
 
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
@@ -451,6 +453,7 @@ impl DataBase {
             is_automatic: false,
             net_type: NetType::Logical,
             direction: NetDirection::Undefined,
+            position: Point::default(),
         }));
         Ok(id)
     }
@@ -494,10 +497,14 @@ impl DataBase {
     pub fn set_net_external(&mut self, id: NetId, is_external: bool) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         let net = self.net_mut(id)?;
-        if net.is_external && !is_external {
-            net.direction = NetDirection::Undefined;
+        if net.is_external != is_external {
+            if is_external {
+                net.position = Point::default();
+            } else {
+                net.direction = NetDirection::Undefined;
+            }
+            net.is_external = is_external;
         }
-        net.is_external = is_external;
         Ok(())
     }
 
@@ -524,6 +531,25 @@ impl DataBase {
     pub fn set_net_type(&mut self, id: NetId, code: i32) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         self.net_mut(id)?.net_type = NetType::from_python_set_type(code);
+        Ok(())
+    }
+
+    pub fn get_net_position(&self, id: NetId) -> Result<Point, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.position)
+    }
+
+    pub fn get_net_x(&self, id: NetId) -> Result<Unit, DatabaseError> {
+        Ok(self.get_net_position(id)?.get_x())
+    }
+
+    pub fn get_net_y(&self, id: NetId) -> Result<Unit, DatabaseError> {
+        Ok(self.get_net_position(id)?.get_y())
+    }
+
+    pub fn set_net_position(&mut self, id: NetId, position: Point) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.net_mut(id)?.position = position;
         Ok(())
     }
 
@@ -996,7 +1022,7 @@ mod tests {
         BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetDirection, NetId,
         NetType, TechnologyId,
     };
-    use crate::hurricane::{Box, Unit};
+    use crate::hurricane::{Box, Unit, point::Point};
 
     #[test]
     fn creates_root_nested_libraries_and_cells_with_oracle_lookups() {
@@ -1831,6 +1857,9 @@ mod tests {
             database.get_net_direction(signal),
             Ok(NetDirection::Undefined)
         );
+        assert_eq!(database.get_net_position(signal), Ok(Point::default()));
+        assert_eq!(database.get_net_x(signal), Ok(0));
+        assert_eq!(database.get_net_y(signal), Ok(0));
         assert_eq!(database.is_net_logical(signal), Ok(true));
         assert_eq!(database.is_net_clock(signal), Ok(false));
         assert_eq!(database.is_net_power(signal), Ok(false));
@@ -1918,17 +1947,29 @@ mod tests {
         let cell = database.create_cell(root, "top").unwrap();
         let net = database.create_net(cell, "signal").unwrap();
 
+        assert_eq!(
+            database.set_net_position(net, Point::new(-123, 456)),
+            Ok(())
+        );
+        assert_eq!(database.get_net_position(net), Ok(Point::new(-123, 456)));
+        assert_eq!(database.get_net_x(net), Ok(-123));
+        assert_eq!(database.get_net_y(net), Ok(456));
         assert_eq!(database.set_net_direction(net, 2), Ok(()));
         assert_eq!(database.set_net_external(net, false), Ok(()));
         assert_eq!(database.get_net_direction(net), Ok(NetDirection::Out));
         assert_eq!(database.set_net_external(net, true), Ok(()));
         assert_eq!(database.is_net_external(net), Ok(true));
         assert_eq!(database.get_net_direction(net), Ok(NetDirection::Out));
+        assert_eq!(database.get_net_position(net), Ok(Point::default()));
+        assert_eq!(database.set_net_position(net, Point::new(7, -8)), Ok(()));
+        assert_eq!(database.set_net_external(net, true), Ok(()));
+        assert_eq!(database.get_net_position(net), Ok(Point::new(7, -8)));
         assert_eq!(database.set_net_direction(net, 1), Ok(()));
         assert_eq!(database.set_net_external(net, true), Ok(()));
         assert_eq!(database.get_net_direction(net), Ok(NetDirection::In));
         assert_eq!(database.set_net_external(net, false), Ok(()));
         assert_eq!(database.is_net_external(net), Ok(false));
+        assert_eq!(database.get_net_position(net), Ok(Point::new(7, -8)));
         assert_eq!(database.get_net_direction(net), Ok(NetDirection::Undefined));
         assert_eq!(database.set_net_direction(net, 2), Ok(()));
         assert_eq!(database.set_net_external(net, false), Ok(()));
@@ -2023,6 +2064,13 @@ mod tests {
                 Err(DatabaseError::InvalidNet)
             );
             assert_eq!(first.get_net_type(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.get_net_position(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.get_net_x(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.get_net_y(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(
+                first.set_net_position(id, Point::default()),
+                Err(DatabaseError::InvalidNet)
+            );
             assert_eq!(first.get_net_direction(id), Err(DatabaseError::InvalidNet));
             assert_eq!(
                 first.set_net_direction(id, 1),
@@ -2111,6 +2159,16 @@ mod tests {
             Err(DatabaseError::Destroyed)
         );
         assert_eq!(database.get_net_type(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_net_position(net),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.get_net_x(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.get_net_y(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.set_net_position(net, Point::default()),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(
             database.get_net_direction(net),
             Err(DatabaseError::Destroyed)
