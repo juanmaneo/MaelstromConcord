@@ -82,6 +82,58 @@ impl NetType {
     }
 }
 
+/// Hurricane's `Net::Direction` codes exposed by the Python binding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum NetDirection {
+    Undefined = 0,
+    In = 1,
+    Out = 2,
+    InOut = 3,
+    ConnTristate = 256,
+    Tristate = 258,
+    Transcv = 259,
+    ConnWiredOr = 512,
+    WorOut = 514,
+    WorInOut = 515,
+}
+
+impl NetDirection {
+    const ALL: [Self; 10] = [
+        Self::Undefined,
+        Self::In,
+        Self::Out,
+        Self::InOut,
+        Self::ConnTristate,
+        Self::Tristate,
+        Self::Transcv,
+        Self::ConnWiredOr,
+        Self::WorOut,
+        Self::WorInOut,
+    ];
+
+    pub fn from_code(code: i32) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|direction| direction.code() == code)
+    }
+
+    pub const fn code(self) -> i32 {
+        self as i32
+    }
+
+    fn from_python_set_direction(code: i32) -> Self {
+        match code {
+            0 => Self::Undefined,
+            1 => Self::In,
+            2 => Self::Out,
+            3 => Self::InOut,
+            258 => Self::Tristate,
+            _ => Self::Undefined,
+        }
+    }
+}
+
 /// Hurricane's `BasicLayer::Material`, with the codes that `BasicLayer.Material(code)` accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Material {
@@ -177,6 +229,7 @@ struct Net {
     name: String,
     is_global: bool,
     net_type: NetType,
+    direction: NetDirection,
 }
 
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
@@ -393,6 +446,7 @@ impl DataBase {
             name,
             is_global: false,
             net_type: NetType::Logical,
+            direction: NetDirection::Undefined,
         }));
         Ok(id)
     }
@@ -436,6 +490,17 @@ impl DataBase {
     pub fn set_net_type(&mut self, id: NetId, code: i32) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         self.net_mut(id)?.net_type = NetType::from_python_set_type(code);
+        Ok(())
+    }
+
+    pub fn get_net_direction(&self, id: NetId) -> Result<NetDirection, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.direction)
+    }
+
+    pub fn set_net_direction(&mut self, id: NetId, code: i32) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.net_mut(id)?.direction = NetDirection::from_python_set_direction(code);
         Ok(())
     }
 
@@ -894,8 +959,8 @@ impl DataBase {
 #[cfg(test)]
 mod tests {
     use super::{
-        BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetId, NetType,
-        TechnologyId,
+        BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetDirection, NetId,
+        NetType, TechnologyId,
     };
     use crate::hurricane::{Box, Unit};
 
@@ -1726,6 +1791,10 @@ mod tests {
         assert_eq!(database.get_net_cell(signal), Ok(cell));
         assert_eq!(database.is_net_global(signal), Ok(false));
         assert_eq!(database.get_net_type(signal), Ok(NetType::Logical));
+        assert_eq!(
+            database.get_net_direction(signal),
+            Ok(NetDirection::Undefined)
+        );
         assert_eq!(database.is_net_logical(signal), Ok(true));
         assert_eq!(database.is_net_clock(signal), Ok(false));
         assert_eq!(database.is_net_power(signal), Ok(false));
@@ -1807,6 +1876,49 @@ mod tests {
     }
 
     #[test]
+    fn net_direction_codes_and_python_setter_match_hurricane() {
+        let directions = [
+            NetDirection::Undefined,
+            NetDirection::In,
+            NetDirection::Out,
+            NetDirection::InOut,
+            NetDirection::ConnTristate,
+            NetDirection::Tristate,
+            NetDirection::Transcv,
+            NetDirection::ConnWiredOr,
+            NetDirection::WorOut,
+            NetDirection::WorInOut,
+        ];
+        for direction in directions {
+            assert_eq!(NetDirection::from_code(direction.code()), Some(direction));
+        }
+        for code in [-1, 4, 255, 257, 260, 513, 516, i32::MIN, i32::MAX] {
+            assert_eq!(NetDirection::from_code(code), None);
+        }
+
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        for (code, expected) in [
+            (0, NetDirection::Undefined),
+            (1, NetDirection::In),
+            (2, NetDirection::Out),
+            (3, NetDirection::InOut),
+            (258, NetDirection::Tristate),
+            (256, NetDirection::Undefined),
+            (259, NetDirection::Undefined),
+            (512, NetDirection::Undefined),
+            (514, NetDirection::Undefined),
+            (515, NetDirection::Undefined),
+            (-1, NetDirection::Undefined),
+        ] {
+            assert_eq!(database.set_net_direction(net, code), Ok(()));
+            assert_eq!(database.get_net_direction(net), Ok(expected));
+        }
+    }
+
+    #[test]
     fn rejects_invalid_net_and_cell_handles() {
         let mut first = DataBase::create();
         let mut second = DataBase::create();
@@ -1836,6 +1948,11 @@ mod tests {
             assert_eq!(first.get_net_cell(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_global(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.get_net_type(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(first.get_net_direction(id), Err(DatabaseError::InvalidNet));
+            assert_eq!(
+                first.set_net_direction(id, 1),
+                Err(DatabaseError::InvalidNet)
+            );
             assert_eq!(first.is_net_logical(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_clock(id), Err(DatabaseError::InvalidNet));
             assert_eq!(first.is_net_power(id), Err(DatabaseError::InvalidNet));
@@ -1906,6 +2023,14 @@ mod tests {
         assert_eq!(database.get_net_cell(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_global(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.get_net_type(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.get_net_direction(net),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.set_net_direction(net, 1),
+            Err(DatabaseError::Destroyed)
+        );
         assert_eq!(database.is_net_logical(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_clock(net), Err(DatabaseError::Destroyed));
         assert_eq!(database.is_net_power(net), Err(DatabaseError::Destroyed));
