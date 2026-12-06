@@ -397,6 +397,16 @@ fn expression_flatten_like_alliance() {
 }
 
 #[test]
+fn expression_infix_formatting_matches_operator_names() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let expr = Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap();
+    assert_eq!(expr.to_infix(), "or (a , b)");
+    let unary = Expression::unary(Operator::Not, a.clone()).unwrap();
+    assert_eq!(unary.to_infix(), "not (a)");
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());

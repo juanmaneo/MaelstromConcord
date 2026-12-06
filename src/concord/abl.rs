@@ -651,6 +651,46 @@ impl Expression {
         }
     }
 
+    /// Returns a string representation of the expression in infix notation.
+    ///
+    /// Operands are separated by ", ". The operator name matches Alliance's C names
+    /// (`or`, `and`, ... `eu`).
+    pub fn to_infix(&self) -> String {
+        match self {
+            Self::Atom(atom) => atom.clone(),
+            Self::Operation { operator, operands } => {
+                let op_str = match operator {
+                    Operator::Or => "or".to_string(),
+                    Operator::And => "and".to_string(),
+                    Operator::Xor => "xor".to_string(),
+                    Operator::Not => "not".to_string(),
+                    Operator::Nor => "nor".to_string(),
+                    Operator::Nand => "nand".to_string(),
+                    Operator::Nxor => "nxor".to_string(),
+                    Operator::Stable => "stable".to_string(),
+                    Operator::Af => "af".to_string(),
+                    Operator::Ag => "ag".to_string(),
+                    Operator::Ax => "ax".to_string(),
+                    Operator::Au => "au".to_string(),
+                    Operator::Ef => "ef".to_string(),
+                    Operator::Eg => "eg".to_string(),
+                    Operator::Ex => "ex".to_string(),
+                    Operator::Eu => "eu".to_string(),
+                };
+                let mut result = op_str.clone();
+                result.push_str(" (");
+                for (i, op) in operands.iter().enumerate() {
+                    result.push_str(&op.to_infix());
+                    if i < operands.len() - 1 {
+                        result.push_str(" , ");
+                    }
+                }
+                result.push_str(")");
+                result
+            }
+        }
+    }
+
     pub fn operand(&self, index: usize) -> Option<&Self> {
         self.operands().get(index)
     }
