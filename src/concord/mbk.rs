@@ -5,6 +5,47 @@ static NEXT_PHYSICAL_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
 
 pub type PhysicalUnit = i64;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicalTransformError {
+    Overflow,
+}
+
+fn checked_linear_combination(
+    terms: [PhysicalUnit; 3],
+    positive: [bool; 3],
+) -> Result<PhysicalUnit, PhysicalTransformError> {
+    let mut result = if positive[0] {
+        terms[0]
+    } else {
+        terms[0]
+            .checked_neg()
+            .ok_or(PhysicalTransformError::Overflow)?
+    };
+    result = if positive[1] {
+        result.checked_add(terms[1])
+    } else {
+        result.checked_sub(terms[1])
+    }
+    .ok_or(PhysicalTransformError::Overflow)?;
+    if positive[2] {
+        result.checked_add(terms[2])
+    } else {
+        result.checked_sub(terms[2])
+    }
+    .ok_or(PhysicalTransformError::Overflow)
+}
+
+fn checked_point_combination(
+    x_terms: [PhysicalUnit; 3],
+    x_positive: [bool; 3],
+    y_terms: [PhysicalUnit; 3],
+    y_positive: [bool; 3],
+) -> Result<(PhysicalUnit, PhysicalUnit), PhysicalTransformError> {
+    let x = checked_linear_combination(x_terms, x_positive)?;
+    let y = checked_linear_combination(y_terms, y_positive)?;
+    Ok((x, y))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PhysicalFigureId {
     database: u64,
@@ -82,6 +123,128 @@ pub enum PhysicalTransformation {
 }
 
 impl PhysicalTransformation {
+    pub fn xy_flat(
+        self,
+        x: PhysicalUnit,
+        y: PhysicalUnit,
+        xins: PhysicalUnit,
+        yins: PhysicalUnit,
+        abutment_box: AbutmentBox,
+    ) -> Result<(PhysicalUnit, PhysicalUnit), PhysicalTransformError> {
+        let (x_terms, x_positive, y_terms, y_positive) = match self {
+            Self::Identity => (
+                [xins, x, abutment_box.x1],
+                [true, true, false],
+                [yins, y, abutment_box.y1],
+                [true, true, false],
+            ),
+            Self::MirrorX => (
+                [xins, x, abutment_box.x2],
+                [true, false, true],
+                [yins, y, abutment_box.y1],
+                [true, true, false],
+            ),
+            Self::MirrorY => (
+                [xins, x, abutment_box.x1],
+                [true, true, false],
+                [yins, y, abutment_box.y2],
+                [true, false, true],
+            ),
+            Self::Rotate180 => (
+                [xins, x, abutment_box.x2],
+                [true, false, true],
+                [yins, y, abutment_box.y2],
+                [true, false, true],
+            ),
+            Self::Rotate90CounterClockwise => (
+                [xins, y, abutment_box.y2],
+                [true, false, true],
+                [yins, x, abutment_box.x1],
+                [true, true, false],
+            ),
+            Self::Rotate90Clockwise => (
+                [xins, y, abutment_box.y1],
+                [true, true, false],
+                [yins, x, abutment_box.x2],
+                [true, false, true],
+            ),
+            Self::MirrorXRotate90CounterClockwise => (
+                [xins, y, abutment_box.y2],
+                [true, false, true],
+                [yins, x, abutment_box.x2],
+                [true, false, true],
+            ),
+            Self::MirrorYRotate90CounterClockwise => (
+                [xins, y, abutment_box.y1],
+                [true, true, false],
+                [yins, x, abutment_box.x1],
+                [true, true, false],
+            ),
+        };
+        checked_point_combination(x_terms, x_positive, y_terms, y_positive)
+    }
+
+    pub fn inv_xy_flat(
+        self,
+        xout: PhysicalUnit,
+        yout: PhysicalUnit,
+        xins: PhysicalUnit,
+        yins: PhysicalUnit,
+        abutment_box: AbutmentBox,
+    ) -> Result<(PhysicalUnit, PhysicalUnit), PhysicalTransformError> {
+        let (x_terms, x_positive, y_terms, y_positive) = match self {
+            Self::Identity => (
+                [xout, xins, abutment_box.x1],
+                [true, false, true],
+                [yout, yins, abutment_box.y1],
+                [true, false, true],
+            ),
+            Self::MirrorX => (
+                [xout, xins, abutment_box.x2],
+                [false, true, true],
+                [yout, yins, abutment_box.y1],
+                [true, false, true],
+            ),
+            Self::MirrorY => (
+                [xout, xins, abutment_box.x1],
+                [true, false, true],
+                [yout, yins, abutment_box.y2],
+                [false, true, true],
+            ),
+            Self::Rotate180 => (
+                [xout, xins, abutment_box.x2],
+                [false, true, true],
+                [yout, yins, abutment_box.y2],
+                [false, true, true],
+            ),
+            Self::Rotate90CounterClockwise => (
+                [yout, yins, abutment_box.x1],
+                [true, false, true],
+                [xout, xins, abutment_box.y2],
+                [false, true, true],
+            ),
+            Self::Rotate90Clockwise => (
+                [yout, yins, abutment_box.x2],
+                [false, true, true],
+                [xout, xins, abutment_box.y1],
+                [true, false, true],
+            ),
+            Self::MirrorXRotate90CounterClockwise => (
+                [yout, yins, abutment_box.x2],
+                [false, true, true],
+                [xout, xins, abutment_box.y2],
+                [false, true, true],
+            ),
+            Self::MirrorYRotate90CounterClockwise => (
+                [yout, yins, abutment_box.x1],
+                [true, false, true],
+                [xout, xins, abutment_box.y1],
+                [true, false, true],
+            ),
+        };
+        checked_point_combination(x_terms, x_positive, y_terms, y_positive)
+    }
+
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             0 => Some(Self::Identity),
@@ -1045,8 +1208,8 @@ impl PhysicalDatabase {
 mod tests {
     use super::{
         AbutmentBox, PhysicalConnectorId, PhysicalDatabase, PhysicalError, PhysicalFigureMode,
-        PhysicalReferenceId, PhysicalSegmentDirection, PhysicalSegmentId, PhysicalTransformation,
-        PhysicalViaId, PhysicalViaType,
+        PhysicalReferenceId, PhysicalSegmentDirection, PhysicalSegmentId, PhysicalTransformError,
+        PhysicalTransformation, PhysicalViaId, PhysicalViaType,
     };
 
     #[test]
@@ -1344,6 +1507,60 @@ mod tests {
             );
         }
         assert_eq!(PhysicalTransformation::from_code(8), None);
+    }
+
+    #[test]
+    fn physical_coordinate_flattening_matches_upstream_formulas_and_round_trips() {
+        let abutment_box = AbutmentBox::new(10, 20, 70, 90);
+        let transformations = [
+            (PhysicalTransformation::Identity, (123, -26)),
+            (PhysicalTransformation::Rotate90CounterClockwise, (146, -27)),
+            (PhysicalTransformation::Rotate180, (137, -4)),
+            (PhysicalTransformation::Rotate90Clockwise, (124, -13)),
+            (PhysicalTransformation::MirrorX, (137, -26)),
+            (
+                PhysicalTransformation::MirrorXRotate90CounterClockwise,
+                (146, -13),
+            ),
+            (PhysicalTransformation::MirrorY, (123, -4)),
+            (
+                PhysicalTransformation::MirrorYRotate90CounterClockwise,
+                (124, -27),
+            ),
+        ];
+
+        for (transformation, expected) in transformations {
+            assert_eq!(
+                transformation.xy_flat(33, 44, 100, -50, abutment_box),
+                Ok(expected)
+            );
+            assert_eq!(
+                transformation.inv_xy_flat(expected.0, expected.1, 100, -50, abutment_box),
+                Ok((33, 44))
+            );
+        }
+        assert_eq!(
+            PhysicalTransformation::Identity.xy_flat(
+                i64::MAX,
+                0,
+                0,
+                0,
+                AbutmentBox::new(-1, 0, 0, 0)
+            ),
+            Err(PhysicalTransformError::Overflow)
+        );
+        assert_eq!(
+            PhysicalTransformation::Identity.xy_flat(1, 0, i64::MAX, 0, AbutmentBox::default()),
+            Err(PhysicalTransformError::Overflow)
+        );
+        assert_eq!(
+            PhysicalTransformation::Identity.xy_flat(0, 1, 0, i64::MAX, AbutmentBox::default()),
+            Err(PhysicalTransformError::Overflow)
+        );
+        assert_eq!(
+            PhysicalTransformation::MirrorX.inv_xy_flat(i64::MIN, 0, 0, 0, AbutmentBox::default()),
+            Err(PhysicalTransformError::Overflow)
+        );
     }
 
     #[test]
