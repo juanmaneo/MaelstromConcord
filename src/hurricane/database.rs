@@ -500,6 +500,14 @@ impl DataBase {
         self.get_filtered_nets(cell_id, |net| net.is_external)
     }
 
+    pub fn get_internal_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| !net.is_external)
+    }
+
+    pub fn get_global_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
+        self.get_filtered_nets(cell_id, |net| net.is_global)
+    }
+
     pub fn get_clock_nets(&self, cell_id: CellId) -> Result<Vec<NetId>, DatabaseError> {
         self.get_filtered_nets(cell_id, |net| net.net_type == NetType::Clock)
     }
@@ -535,6 +543,41 @@ impl DataBase {
     pub fn get_net_name(&self, id: NetId) -> Result<&str, DatabaseError> {
         self.ensure_alive()?;
         Ok(&self.net(id)?.name)
+    }
+
+    pub fn get_net_aliases(&self, id: NetId) -> Result<Vec<String>, DatabaseError> {
+        self.ensure_alive()?;
+        let net = self.net(id)?;
+        let cell = self.cell(net.cell)?;
+        let mut aliases: Vec<_> = cell
+            .net_aliases
+            .iter()
+            .filter_map(|(name, alias_net)| (*alias_net == id).then_some(name.clone()))
+            .collect();
+        aliases.sort();
+        Ok(aliases)
+    }
+
+    pub fn has_net_alias(&self, id: NetId, name: &str) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        let net = self.net(id)?;
+        if net.name == name {
+            return Ok(true);
+        }
+        Ok(self.cell(net.cell)?.net_aliases.get(name) == Some(&id))
+    }
+
+    pub fn get_net_bounding_box(&self, id: NetId) -> Result<Box, DatabaseError> {
+        self.ensure_alive()?;
+        self.net(id)?;
+        // Net components are not part of the current hierarchy-only scaffold.
+        Ok(Box::empty())
+    }
+
+    pub fn is_net_deep(&self, id: NetId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        self.net(id)?;
+        Ok(false)
     }
 
     pub fn set_net_name(
@@ -2139,6 +2182,10 @@ mod tests {
         assert_eq!(database.add_net_alias(net, "signal"), Ok(true));
         assert_eq!(database.add_net_alias(net, "port"), Ok(true));
         assert_eq!(database.add_net_alias(net, "port"), Ok(true));
+        assert_eq!(database.get_net_aliases(net), Ok(vec!["port".to_owned()]));
+        assert_eq!(database.has_net_alias(net, "signal"), Ok(true));
+        assert_eq!(database.has_net_alias(net, "port"), Ok(true));
+        assert_eq!(database.has_net_alias(net, "missing"), Ok(false));
         assert_eq!(database.get_net(cell, "port"), Ok(Some(net)));
         assert_eq!(
             database.create_net(cell, "port"),
@@ -2155,6 +2202,7 @@ mod tests {
 
         assert_eq!(database.set_net_name(net, "port"), Ok(()));
         assert_eq!(database.get_net_name(net), Ok("port"));
+        assert_eq!(database.get_net_aliases(net), Ok(vec!["signal".to_owned()]));
         assert_eq!(database.get_net(cell, "signal"), Ok(Some(net)));
         assert_eq!(database.get_net(cell, "port"), Ok(Some(net)));
         assert_eq!(database.remove_net_alias(net, "signal"), Ok(true));
@@ -2164,6 +2212,7 @@ mod tests {
         assert_eq!(database.remove_net_alias(net, "missing"), Ok(false));
 
         assert_eq!(database.add_net_alias(net, "legacy"), Ok(true));
+        assert_eq!(database.get_net_aliases(net), Ok(vec!["legacy".to_owned()]));
         assert_eq!(database.destroy_net(net), Ok(()));
         assert_eq!(database.get_net(cell, "legacy"), Ok(None));
         assert_eq!(database.get_net(cell, "port"), Ok(None));
@@ -2178,6 +2227,8 @@ mod tests {
         let empty_cell = database.create_cell(root, "empty").unwrap();
 
         assert_eq!(database.get_external_nets(empty_cell), Ok(Vec::new()));
+        assert_eq!(database.get_internal_nets(empty_cell), Ok(Vec::new()));
+        assert_eq!(database.get_global_nets(empty_cell), Ok(Vec::new()));
         assert_eq!(database.get_clock_nets(empty_cell), Ok(Vec::new()));
         assert_eq!(database.get_supply_nets(empty_cell), Ok(Vec::new()));
         assert_eq!(database.get_power_nets(empty_cell), Ok(Vec::new()));
@@ -2190,6 +2241,7 @@ mod tests {
         let external = database.create_net(cell, "external").unwrap();
         let external_ground = database.create_net(cell, "external-ground").unwrap();
         database.set_net_type(clock, 2).unwrap();
+        database.set_net_global(clock, true).unwrap();
         database.set_net_type(power, 3).unwrap();
         database.set_net_type(ground, 4).unwrap();
         database.set_net_external(external, true).unwrap();
@@ -2211,6 +2263,11 @@ mod tests {
             database.get_external_nets(cell),
             Ok(vec![external_ground, external])
         );
+        assert_eq!(
+            database.get_internal_nets(cell),
+            Ok(vec![ground, power, clock, logical])
+        );
+        assert_eq!(database.get_global_nets(cell), Ok(vec![clock]));
         assert_eq!(database.get_clock_nets(cell), Ok(vec![clock]));
         assert_eq!(
             database.get_supply_nets(cell),
@@ -2241,6 +2298,17 @@ mod tests {
             database.get_external_nets(cell),
             Err(DatabaseError::InvalidNet)
         );
+    }
+
+    #[test]
+    fn net_geometry_and_depth_scaffold_match_empty_component_model() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+
+        assert!(database.get_net_bounding_box(net).unwrap().is_empty());
+        assert_eq!(database.is_net_deep(net), Ok(false));
     }
 
     #[test]
