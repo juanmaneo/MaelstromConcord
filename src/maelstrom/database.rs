@@ -36,6 +36,27 @@ pub struct NetId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ComponentId {
+    database: u64,
+    index: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ContactId {
+    database: u64,
+    index: usize,
+}
+
+impl ContactId {
+    pub const fn component_id(self) -> ComponentId {
+        ComponentId {
+            database: self.database,
+            index: self.index,
+        }
+    }
+}
+
 /// Hurricane's `Net::Type` codes exposed by the Python binding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(i32)]
@@ -192,6 +213,10 @@ pub enum DatabaseError {
     InvalidBasicLayer,
     DuplicateNet,
     InvalidNet,
+    InvalidComponent,
+    InvalidContact,
+    InvalidGeometry,
+    ArithmeticOverflow,
 }
 
 struct Library {
@@ -237,6 +262,19 @@ struct Net {
     net_type: NetType,
     direction: NetDirection,
     position: Point,
+    components: Vec<ComponentId>,
+}
+
+struct Component {
+    net: NetId,
+    layer: BasicLayerId,
+    contact: Contact,
+}
+
+struct Contact {
+    position: Point,
+    width: Unit,
+    height: Unit,
 }
 
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
@@ -252,6 +290,7 @@ pub struct DataBase {
     technologies: Vec<Option<Technology>>,
     basic_layers: Vec<Option<BasicLayer>>,
     nets: Vec<Option<Net>>,
+    components: Vec<Option<Component>>,
     destroyed: bool,
 }
 
@@ -266,6 +305,7 @@ impl DataBase {
             technologies: Vec::new(),
             basic_layers: Vec::new(),
             nets: Vec::new(),
+            components: Vec::new(),
             destroyed: false,
         }
     }
@@ -475,6 +515,7 @@ impl DataBase {
             net_type: NetType::Logical,
             direction: NetDirection::Undefined,
             position: Point::default(),
+            components: Vec::new(),
         }));
         Ok(id)
     }
@@ -569,9 +610,151 @@ impl DataBase {
 
     pub fn get_net_bounding_box(&self, id: NetId) -> Result<Box, DatabaseError> {
         self.ensure_alive()?;
-        self.net(id)?;
-        // Net components are not part of the current hierarchy-only scaffold.
-        Ok(Box::empty())
+        let mut bounding_box = Box::empty();
+        for component_id in &self.net(id)?.components {
+            let component_box = self.component_bounding_box(*component_id)?;
+            if bounding_box.is_empty() {
+                bounding_box = component_box;
+            } else {
+                bounding_box = bounding_box.get_union(&component_box);
+            }
+        }
+        Ok(bounding_box)
+    }
+
+    pub fn get_net_components(&self, id: NetId) -> Result<Vec<ComponentId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.components.clone())
+    }
+
+    pub fn get_contacts(&self, id: NetId) -> Result<Vec<ContactId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self
+            .net(id)?
+            .components
+            .iter()
+            .map(|component| ContactId {
+                database: component.database,
+                index: component.index,
+            })
+            .collect())
+    }
+
+    pub fn create_contact(
+        &mut self,
+        net_id: NetId,
+        layer_id: BasicLayerId,
+        x: Unit,
+        y: Unit,
+        width: Unit,
+        height: Unit,
+    ) -> Result<ContactId, DatabaseError> {
+        self.ensure_alive()?;
+        let (nets, basic_layers, components) =
+            (&mut self.nets, &self.basic_layers, &mut self.components);
+        if net_id.database != self.id {
+            return Err(DatabaseError::InvalidNet);
+        }
+        let net = nets
+            .get_mut(net_id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidNet)?;
+        if layer_id.database != self.id {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+        basic_layers
+            .get(layer_id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidBasicLayer)?;
+        if width < 0 || height < 0 {
+            return Err(DatabaseError::InvalidGeometry);
+        }
+
+        let id = ComponentId {
+            database: self.id,
+            index: components.len(),
+        };
+        net.components.push(id);
+        components.push(Some(Component {
+            net: net_id,
+            layer: layer_id,
+            contact: Contact {
+                position: Point::new(x, y),
+                width,
+                height,
+            },
+        }));
+        Ok(ContactId {
+            database: id.database,
+            index: id.index,
+        })
+    }
+
+    pub fn get_component_net(&self, id: ComponentId) -> Result<NetId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.component(id)?.net)
+    }
+
+    pub fn get_component_layer(&self, id: ComponentId) -> Result<BasicLayerId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.component(id)?.layer)
+    }
+
+    pub fn get_component_bounding_box(&self, id: ComponentId) -> Result<Box, DatabaseError> {
+        self.ensure_alive()?;
+        self.component_bounding_box(id)
+    }
+
+    pub fn get_contact_position(&self, id: ContactId) -> Result<Point, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.contact(id)?.position)
+    }
+
+    pub fn get_contact_width(&self, id: ContactId) -> Result<Unit, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.contact(id)?.width)
+    }
+
+    pub fn get_contact_height(&self, id: ContactId) -> Result<Unit, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.contact(id)?.height)
+    }
+
+    pub fn set_contact_position(
+        &mut self,
+        id: ContactId,
+        position: Point,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.contact_mut(id)?.position = position;
+        Ok(())
+    }
+
+    pub fn set_contact_sizes(
+        &mut self,
+        id: ContactId,
+        width: Unit,
+        height: Unit,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        if width < 0 || height < 0 {
+            return Err(DatabaseError::InvalidGeometry);
+        }
+        let contact = self.contact_mut(id)?;
+        contact.width = width;
+        contact.height = height;
+        Ok(())
+    }
+
+    pub fn destroy_contact(&mut self, id: ContactId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let component_id = id.component_id();
+        let net_id = self.component(component_id)?.net;
+        self.net_mut(net_id)?
+            .components
+            .retain(|candidate| *candidate != component_id);
+        self.components[id.index] = None;
+        Ok(())
     }
 
     pub fn is_net_deep(&self, id: NetId) -> Result<bool, DatabaseError> {
@@ -866,14 +1049,21 @@ impl DataBase {
 
     pub fn destroy_net(&mut self, id: NetId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let (cell_id, name) = {
+        let (cell_id, name, components) = {
             let net = self.net(id)?;
-            (net.cell, net.name.clone())
+            (net.cell, net.name.clone(), net.components.clone())
         };
         let cell = self.cell_mut(cell_id)?;
         cell.nets.retain(|candidate| *candidate != id);
         cell.net_names.remove(&name);
         cell.net_aliases.retain(|_, alias_net| *alias_net != id);
+        for component in components {
+            if component.database == self.id {
+                if let Some(component) = self.components.get_mut(component.index) {
+                    *component = None;
+                }
+            }
+        }
         self.nets[id.index] = None;
         Ok(())
     }
@@ -1186,6 +1376,42 @@ impl DataBase {
             .ok_or(DatabaseError::InvalidNet)
     }
 
+    fn component(&self, id: ComponentId) -> Result<&Component, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidComponent);
+        }
+        self.components
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidComponent)
+    }
+
+    fn contact(&self, id: ContactId) -> Result<&Contact, DatabaseError> {
+        self.component(id.component_id())
+            .map(|component| &component.contact)
+            .map_err(|_| DatabaseError::InvalidContact)
+    }
+
+    fn contact_mut(&mut self, id: ContactId) -> Result<&mut Contact, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidContact);
+        }
+        self.components
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .map(|component| &mut component.contact)
+            .ok_or(DatabaseError::InvalidContact)
+    }
+
+    fn component_bounding_box(&self, id: ComponentId) -> Result<Box, DatabaseError> {
+        let contact = &self.component(id)?.contact;
+        let mut bounding_box = Box::from_xy(contact.position.get_x(), contact.position.get_y());
+        bounding_box
+            .inflate_xy(contact.width / 2, contact.height / 2)
+            .map_err(|_| DatabaseError::ArithmeticOverflow)?;
+        Ok(bounding_box)
+    }
+
     fn basic_layer(&self, id: BasicLayerId) -> Result<&BasicLayer, DatabaseError> {
         if id.database != self.id {
             return Err(DatabaseError::InvalidBasicLayer);
@@ -1220,8 +1446,8 @@ impl DataBase {
 #[cfg(test)]
 mod tests {
     use super::{
-        BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetDirection, NetId,
-        NetType, TechnologyId,
+        BasicLayerId, CellId, ComponentId, ContactId, DataBase, DatabaseError, LibraryId, Material,
+        NetDirection, NetId, NetType, TechnologyId,
     };
     use crate::maelstrom::{Box, Unit, point::Point};
 
@@ -2381,6 +2607,346 @@ mod tests {
 
         assert!(database.get_net_bounding_box(net).unwrap().is_empty());
         assert_eq!(database.is_net_deep(net), Ok(false));
+    }
+
+    #[test]
+    fn net_components_scaffold_contact_ownership_geometry_and_bounding_boxes() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let other_net = database.create_net(cell, "other").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+
+        assert_eq!(database.get_net_components(net), Ok(Vec::new()));
+        assert_eq!(database.get_contacts(net), Ok(Vec::new()));
+        let first = database.create_contact(net, layer, 10, 20, 8, 4).unwrap();
+        let second = database.create_contact(net, layer, -2, 4, 2, 6).unwrap();
+        assert_eq!(database.get_contacts(other_net), Ok(Vec::new()));
+        assert_eq!(database.get_contacts(net), Ok(vec![first, second]));
+        assert_eq!(
+            database.get_net_components(net),
+            Ok(vec![first.component_id(), second.component_id()])
+        );
+        assert_eq!(database.get_component_net(first.component_id()), Ok(net));
+        assert_eq!(
+            database.get_component_layer(first.component_id()),
+            Ok(layer)
+        );
+        assert_eq!(database.get_contact_position(first), Ok(Point::new(10, 20)));
+        assert_eq!(database.get_contact_width(first), Ok(8));
+        assert_eq!(database.get_contact_height(first), Ok(4));
+        assert_eq!(
+            database.get_component_bounding_box(first.component_id()),
+            Ok(Box::new(6, 18, 14, 22))
+        );
+        assert_eq!(
+            database.get_net_bounding_box(net),
+            Ok(Box::new(-3, 1, 14, 22))
+        );
+        assert!(database.get_net_bounding_box(other_net).unwrap().is_empty());
+
+        database
+            .set_contact_position(first, Point::new(0, -10))
+            .unwrap();
+        database.set_contact_sizes(first, 6, 8).unwrap();
+        assert_eq!(database.get_contact_position(first), Ok(Point::new(0, -10)));
+        assert_eq!(database.get_contact_width(first), Ok(6));
+        assert_eq!(database.get_contact_height(first), Ok(8));
+        assert_eq!(
+            database.get_component_bounding_box(first.component_id()),
+            Ok(Box::new(-3, -14, 3, -6))
+        );
+        assert_eq!(
+            database.get_net_bounding_box(net),
+            Ok(Box::new(-3, -14, 3, 7))
+        );
+
+        assert_eq!(database.destroy_contact(first), Ok(()));
+        assert_eq!(database.get_contacts(net), Ok(vec![second]));
+        assert_eq!(
+            database.get_net_components(net),
+            Ok(vec![second.component_id()])
+        );
+        assert_eq!(
+            database.get_contact_position(first),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(database.destroy_net(net), Ok(()));
+        assert_eq!(
+            database.get_contact_position(second),
+            Err(DatabaseError::InvalidContact)
+        );
+    }
+
+    #[test]
+    fn contacts_reject_invalid_handles_geometry_and_overflow_atomically() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+        let contact = database.create_contact(net, layer, 1, 2, 4, 6).unwrap();
+
+        let mut other_database = DataBase::create();
+        let other_root = other_database.create_library(None, "other-root").unwrap();
+        let other_cell = other_database.create_cell(other_root, "other-top").unwrap();
+        let other_net = other_database.create_net(other_cell, "other-net").unwrap();
+        let other_technology = other_database.create_technology("other-tech").unwrap();
+        let other_layer = other_database
+            .create_basic_layer(other_technology, "other-metal", Material::Metal, 1, 1)
+            .unwrap();
+        let other_contact = other_database
+            .create_contact(other_net, other_layer, 3, 4, 2, 2)
+            .unwrap();
+
+        assert_eq!(
+            database.create_contact(other_net, layer, 0, 0, 1, 1),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.create_contact(
+                NetId {
+                    database: database.id,
+                    index: usize::MAX,
+                },
+                layer,
+                0,
+                0,
+                1,
+                1,
+            ),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.create_contact(net, other_layer, 0, 0, 1, 1),
+            Err(DatabaseError::InvalidBasicLayer)
+        );
+        assert_eq!(
+            database.create_contact(
+                net,
+                BasicLayerId {
+                    database: database.id,
+                    index: usize::MAX,
+                },
+                0,
+                0,
+                1,
+                1,
+            ),
+            Err(DatabaseError::InvalidBasicLayer)
+        );
+        assert_eq!(
+            database.create_contact(net, layer, 0, 0, -1, 1),
+            Err(DatabaseError::InvalidGeometry)
+        );
+        assert_eq!(
+            database.create_contact(net, layer, 0, 0, 1, -1),
+            Err(DatabaseError::InvalidGeometry)
+        );
+
+        let fabricated_contact = ContactId {
+            database: database.id,
+            index: usize::MAX,
+        };
+        let fabricated_component = ComponentId {
+            database: database.id,
+            index: usize::MAX,
+        };
+        assert_eq!(
+            database.get_contact_position(fabricated_contact),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(
+            database.get_component_net(fabricated_component),
+            Err(DatabaseError::InvalidComponent)
+        );
+        assert_eq!(
+            database.get_component_layer(fabricated_component),
+            Err(DatabaseError::InvalidComponent)
+        );
+        assert_eq!(
+            database.get_contact_height(fabricated_contact),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(
+            database.get_contact_position(other_contact),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(
+            database.get_component_net(other_contact.component_id()),
+            Err(DatabaseError::InvalidComponent)
+        );
+        assert_eq!(
+            other_database.set_contact_position(contact, Point::new(0, 0)),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(
+            database.get_contacts(other_net),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.set_contact_sizes(contact, -2, 8),
+            Err(DatabaseError::InvalidGeometry)
+        );
+        assert_eq!(database.get_contact_width(contact), Ok(4));
+        assert_eq!(database.get_contact_height(contact), Ok(6));
+
+        database
+            .set_contact_position(contact, Point::new(i64::MAX, 0))
+            .unwrap();
+        assert_eq!(
+            database.get_component_bounding_box(contact.component_id()),
+            Err(DatabaseError::ArithmeticOverflow)
+        );
+        assert_eq!(
+            database.get_net_bounding_box(net),
+            Err(DatabaseError::ArithmeticOverflow)
+        );
+        assert_eq!(
+            database.get_net_components(NetId {
+                database: database.id,
+                index: usize::MAX,
+            }),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.get_component_bounding_box(fabricated_component),
+            Err(DatabaseError::InvalidComponent)
+        );
+        assert_eq!(
+            database.get_contact_width(fabricated_contact),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(
+            database.set_contact_sizes(fabricated_contact, 2, 2),
+            Err(DatabaseError::InvalidContact)
+        );
+        assert_eq!(
+            database.destroy_contact(fabricated_contact),
+            Err(DatabaseError::InvalidComponent)
+        );
+
+        other_database.destroy().unwrap();
+        assert_eq!(
+            other_database.get_contact_position(contact),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_net_components(other_net),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_contacts(other_net),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.create_contact(other_net, other_layer, 0, 0, 1, 1),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_component_net(other_contact.component_id()),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_component_layer(other_contact.component_id()),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_component_bounding_box(other_contact.component_id()),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_contact_width(other_contact),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.get_contact_height(other_contact),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.set_contact_position(other_contact, Point::new(0, 0)),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.set_contact_sizes(other_contact, 1, 1),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            other_database.destroy_contact(other_contact),
+            Err(DatabaseError::Destroyed)
+        );
+    }
+
+    #[test]
+    fn destroying_a_net_invalidates_all_owned_component_handles() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+        let contact = database.create_contact(net, layer, 1, 2, 4, 6).unwrap();
+        database.nets[net.index]
+            .as_mut()
+            .unwrap()
+            .components
+            .extend([
+                ComponentId {
+                    database: u64::MAX,
+                    index: contact.component_id().index,
+                },
+                ComponentId {
+                    database: database.id,
+                    index: usize::MAX,
+                },
+            ]);
+
+        assert_eq!(database.destroy_net(net), Ok(()));
+        assert_eq!(
+            database.get_component_net(contact.component_id()),
+            Err(DatabaseError::InvalidComponent)
+        );
+        assert_eq!(
+            database.get_contact_position(contact),
+            Err(DatabaseError::InvalidContact)
+        );
+    }
+
+    #[test]
+    fn destroying_a_contact_with_a_corrupt_net_link_fails_safely() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+        let contact = database.create_contact(net, layer, 0, 0, 2, 2).unwrap();
+        let component_index = contact.component_id().index;
+
+        database.components[component_index].as_mut().unwrap().net = NetId {
+            database: database.id,
+            index: usize::MAX,
+        };
+        assert_eq!(
+            database.destroy_contact(contact),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert!(database.components[component_index].is_some());
+
+        database.components[component_index].as_mut().unwrap().net = net;
+        assert_eq!(database.destroy_contact(contact), Ok(()));
+        assert!(database.components[component_index].is_none());
     }
 
     #[test]
