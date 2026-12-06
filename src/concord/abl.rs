@@ -171,6 +171,32 @@ impl Operator {
             | Self::Ex => Some(1),
         }
     }
+
+    pub const fn is_unary(self) -> bool {
+        matches!(self.arity(), Some(1))
+    }
+
+    pub const fn is_binary(self) -> bool {
+        matches!(self.arity(), Some(2))
+    }
+
+    pub const fn polarity(self) -> Polarity {
+        match self {
+            Self::Not | Self::Nor | Self::Nand | Self::Nxor => Polarity::Negative,
+            Self::Or
+            | Self::And
+            | Self::Xor
+            | Self::Stable
+            | Self::Af
+            | Self::Ag
+            | Self::Ax
+            | Self::Au
+            | Self::Ef
+            | Self::Eg
+            | Self::Ex
+            | Self::Eu => Polarity::Positive,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

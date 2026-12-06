@@ -219,6 +219,34 @@ fn operator_not_mapping_matches_alliance_negation_table() {
 }
 
 #[test]
+fn operator_classification_and_polarity_match_alliance_tables() {
+    let operators = [
+        (Operator::Or, false, true, Polarity::Positive),
+        (Operator::And, false, true, Polarity::Positive),
+        (Operator::Xor, false, true, Polarity::Positive),
+        (Operator::Not, true, false, Polarity::Negative),
+        (Operator::Nor, false, true, Polarity::Negative),
+        (Operator::Nand, false, true, Polarity::Negative),
+        (Operator::Nxor, false, true, Polarity::Negative),
+        (Operator::Stable, true, false, Polarity::Positive),
+        (Operator::Af, true, false, Polarity::Positive),
+        (Operator::Ag, true, false, Polarity::Positive),
+        (Operator::Ax, true, false, Polarity::Positive),
+        (Operator::Au, false, true, Polarity::Positive),
+        (Operator::Ef, true, false, Polarity::Positive),
+        (Operator::Eg, true, false, Polarity::Positive),
+        (Operator::Ex, true, false, Polarity::Positive),
+        (Operator::Eu, false, true, Polarity::Positive),
+    ];
+
+    for (operator, unary, binary, polarity) in operators {
+        assert_eq!(operator.is_unary(), unary);
+        assert_eq!(operator.is_binary(), binary);
+        assert_eq!(operator.polarity(), polarity);
+    }
+}
+
+#[test]
 fn expression_equality_and_similarity_match_alliance_structural_predicates() {
     let atom_a = Expression::atom("a");
     let atom_b = Expression::atom("b");
