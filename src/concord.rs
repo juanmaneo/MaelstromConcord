@@ -106,9 +106,7 @@ pub mod vbh {
     pub const UPSTREAM_HEADERS: &[&str] = &["vbh.h", "vbl.h", "vvh.h", "vtl.h", "vpd.h"];
 }
 
-pub mod vex {
-    pub const UPSTREAM_HEADERS: &[&str] = &["vex.h"];
-}
+pub mod vex;
 
 pub mod vpn {
     pub const UPSTREAM_HEADERS: &[&str] = &["vpn.h"];

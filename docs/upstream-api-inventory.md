@@ -59,7 +59,7 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded; `mbk` contains an existing partial physical
-model, and `abe`, `abl`, and `aut` now have selected declaration-level Rust slices. The other package
+model, and `abe`, `abl`, `aut`, and `vex` now have selected declaration-level Rust slices. The other package
 namespaces currently record their exported header surface only and do not claim declaration-level
 Rust parity. A header being installed does not establish that every contained declaration is
 non-deprecated. Deprecation status must be assessed per API from upstream source/documentation; an
@@ -76,6 +76,20 @@ The record layout is declared in `abe.h:55-74`, and the dictionary functions are
 | `beh_initab`, `beh_addtab`, `beh_chktab`, `beh_fretab` | Partial: `BehaviorDictionary` initializes zero-valued records, writes/reads seven `short` fields and one `long` field by key/context, returns zero for misses or invalid fields, and clears owned state. |
 
 **Semantic note:** Alliance identifies key/context `char *` values by pointer identity; Rust uses owned string-value equality. The C implementation’s fixed 97-bucket pointer hash and pooled allocator are intentionally not reproduced. Rust `clear()` and `Drop` manage ownership instead of exposing `beh_fretab`’s allocator details. C conversion of out-of-range `long` values into `short` fields is implementation-defined; Rust narrows with `as i16`. Deprecation status is `unknown`; no ABE-local deprecation evidence was checked. This slice is source-derived and unit-tested, not yet Oracle-tested.
+
+### VEX nine-state literal declaration inventory (selected family)
+
+Source boundary: `target/alliance-v5.1.1/alliance/src/vex/src/Makefile.am:1-12` builds the
+`vexget.c` and `vexeval.c` sources and installs `vex.h`. Literal IDs are declared in `vex.h:387-396`,
+the ID-to-character order is in `vexenv.c:173-176`, and the public lookup/evaluation declarations are
+in `vex.h:630, 649-652`. Lookup behavior is in `vexget.c:943-963`; truth tables and evaluators are in
+`vexeval.c:69-123, 193-303`.
+
+| Upstream declarations | Rust status |
+| --- | --- |
+| `VEX_*_ID`, `VEX_MAX_ID`, `getvexliteralid`, `evalvexnotliteral`, `evalvexandliteral`, `evalvexorliteral`, `evalvexxorliteral` | Partial: `LogicLiteral` maps all nine IDs and exact lowercase characters and implements the four truth-table operations. Other VEX declarations remain unported. |
+
+The Rust enum rules out invalid evaluation operands; `from_char`/`from_id` return `None` for invalid inputs. This replaces the C functions’ `-1` result and output-pointer contract without unsafe code. All nine unary outputs and all 243 binary outputs are covered by unit tests transcribed from the pinned source tables. Deprecation status is `unknown`; no VEX-local deprecation evidence was found, which is not evidence that the declarations are current. This slice is source-derived and unit-tested, not yet Oracle-tested.
 
 ### ABL declaration inventory (first slice)
 
