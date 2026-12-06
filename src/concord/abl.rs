@@ -360,6 +360,122 @@ impl Expression {
         }
     }
 
+    pub fn optimized_binary(
+        operator: Operator,
+        first: Self,
+        second: Self,
+    ) -> Result<Self, ExpressionError> {
+        if !operator.is_binary() {
+            return Err(ExpressionError::WrongArity {
+                operator,
+                expected: 1,
+                actual: 2,
+            });
+        }
+
+        Ok(Self::optimized_binary_valid(operator, first, second))
+    }
+
+    pub fn optimized_not(expression: Self) -> Self {
+        match expression {
+            Self::Atom(atom) if atom == "'0'" => Self::one(),
+            Self::Atom(atom) if atom == "'1'" => Self::zero(),
+            Self::Operation {
+                operator: Operator::Not,
+                operands,
+            } => match operands.as_slice() {
+                [operand] => operand.clone(),
+                _ => Self::Operation {
+                    operator: Operator::Not,
+                    operands,
+                },
+            },
+            Self::Operation { operator, operands } => match operator.not_operator() {
+                Some(negated) => Self::Operation {
+                    operator: negated,
+                    operands,
+                },
+                None => Self::Operation {
+                    operator: Operator::Not,
+                    operands: vec![Self::Operation { operator, operands }],
+                },
+            },
+            Self::Atom(atom) => Self::Operation {
+                operator: Operator::Not,
+                operands: vec![Self::Atom(atom)],
+            },
+        }
+    }
+
+    pub fn optimized_xor_binary(
+        operator: Operator,
+        left: Self,
+        right: Self,
+    ) -> Result<Self, ExpressionError> {
+        match operator {
+            Operator::Xor => {
+                let not_left = Self::optimized_not(left.clone());
+                let not_right = Self::optimized_not(right.clone());
+                let first = Self::optimized_binary_valid(Operator::And, not_left, right.clone());
+                let second = Self::optimized_binary_valid(Operator::And, left, not_right);
+                Ok(Self::optimized_binary_valid(Operator::Or, first, second))
+            }
+            Operator::Nxor => {
+                let not_left = Self::optimized_not(left.clone());
+                let not_right = Self::optimized_not(right.clone());
+                let first = Self::optimized_binary_valid(Operator::And, not_left, not_right);
+                let second = Self::optimized_binary_valid(Operator::And, left, right);
+                Ok(Self::optimized_binary_valid(Operator::Or, first, second))
+            }
+            operator => Err(ExpressionError::InvalidXorOperator { operator }),
+        }
+    }
+
+    pub fn optimized_unary(operator: Operator, operand: Self) -> Result<Self, ExpressionError> {
+        if !operator.is_unary() {
+            return Err(ExpressionError::WrongArity {
+                operator,
+                expected: 2,
+                actual: 1,
+            });
+        }
+
+        if operator == Operator::Not {
+            Ok(Self::optimized_not(operand))
+        } else {
+            Ok(Self::Operation {
+                operator,
+                operands: vec![operand],
+            })
+        }
+    }
+
+    fn optimized_binary_valid(operator: Operator, first: Self, second: Self) -> Self {
+        if operator.polarity() == Polarity::Negative
+            || matches!(operator, Operator::Au | Operator::Eu)
+        {
+            return Self::Operation {
+                operator,
+                operands: vec![first, second],
+            };
+        }
+
+        let mut operands = Vec::new();
+        Self::append_optimized_operand(operator, first, &mut operands);
+        Self::append_optimized_operand(operator, second, &mut operands);
+        Self::Operation { operator, operands }
+    }
+
+    fn append_optimized_operand(operator: Operator, operand: Self, operands: &mut Vec<Self>) {
+        match operand {
+            Self::Operation {
+                operator: nested_operator,
+                operands: nested_operands,
+            } if nested_operator == operator => operands.extend(nested_operands),
+            expression => operands.push(expression),
+        }
+    }
+
     pub fn operation(operator: Operator, operands: Vec<Self>) -> Result<Self, ExpressionError> {
         let expected = operator
             .arity()

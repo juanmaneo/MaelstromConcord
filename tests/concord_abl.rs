@@ -156,6 +156,132 @@ fn xor_constructor_expands_xor_and_nxor_like_alliance() {
 }
 
 #[test]
+fn optimized_constructors_match_alliance_flattening_and_negation_rules() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let c = Expression::atom("c");
+
+    let nested_or = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap(),
+        c.clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::optimized_binary(
+            Operator::Or,
+            Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap(),
+            c.clone(),
+        ),
+        Ok(Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        })
+    );
+    assert_eq!(
+        Expression::optimized_binary(Operator::Nor, nested_or.clone(), c.clone()),
+        Ok(Expression::binary(Operator::Nor, nested_or, c.clone()).unwrap())
+    );
+
+    let nested_au = Expression::binary(
+        Operator::Au,
+        Expression::binary(Operator::Au, a.clone(), b.clone()).unwrap(),
+        c.clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::optimized_binary(
+            Operator::Au,
+            Expression::binary(Operator::Au, a.clone(), b.clone()).unwrap(),
+            c.clone(),
+        ),
+        Ok(nested_au)
+    );
+
+    assert_eq!(
+        Expression::optimized_not(Expression::zero()),
+        Expression::one()
+    );
+    assert_eq!(
+        Expression::optimized_not(Expression::unary(Operator::Not, a.clone()).unwrap()),
+        a.clone()
+    );
+    let stable = Expression::unary(Operator::Stable, a.clone()).unwrap();
+    assert_eq!(
+        Expression::optimized_not(stable.clone()),
+        Expression::unary(Operator::Not, stable).unwrap()
+    );
+    let malformed_not = Expression::Operation {
+        operator: Operator::Not,
+        operands: Vec::new(),
+    };
+    assert_eq!(
+        Expression::optimized_not(malformed_not.clone()),
+        malformed_not
+    );
+    assert_eq!(
+        Expression::optimized_not(Expression::binary(Operator::Nor, b.clone(), c.clone()).unwrap()),
+        Expression::binary(Operator::Or, b.clone(), c.clone()).unwrap()
+    );
+    assert_eq!(
+        Expression::optimized_not(Expression::tristate()),
+        Expression::unary(Operator::Not, Expression::tristate()).unwrap()
+    );
+
+    let expected_nxor = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, Expression::one(), Expression::zero()).unwrap(),
+        Expression::binary(Operator::And, Expression::zero(), Expression::one()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::optimized_xor_binary(Operator::Nxor, Expression::zero(), Expression::one()),
+        Ok(expected_nxor)
+    );
+    let expected_xor = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, Expression::one(), Expression::one()).unwrap(),
+        Expression::binary(Operator::And, Expression::zero(), Expression::zero()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::optimized_xor_binary(Operator::Xor, Expression::zero(), Expression::one()),
+        Ok(expected_xor)
+    );
+    assert_eq!(
+        Expression::optimized_unary(Operator::Stable, b.clone()),
+        Ok(Expression::unary(Operator::Stable, b.clone()).unwrap())
+    );
+    assert_eq!(
+        Expression::optimized_unary(Operator::Not, b.clone()),
+        Ok(Expression::unary(Operator::Not, b.clone()).unwrap())
+    );
+
+    assert_eq!(
+        Expression::optimized_binary(Operator::Not, b.clone(), c.clone()),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Not,
+            expected: 1,
+            actual: 2,
+        })
+    );
+    assert_eq!(
+        Expression::optimized_unary(Operator::Or, b.clone()),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Or,
+            expected: 2,
+            actual: 1,
+        })
+    );
+    assert_eq!(
+        Expression::optimized_xor_binary(Operator::Or, b, c),
+        Err(ExpressionError::InvalidXorOperator {
+            operator: Operator::Or,
+        })
+    );
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());
