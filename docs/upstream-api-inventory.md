@@ -59,10 +59,9 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded; `mbk` contains an existing partial physical
-model, and `abe`, `abl`, `aut`, `genpat`, and `vex` now have selected declaration-level Rust
+model, and `abe`, `abl`, `aut`, `genpat`, `pat`, and `vex` now have selected declaration-level Rust
 slices. The other package namespaces currently record their exported header surface only and do not
-claim declaration-level
-Rust parity. A header being installed does not establish that every contained declaration is
+claim declaration-level Rust parity. A header being installed does not establish that every contained declaration is
 non-deprecated. Deprecation status must be assessed per API from upstream source/documentation; an
 absent deprecation marker is not evidence that an API is current.
 
@@ -143,6 +142,18 @@ factor globals are declared in `pat/src/pat.h:47-68`, while `d_SETTUNIT` is decl
 | `PAT_TU__VU`, `PAT_TU__FS`, `PAT_TU__PS`, `PAT_TU__NS`, `PAT_TU__US`, `PAT_TU__MS`, `PAT_CNV_FS`, `PAT_CNV_PS`, `PAT_CNV_NS`, `PAT_CNV_US`, `PAT_CNV_MS`, `d_SETTUNIT` | Partial: `TimeUnit` maps the six codes and seven accepted spellings (`""` and `"vu"` both select virtual units); `TimeUnitFactors` exposes the five source-defined `f32` values for each selected unit. Process-global updates, MBK environment setup, and current-pattern mutation are not modeled. |
 
 The factors are kept in the order of the `PAT_CNV_FS` through `PAT_CNV_MS` globals. Their conversion direction is not established by the inspected consumer code, so this inventory makes no directional claim. Invalid names/codes return `None` in Rust rather than invoking Alliance’s error handler. Deprecation status is `unknown`; no deprecation evidence was found in the `pat` or `genpat` source trees, which does not establish that the API is current. This slice is source-derived and unit-tested, not yet Oracle-tested.
+
+### PAT event-list declaration inventory (selected family)
+
+Source boundary: `target/alliance-v5.1.1/alliance/src/pat/src/Makefile.am:1-14` installs `pat.h`.
+The `paevt` record is declared in `pat.h:161-168`, and `pat_addpaevt`/`pat_frepaevt` are declared at
+`pat.h:182-200`. Their implementations are in `pat_addpaevt.c:37-59` and `pat_frepaevt.c:37-59`.
+
+| Upstream declarations | Rust status |
+| --- | --- |
+| `paevt`, `pat_addpaevt`, `pat_frepaevt` | Partial: `PatternEvent` stores the index and user/simulated byte values; `EventList::add` prepends without deduplicating and initializes simulated value from user value. `clear` and normal Rust drop replace explicit C freeing. |
+
+The C constructor does not validate indices against a sequence or buffer. Rust keeps the C `unsigned short` domain as `u16` and stores `char` values as bytes. The `'*'` wildcard interpretation occurs in a driver consumer; the constructor itself stores it as-is. High-bit `char` signedness behavior is not yet Oracle-tested. Deprecation status is `unknown`; no PAT-local deprecation evidence was found, which does not establish that the declarations are current. This slice is source-derived and unit-tested, not yet Oracle-tested.
 
 ## Coriolis / Maelstrom
 

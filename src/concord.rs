@@ -80,9 +80,7 @@ pub mod log {
 
 pub mod mbk;
 
-pub mod pat {
-    pub const UPSTREAM_HEADERS: &[&str] = &["pat.h", "ppt.h", "phl.h"];
-}
+pub mod pat;
 
 pub mod rds {
     pub const UPSTREAM_HEADERS: &[&str] = &["rds.h", "rfm.h", "rtl.h", "rwi.h", "rpr.h", "rut.h"];
