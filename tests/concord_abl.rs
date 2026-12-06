@@ -362,6 +362,41 @@ fn expression_substitution_like_alliance() {
 }
 
 #[test]
+fn expression_flatten_like_alliance() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let c = Expression::atom("c");
+    let nested = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap(),
+        c.clone(),
+    )
+    .unwrap();
+    let flattened = nested.flatten();
+    assert_eq!(
+        flattened,
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+    );
+
+    // Negative operator should not flatten
+    let nested_nor = Expression::binary(
+        Operator::Nor,
+        Expression::binary(Operator::Nor, a.clone(), b.clone()).unwrap(),
+        c.clone(),
+    )
+    .unwrap();
+    let flattened_nor = nested_nor.flatten();
+    assert_eq!(flattened_nor, nested_nor);
+
+    // Unary operator should not flatten
+    let unary = Expression::unary(Operator::Not, a.clone()).unwrap();
+    assert_eq!(unary.flatten(), unary);
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());

@@ -610,6 +610,47 @@ impl Expression {
         })
     }
 
+    /// Flatten nested positive binary operators of the same kind.
+    ///
+    /// For example, `Or(Or(a, b), c)` becomes `Or(a, b, c)`.
+    /// Negative operators and unary operators are not flattened.
+    pub fn flatten(&self) -> Self {
+        match self {
+            Self::Atom(_) => self.clone(),
+            Self::Operation { operator, operands } => {
+                if operator.is_binary() && operator.polarity() == Polarity::Positive {
+                    let mut new_operands = Vec::new();
+                    for operand in operands {
+                        let flat = operand.flatten();
+                        if let Self::Operation {
+                            operator: nested_operator,
+                            operands: nested_operands,
+                        } = &flat
+                        {
+                            if *nested_operator == *operator
+                                && nested_operator.polarity() == Polarity::Positive
+                            {
+                                new_operands.extend(nested_operands.iter().cloned());
+                                continue;
+                            }
+                        }
+                        new_operands.push(flat);
+                    }
+                    Self::Operation {
+                        operator: *operator,
+                        operands: new_operands,
+                    }
+                } else {
+                    let new_operands = operands.iter().map(|o| o.flatten()).collect();
+                    Self::Operation {
+                        operator: *operator,
+                        operands: new_operands,
+                    }
+                }
+            }
+        }
+    }
+
     pub fn operand(&self, index: usize) -> Option<&Self> {
         self.operands().get(index)
     }
