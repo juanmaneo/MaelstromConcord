@@ -401,4 +401,72 @@ impl Expression {
     pub fn contains_atom(&self, atom: &str) -> bool {
         self.atom_occurrences(atom) > 0
     }
+
+    pub fn is_equal_to(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    pub fn is_similar_to(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Atom(_), Self::Atom(_)) => true,
+            (
+                Self::Operation {
+                    operator: left_operator,
+                    operands: left_operands,
+                },
+                Self::Operation {
+                    operator: right_operator,
+                    operands: right_operands,
+                },
+            ) => left_operator == right_operator && left_operands == right_operands,
+            _ => false,
+        }
+    }
+
+    pub fn is_not_of(&self, other: &Self) -> bool {
+        if let Self::Operation {
+            operator: Operator::Not,
+            operands,
+        } = self
+            && operands.first() == Some(other)
+        {
+            return true;
+        }
+
+        if let Self::Operation {
+            operator: Operator::Not,
+            operands,
+        } = other
+            && operands.first() == Some(self)
+        {
+            return true;
+        }
+
+        if let (
+            Self::Operation {
+                operator: left_operator,
+                operands: left_operands,
+            },
+            Self::Operation {
+                operator: right_operator,
+                operands: right_operands,
+            },
+        ) = (self, other)
+            && left_operator.not_operator() == Some(*right_operator)
+            && matches!(
+                (
+                    left_operands.first(),
+                    left_operands.get(1),
+                    right_operands.first(),
+                    right_operands.get(1),
+                ),
+                (Some(left_first), Some(left_second), Some(right_first), Some(right_second))
+                    if left_first == right_first && left_second == right_second
+            )
+        {
+            return true;
+        }
+
+        false
+    }
 }

@@ -217,3 +217,49 @@ fn operator_not_mapping_matches_alliance_negation_table() {
         assert_eq!(operator.not_operator(), not_operator);
     }
 }
+
+#[test]
+fn expression_equality_and_similarity_match_alliance_structural_predicates() {
+    let atom_a = Expression::atom("a");
+    let atom_b = Expression::atom("b");
+    let atom_c = Expression::atom("c");
+
+    assert!(atom_a.is_equal_to(&atom_a));
+    assert!(!atom_a.is_equal_to(&atom_b));
+    assert!(atom_a.is_similar_to(&atom_b));
+
+    let and_ab = Expression::binary(Operator::And, atom_a.clone(), atom_b.clone()).unwrap();
+    let and_ab_copy = Expression::binary(Operator::And, atom_a.clone(), atom_b.clone()).unwrap();
+    let and_ac = Expression::binary(Operator::And, atom_a.clone(), atom_c).unwrap();
+    let or_ab = Expression::binary(Operator::Or, atom_a.clone(), atom_b).unwrap();
+
+    assert!(and_ab.is_equal_to(&and_ab_copy));
+    assert!(!and_ab.is_equal_to(&and_ac));
+    assert!(and_ab.is_similar_to(&and_ab_copy));
+    assert!(!and_ab.is_similar_to(&and_ac));
+    assert!(!and_ab.is_similar_to(&or_ab));
+    assert!(!atom_a.is_similar_to(&and_ab));
+}
+
+#[test]
+fn expression_not_predicate_matches_alliance_unary_and_binary_complements() {
+    let atom_a = Expression::atom("a");
+    let atom_b = Expression::atom("b");
+    let atom_c = Expression::atom("c");
+    let not_a = Expression::unary(Operator::Not, atom_a.clone()).unwrap();
+
+    assert!(atom_a.is_not_of(&not_a));
+    assert!(not_a.is_not_of(&atom_a));
+    assert!(!atom_a.is_not_of(&atom_b));
+
+    let or_ab = Expression::binary(Operator::Or, atom_a.clone(), atom_b.clone()).unwrap();
+    let nor_ab = Expression::binary(Operator::Nor, atom_a.clone(), atom_b.clone()).unwrap();
+    let nor_ac = Expression::binary(Operator::Nor, atom_a, atom_c).unwrap();
+    let and_ab =
+        Expression::binary(Operator::And, Expression::atom("a"), Expression::atom("b")).unwrap();
+
+    assert!(or_ab.is_not_of(&nor_ab));
+    assert!(nor_ab.is_not_of(&or_ab));
+    assert!(!or_ab.is_not_of(&nor_ac));
+    assert!(!or_ab.is_not_of(&and_ab));
+}
