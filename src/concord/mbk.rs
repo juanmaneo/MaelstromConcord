@@ -39,6 +39,13 @@ pub struct PhysicalSegmentId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PhysicalConnectorId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalFigureMode {
     All,
@@ -99,6 +106,35 @@ impl PhysicalTransformation {
             Self::MirrorXRotate90CounterClockwise => 5,
             Self::MirrorY => 6,
             Self::MirrorYRotate90CounterClockwise => 7,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicalConnectorOrientation {
+    North,
+    East,
+    South,
+    West,
+}
+
+impl PhysicalConnectorOrientation {
+    pub const fn from_code(code: char) -> Option<Self> {
+        match code {
+            'N' => Some(Self::North),
+            'E' => Some(Self::East),
+            'S' => Some(Self::South),
+            'W' => Some(Self::West),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> char {
+        match self {
+            Self::North => 'N',
+            Self::East => 'E',
+            Self::South => 'S',
+            Self::West => 'W',
         }
     }
 }
@@ -250,6 +286,47 @@ impl AbutmentBox {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalConnector {
+    name: String,
+    index: usize,
+    orientation: PhysicalConnectorOrientation,
+    x: PhysicalUnit,
+    y: PhysicalUnit,
+    layer: u8,
+    width: PhysicalUnit,
+}
+
+impl PhysicalConnector {
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    pub const fn get_index(&self) -> usize {
+        self.index
+    }
+
+    pub const fn get_orientation(&self) -> PhysicalConnectorOrientation {
+        self.orientation
+    }
+
+    pub const fn get_x(&self) -> PhysicalUnit {
+        self.x
+    }
+
+    pub const fn get_y(&self) -> PhysicalUnit {
+        self.y
+    }
+
+    pub const fn get_layer(&self) -> u8 {
+        self.layer
+    }
+
+    pub const fn get_width(&self) -> PhysicalUnit {
+        self.width
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalSegment {
     layer: u8,
     width: PhysicalUnit,
@@ -305,6 +382,7 @@ pub struct PhysicalFigure {
     references: Vec<Option<PhysicalReference>>,
     vias: Vec<Option<PhysicalVia>>,
     segments: Vec<Option<PhysicalSegment>>,
+    connectors: Vec<Option<PhysicalConnector>>,
 }
 
 impl PhysicalFigure {
@@ -428,6 +506,7 @@ pub enum PhysicalError {
     MissingConnectorName,
     InvalidSegmentGeometry,
     InvalidSegment,
+    InvalidConnector,
 }
 
 #[derive(Debug)]
@@ -474,6 +553,7 @@ impl PhysicalDatabase {
             references: Vec::new(),
             vias: Vec::new(),
             segments: Vec::new(),
+            connectors: Vec::new(),
         }));
         self.figure_names.insert(name, index);
         Ok(PhysicalFigureId {
@@ -556,6 +636,130 @@ impl PhysicalDatabase {
             Ok(true)
         } else {
             Ok(false)
+        }
+    }
+
+    pub fn create_connector(
+        &mut self,
+        figure_id: PhysicalFigureId,
+        name: impl Into<String>,
+        orientation: PhysicalConnectorOrientation,
+        x: PhysicalUnit,
+        y: PhysicalUnit,
+        layer: u8,
+        width: PhysicalUnit,
+    ) -> Result<PhysicalConnectorId, PhysicalError> {
+        if layer > 42 {
+            return Err(PhysicalError::InvalidLayer);
+        }
+
+        let name = name.into();
+        let figure = self.get_figure_mut(figure_id)?;
+        let index = figure.connectors.len();
+        figure.connectors.push(Some(PhysicalConnector {
+            name: name.clone(),
+            index: 0,
+            orientation,
+            x,
+            y,
+            layer,
+            width,
+        }));
+        Self::reindex_connectors(figure, &name);
+        Ok(PhysicalConnectorId {
+            database: self.id,
+            figure_index: figure_id.index,
+            index,
+        })
+    }
+
+    pub fn get_connector_by_name_index(
+        &self,
+        figure_id: PhysicalFigureId,
+        name: &str,
+        connector_index: usize,
+    ) -> Result<Option<PhysicalConnectorId>, PhysicalError> {
+        let figure = self.get_figure(figure_id)?;
+        Ok(figure
+            .connectors
+            .iter()
+            .enumerate()
+            .find_map(|(index, connector)| {
+                connector
+                    .as_ref()
+                    .filter(|connector| {
+                        connector.name == name && connector.index == connector_index
+                    })
+                    .map(|_| PhysicalConnectorId {
+                        database: self.id,
+                        figure_index: figure_id.index,
+                        index,
+                    })
+            }))
+    }
+
+    pub fn get_connector(
+        &self,
+        id: PhysicalConnectorId,
+    ) -> Result<&PhysicalConnector, PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidConnector);
+        }
+        self.figures
+            .get(id.figure_index)
+            .and_then(Option::as_ref)
+            .and_then(|figure| figure.connectors.get(id.index))
+            .and_then(Option::as_ref)
+            .ok_or(PhysicalError::InvalidConnector)
+    }
+
+    pub fn delete_connector(&mut self, id: PhysicalConnectorId) -> Result<(), PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidConnector);
+        }
+        let figure = self
+            .figures
+            .get_mut(id.figure_index)
+            .and_then(Option::as_mut)
+            .ok_or(PhysicalError::InvalidConnector)?;
+        let connector = figure
+            .connectors
+            .get_mut(id.index)
+            .and_then(Option::take)
+            .ok_or(PhysicalError::InvalidConnector)?;
+        Self::reindex_connectors(figure, &connector.name);
+        Ok(())
+    }
+
+    fn reindex_connectors(figure: &mut PhysicalFigure, name: &str) {
+        let mut connector_indices: Vec<usize> = figure
+            .connectors
+            .iter()
+            .enumerate()
+            .filter_map(|(index, connector)| {
+                connector
+                    .as_ref()
+                    .filter(|connector| connector.name == name)
+                    .map(|_| index)
+            })
+            .collect();
+        connector_indices.sort_by_key(|index| {
+            let connector = figure.connectors[*index]
+                .as_ref()
+                .expect("connector selected by the preceding filter");
+            (
+                connector.y,
+                connector.x,
+                connector.layer,
+                connector.orientation.code(),
+                std::cmp::Reverse(*index),
+            )
+        });
+        for (index, connector_index) in connector_indices.into_iter().enumerate() {
+            figure.connectors[connector_index]
+                .as_mut()
+                .expect("connector selected by the preceding filter")
+                .index = index;
         }
     }
 
@@ -840,9 +1044,9 @@ impl PhysicalDatabase {
 #[cfg(test)]
 mod tests {
     use super::{
-        AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode, PhysicalReferenceId,
-        PhysicalSegmentDirection, PhysicalSegmentId, PhysicalTransformation, PhysicalViaId,
-        PhysicalViaType,
+        AbutmentBox, PhysicalConnectorId, PhysicalDatabase, PhysicalError, PhysicalFigureMode,
+        PhysicalReferenceId, PhysicalSegmentDirection, PhysicalSegmentId, PhysicalTransformation,
+        PhysicalViaId, PhysicalViaType,
     };
 
     #[test]
@@ -1584,6 +1788,171 @@ mod tests {
         assert_eq!(
             first_database.delete_segment(segment),
             Err(PhysicalError::InvalidSegment)
+        );
+    }
+
+    #[test]
+    fn physical_connector_orientations_round_trip_and_preserve_geometry() {
+        let orientations = [
+            (super::PhysicalConnectorOrientation::North, 'N'),
+            (super::PhysicalConnectorOrientation::East, 'E'),
+            (super::PhysicalConnectorOrientation::South, 'S'),
+            (super::PhysicalConnectorOrientation::West, 'W'),
+        ];
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+
+        for (index, (orientation, code)) in orientations.into_iter().enumerate() {
+            assert_eq!(
+                super::PhysicalConnectorOrientation::from_code(code),
+                Some(orientation)
+            );
+            assert_eq!(orientation.code(), code);
+            let id = database
+                .create_connector(figure, format!("pin{index}"), orientation, -3, 7, 42, -11)
+                .unwrap();
+            let connector = database.get_connector(id).unwrap();
+            assert_eq!(connector.get_orientation(), orientation);
+            assert_eq!(connector.get_orientation().code(), code);
+            assert_eq!(connector.get_name(), format!("pin{index}"));
+            assert_eq!(connector.get_x(), -3);
+            assert_eq!(connector.get_y(), 7);
+            assert_eq!(connector.get_layer(), 42);
+            assert_eq!(connector.get_width(), -11);
+            assert_eq!(connector.get_index(), 0);
+        }
+        assert_eq!(super::PhysicalConnectorOrientation::from_code('?'), None);
+        assert_eq!(
+            database.create_connector(
+                figure,
+                "invalid-layer",
+                super::PhysicalConnectorOrientation::North,
+                0,
+                0,
+                43,
+                1,
+            ),
+            Err(PhysicalError::InvalidLayer)
+        );
+    }
+
+    #[test]
+    fn physical_connector_name_indexes_follow_upstream_topological_order() {
+        use super::PhysicalConnectorOrientation::{East, North, South, West};
+
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+        let west = database
+            .create_connector(figure, "clk", West, 4, 1, 3, 1)
+            .unwrap();
+        let east = database
+            .create_connector(figure, "clk", East, 2, 1, 5, 1)
+            .unwrap();
+        let first_north = database
+            .create_connector(figure, "clk", North, 4, 1, 2, 1)
+            .unwrap();
+        let second_north = database
+            .create_connector(figure, "clk", North, 4, 1, 2, 2)
+            .unwrap();
+        let south = database
+            .create_connector(figure, "clk", South, 4, 1, 2, 1)
+            .unwrap();
+        let earliest = database
+            .create_connector(figure, "clk", West, -1, -1, 1, 1)
+            .unwrap();
+        let other_name = database
+            .create_connector(figure, "data", North, 0, 0, 0, 0)
+            .unwrap();
+
+        let ordered = [earliest, east, second_north, first_north, south, west];
+        for (index, id) in ordered.into_iter().enumerate() {
+            assert_eq!(database.get_connector(id).unwrap().get_index(), index);
+            assert_eq!(
+                database.get_connector_by_name_index(figure, "clk", index),
+                Ok(Some(id))
+            );
+        }
+        assert_eq!(database.get_connector(other_name).unwrap().get_index(), 0);
+        assert_eq!(
+            database.get_connector_by_name_index(figure, "clk", 6),
+            Ok(None)
+        );
+
+        assert_eq!(database.delete_connector(first_north), Ok(()));
+        assert_eq!(
+            database.get_connector(first_north),
+            Err(PhysicalError::InvalidConnector)
+        );
+        assert_eq!(database.get_connector(second_north).unwrap().get_index(), 2);
+        assert_eq!(
+            database.get_connector_by_name_index(figure, "clk", 2),
+            Ok(Some(second_north))
+        );
+        assert_eq!(
+            database.get_connector_by_name_index(figure, "clk", 5),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn physical_connector_handles_reject_foreign_fabricated_and_stale_ids() {
+        use super::PhysicalConnectorOrientation::North;
+
+        let mut first_database = PhysicalDatabase::new();
+        let first_figure = first_database.create_figure("first").unwrap();
+        let connector = first_database
+            .create_connector(first_figure, "pin", North, 0, 0, 0, 1)
+            .unwrap();
+        let mut second_database = PhysicalDatabase::new();
+        let second_figure = second_database.create_figure("second").unwrap();
+
+        assert_eq!(
+            second_database.create_connector(first_figure, "pin", North, 0, 0, 0, 1),
+            Err(PhysicalError::InvalidFigure)
+        );
+        assert_eq!(
+            second_database.get_connector(connector),
+            Err(PhysicalError::InvalidConnector)
+        );
+        assert_eq!(
+            second_database.delete_connector(connector),
+            Err(PhysicalError::InvalidConnector)
+        );
+        assert_eq!(
+            first_database.get_connector_by_name_index(second_figure, "pin", 0),
+            Err(PhysicalError::InvalidFigure)
+        );
+
+        let fabricated_figure = super::PhysicalFigureId {
+            database: first_database.id,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.create_connector(fabricated_figure, "pin", North, 0, 0, 0, 1),
+            Err(PhysicalError::InvalidFigure)
+        );
+        let fabricated_connector = PhysicalConnectorId {
+            database: first_database.id,
+            figure_index: first_figure.index,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.get_connector(fabricated_connector),
+            Err(PhysicalError::InvalidConnector)
+        );
+        assert_eq!(
+            first_database.delete_connector(fabricated_connector),
+            Err(PhysicalError::InvalidConnector)
+        );
+
+        first_database.delete_figure(first_figure).unwrap();
+        assert_eq!(
+            first_database.get_connector(connector),
+            Err(PhysicalError::InvalidConnector)
+        );
+        assert_eq!(
+            first_database.delete_connector(connector),
+            Err(PhysicalError::InvalidConnector)
         );
     }
 
