@@ -32,6 +32,13 @@ pub struct PhysicalViaId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PhysicalSegmentId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalFigureMode {
     All,
@@ -92,6 +99,25 @@ impl PhysicalTransformation {
             Self::MirrorXRotate90CounterClockwise => 5,
             Self::MirrorY => 6,
             Self::MirrorYRotate90CounterClockwise => 7,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicalSegmentDirection {
+    Left,
+    Up,
+    Right,
+    Down,
+}
+
+impl PhysicalSegmentDirection {
+    pub const fn code(self) -> char {
+        match self {
+            Self::Left => 'L',
+            Self::Up => 'U',
+            Self::Right => 'R',
+            Self::Down => 'D',
         }
     }
 }
@@ -224,6 +250,52 @@ impl AbutmentBox {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalSegment {
+    layer: u8,
+    width: PhysicalUnit,
+    name: Option<String>,
+    direction: PhysicalSegmentDirection,
+    x1: PhysicalUnit,
+    y1: PhysicalUnit,
+    x2: PhysicalUnit,
+    y2: PhysicalUnit,
+}
+
+impl PhysicalSegment {
+    pub const fn get_layer(&self) -> u8 {
+        self.layer
+    }
+
+    pub const fn get_width(&self) -> PhysicalUnit {
+        self.width
+    }
+
+    pub fn get_name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub const fn get_direction(&self) -> PhysicalSegmentDirection {
+        self.direction
+    }
+
+    pub const fn get_x1(&self) -> PhysicalUnit {
+        self.x1
+    }
+
+    pub const fn get_y1(&self) -> PhysicalUnit {
+        self.y1
+    }
+
+    pub const fn get_x2(&self) -> PhysicalUnit {
+        self.x2
+    }
+
+    pub const fn get_y2(&self) -> PhysicalUnit {
+        self.y2
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalFigure {
     name: String,
     mode: PhysicalFigureMode,
@@ -232,6 +304,7 @@ pub struct PhysicalFigure {
     instance_names: HashMap<String, usize>,
     references: Vec<Option<PhysicalReference>>,
     vias: Vec<Option<PhysicalVia>>,
+    segments: Vec<Option<PhysicalSegment>>,
 }
 
 impl PhysicalFigure {
@@ -351,6 +424,10 @@ pub enum PhysicalError {
     InvalidInstance,
     InvalidReference,
     InvalidVia,
+    InvalidLayer,
+    MissingConnectorName,
+    InvalidSegmentGeometry,
+    InvalidSegment,
 }
 
 #[derive(Debug)]
@@ -396,6 +473,7 @@ impl PhysicalDatabase {
             instance_names: HashMap::new(),
             references: Vec::new(),
             vias: Vec::new(),
+            segments: Vec::new(),
         }));
         self.figure_names.insert(name, index);
         Ok(PhysicalFigureId {
@@ -479,6 +557,88 @@ impl PhysicalDatabase {
         } else {
             Ok(false)
         }
+    }
+
+    pub fn create_segment(
+        &mut self,
+        figure_id: PhysicalFigureId,
+        layer: u8,
+        width: PhysicalUnit,
+        x1: PhysicalUnit,
+        y1: PhysicalUnit,
+        x2: PhysicalUnit,
+        y2: PhysicalUnit,
+        name: Option<String>,
+    ) -> Result<PhysicalSegmentId, PhysicalError> {
+        if layer > 42 {
+            return Err(PhysicalError::InvalidLayer);
+        }
+        if (34..=42).contains(&layer)
+            && name
+                .as_deref()
+                .is_none_or(|segment_name| segment_name.is_empty() || segment_name == "*")
+        {
+            return Err(PhysicalError::MissingConnectorName);
+        }
+
+        let (direction, x1, y1, x2, y2) = if y1 == y2 {
+            if x1 < x2 {
+                (PhysicalSegmentDirection::Right, x1, y1, x2, y2)
+            } else {
+                (PhysicalSegmentDirection::Left, x2, y2, x1, y1)
+            }
+        } else if x1 == x2 {
+            if y1 < y2 {
+                (PhysicalSegmentDirection::Up, x1, y1, x2, y2)
+            } else {
+                (PhysicalSegmentDirection::Down, x2, y2, x1, y1)
+            }
+        } else {
+            return Err(PhysicalError::InvalidSegmentGeometry);
+        };
+
+        let figure = self.get_figure_mut(figure_id)?;
+        let index = figure.segments.len();
+        figure.segments.push(Some(PhysicalSegment {
+            layer,
+            width,
+            name,
+            direction,
+            x1,
+            y1,
+            x2,
+            y2,
+        }));
+        Ok(PhysicalSegmentId {
+            database: self.id,
+            figure_index: figure_id.index,
+            index,
+        })
+    }
+
+    pub fn get_segment(&self, id: PhysicalSegmentId) -> Result<&PhysicalSegment, PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidSegment);
+        }
+        self.figures
+            .get(id.figure_index)
+            .and_then(Option::as_ref)
+            .and_then(|figure| figure.segments.get(id.index))
+            .and_then(Option::as_ref)
+            .ok_or(PhysicalError::InvalidSegment)
+    }
+
+    pub fn delete_segment(&mut self, id: PhysicalSegmentId) -> Result<(), PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidSegment);
+        }
+        self.figures
+            .get_mut(id.figure_index)
+            .and_then(Option::as_mut)
+            .and_then(|figure| figure.segments.get_mut(id.index))
+            .and_then(Option::take)
+            .ok_or(PhysicalError::InvalidSegment)?;
+        Ok(())
     }
 
     pub fn create_via(
@@ -681,7 +841,8 @@ impl PhysicalDatabase {
 mod tests {
     use super::{
         AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode, PhysicalReferenceId,
-        PhysicalTransformation, PhysicalViaId, PhysicalViaType,
+        PhysicalSegmentDirection, PhysicalSegmentId, PhysicalTransformation, PhysicalViaId,
+        PhysicalViaType,
     };
 
     #[test]
@@ -1236,6 +1397,193 @@ mod tests {
         assert_eq!(
             database.get_via(unnamed).unwrap().get_type(),
             PhysicalViaType::TurnVia9
+        );
+    }
+
+    #[test]
+    fn physical_segments_normalize_directions_and_preserve_geometry() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+
+        let right = database
+            .create_segment(figure, 14, -8, -4, 7, 9, 7, Some("right".to_owned()))
+            .unwrap();
+        let right_segment = database.get_segment(right).unwrap();
+        assert_eq!(
+            right_segment.get_direction(),
+            PhysicalSegmentDirection::Right
+        );
+        assert_eq!(right_segment.get_direction().code(), 'R');
+        assert_eq!(right_segment.get_x1(), -4);
+        assert_eq!(right_segment.get_y1(), 7);
+        assert_eq!(right_segment.get_x2(), 9);
+        assert_eq!(right_segment.get_y2(), 7);
+        assert_eq!(right_segment.get_layer(), 14);
+        assert_eq!(right_segment.get_width(), -8);
+        assert_eq!(right_segment.get_name(), Some("right"));
+
+        let left = database
+            .create_segment(figure, 0, 3, 12, -2, -6, -2, None)
+            .unwrap();
+        let left_segment = database.get_segment(left).unwrap();
+        assert_eq!(left_segment.get_direction(), PhysicalSegmentDirection::Left);
+        assert_eq!(left_segment.get_direction().code(), 'L');
+        assert_eq!(left_segment.get_x1(), -6);
+        assert_eq!(left_segment.get_x2(), 12);
+        assert_eq!(left_segment.get_y1(), -2);
+        assert_eq!(left_segment.get_y2(), -2);
+        assert_eq!(left_segment.get_name(), None);
+
+        let up = database
+            .create_segment(figure, 33, 4, 5, -9, 5, 11, Some("vertical".to_owned()))
+            .unwrap();
+        let up_segment = database.get_segment(up).unwrap();
+        assert_eq!(up_segment.get_direction(), PhysicalSegmentDirection::Up);
+        assert_eq!(up_segment.get_direction().code(), 'U');
+        assert_eq!(up_segment.get_x1(), 5);
+        assert_eq!(up_segment.get_x2(), 5);
+        assert_eq!(up_segment.get_y1(), -9);
+        assert_eq!(up_segment.get_y2(), 11);
+
+        let down = database
+            .create_segment(figure, 13, 5, -7, 8, -7, -3, None)
+            .unwrap();
+        let down_segment = database.get_segment(down).unwrap();
+        assert_eq!(down_segment.get_direction(), PhysicalSegmentDirection::Down);
+        assert_eq!(down_segment.get_direction().code(), 'D');
+        assert_eq!(down_segment.get_x1(), -7);
+        assert_eq!(down_segment.get_x2(), -7);
+        assert_eq!(down_segment.get_y1(), -3);
+        assert_eq!(down_segment.get_y2(), 8);
+
+        let zero_length = database
+            .create_segment(figure, 0, 0, 2, 3, 2, 3, None)
+            .unwrap();
+        let zero_length_segment = database.get_segment(zero_length).unwrap();
+        assert_eq!(
+            zero_length_segment.get_direction(),
+            PhysicalSegmentDirection::Left
+        );
+        assert_eq!(zero_length_segment.get_x1(), 2);
+        assert_eq!(zero_length_segment.get_x2(), 2);
+        assert_eq!(zero_length_segment.get_y1(), 3);
+        assert_eq!(zero_length_segment.get_y2(), 3);
+        assert_eq!(database.delete_segment(right), Ok(()));
+        assert_eq!(
+            database.get_segment(right),
+            Err(PhysicalError::InvalidSegment)
+        );
+        assert_eq!(
+            database.delete_segment(right),
+            Err(PhysicalError::InvalidSegment)
+        );
+        assert_eq!(
+            database.get_segment(left).unwrap().get_direction(),
+            PhysicalSegmentDirection::Left
+        );
+    }
+
+    #[test]
+    fn physical_segment_layers_validate_connector_names_and_geometry() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+
+        assert!(
+            database
+                .create_segment(figure, 0, 1, 0, 0, 1, 0, None)
+                .is_ok()
+        );
+        assert!(
+            database
+                .create_segment(figure, 33, 1, 0, 0, 1, 0, None)
+                .is_ok()
+        );
+        for layer in 34..=42 {
+            assert_eq!(
+                database.create_segment(figure, layer, 1, 0, 0, 1, 0, None),
+                Err(PhysicalError::MissingConnectorName)
+            );
+            assert_eq!(
+                database.create_segment(figure, layer, 1, 0, 0, 1, 0, Some(String::new())),
+                Err(PhysicalError::MissingConnectorName)
+            );
+            assert_eq!(
+                database.create_segment(figure, layer, 1, 0, 0, 1, 0, Some("*".to_owned())),
+                Err(PhysicalError::MissingConnectorName)
+            );
+            assert!(
+                database
+                    .create_segment(figure, layer, 1, 0, 0, 1, 0, Some("net".to_owned()))
+                    .is_ok()
+            );
+        }
+        assert_eq!(
+            database.create_segment(figure, 43, 1, 0, 0, 1, 0, None),
+            Err(PhysicalError::InvalidLayer)
+        );
+        assert_eq!(
+            database.create_segment(figure, 14, 1, 0, 0, 1, 1, None),
+            Err(PhysicalError::InvalidSegmentGeometry)
+        );
+    }
+
+    #[test]
+    fn physical_segment_handles_reject_foreign_fabricated_and_stale_ids() {
+        let mut first_database = PhysicalDatabase::new();
+        let first_figure = first_database.create_figure("first").unwrap();
+        let segment = first_database
+            .create_segment(first_figure, 14, 1, 0, 0, 3, 0, None)
+            .unwrap();
+        let mut second_database = PhysicalDatabase::new();
+        let second_figure = second_database.create_figure("second").unwrap();
+
+        assert_eq!(
+            second_database.create_segment(first_figure, 14, 1, 0, 0, 1, 0, None),
+            Err(PhysicalError::InvalidFigure)
+        );
+        assert_eq!(
+            second_database.get_segment(segment),
+            Err(PhysicalError::InvalidSegment)
+        );
+        assert_eq!(
+            second_database.delete_segment(segment),
+            Err(PhysicalError::InvalidSegment)
+        );
+        assert_eq!(
+            first_database.create_segment(second_figure, 14, 1, 0, 0, 1, 0, None),
+            Err(PhysicalError::InvalidFigure)
+        );
+
+        let fabricated_figure = super::PhysicalFigureId {
+            database: first_database.id,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.create_segment(fabricated_figure, 14, 1, 0, 0, 1, 0, None),
+            Err(PhysicalError::InvalidFigure)
+        );
+        let fabricated_segment = PhysicalSegmentId {
+            database: first_database.id,
+            figure_index: first_figure.index,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.get_segment(fabricated_segment),
+            Err(PhysicalError::InvalidSegment)
+        );
+        assert_eq!(
+            first_database.delete_segment(fabricated_segment),
+            Err(PhysicalError::InvalidSegment)
+        );
+
+        first_database.delete_figure(first_figure).unwrap();
+        assert_eq!(
+            first_database.get_segment(segment),
+            Err(PhysicalError::InvalidSegment)
+        );
+        assert_eq!(
+            first_database.delete_segment(segment),
+            Err(PhysicalError::InvalidSegment)
         );
     }
 
