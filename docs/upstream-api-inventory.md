@@ -59,8 +59,9 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded; `mbk` contains an existing partial physical
-model, and `abe`, `abl`, `aut`, and `vex` now have selected declaration-level Rust slices. The other package
-namespaces currently record their exported header surface only and do not claim declaration-level
+model, and `abe`, `abl`, `aut`, `genpat`, and `vex` now have selected declaration-level Rust
+slices. The other package namespaces currently record their exported header surface only and do not
+claim declaration-level
 Rust parity. A header being installed does not establish that every contained declaration is
 non-deprecated. Deprecation status must be assessed per API from upstream source/documentation; an
 absent deprecation marker is not evidence that an API is current.
@@ -129,6 +130,19 @@ typically use interned names. Rust `HashTable` uses owned string-value equality.
 ordinary Rust callers stable key semantics but is not bit-for-bit equivalent for distinct C pointers
 containing equal text. Deprecation status is `unknown`; no AUT-local deprecation evidence was checked.
 This slice is source-derived and unit-tested, not yet Oracle-tested.
+
+### GenPAT time-unit declaration inventory (selected family)
+
+Source boundary: `target/alliance-v5.1.1/alliance/src/genpat/src/Makefile.am:1-8` installs `genpat.h`
+and builds `SETTUNIT.c`; the related `pat.h` is installed by `pat/src/Makefile.am:3`. Unit codes and
+factor globals are declared in `pat/src/pat.h:47-68`, while `d_SETTUNIT` is declared in
+`genpat/src/genpat.h:72` and implemented in `genpat/src/SETTUNIT.c:47-119`.
+
+| Upstream declarations | Rust status |
+| --- | --- |
+| `PAT_TU__VU`, `PAT_TU__FS`, `PAT_TU__PS`, `PAT_TU__NS`, `PAT_TU__US`, `PAT_TU__MS`, `PAT_CNV_FS`, `PAT_CNV_PS`, `PAT_CNV_NS`, `PAT_CNV_US`, `PAT_CNV_MS`, `d_SETTUNIT` | Partial: `TimeUnit` maps the six codes and seven accepted spellings (`""` and `"vu"` both select virtual units); `TimeUnitFactors` exposes the five source-defined `f32` values for each selected unit. Process-global updates, MBK environment setup, and current-pattern mutation are not modeled. |
+
+The factors are kept in the order of the `PAT_CNV_FS` through `PAT_CNV_MS` globals. Their conversion direction is not established by the inspected consumer code, so this inventory makes no directional claim. Invalid names/codes return `None` in Rust rather than invoking Alliance’s error handler. Deprecation status is `unknown`; no deprecation evidence was found in the `pat` or `genpat` source trees, which does not establish that the API is current. This slice is source-derived and unit-tested, not yet Oracle-tested.
 
 ## Coriolis / Maelstrom
 

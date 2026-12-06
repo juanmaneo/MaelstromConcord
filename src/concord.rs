@@ -72,9 +72,7 @@ pub mod genlib {
     pub const UPSTREAM_HEADERS: &[&str] = &["mgn.h", "mbkgen.h", "genlib.h", "dgn.h"];
 }
 
-pub mod genpat {
-    pub const UPSTREAM_HEADERS: &[&str] = &["genpat.h"];
-}
+pub mod genpat;
 
 pub mod log {
     pub const UPSTREAM_HEADERS: &[&str] = &["log.h"];
