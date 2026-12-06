@@ -586,6 +586,30 @@ impl Expression {
         self.operands().iter().all(&mut predicate)
     }
 
+    /// Substitute all atoms named `name` by `replacement`.
+    ///
+    /// The replacement expression is cloned as-is; its own atoms are not substituted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] if an intermediate operation cannot be rebuilt.
+    pub fn substitute(&self, name: &str, replacement: &Self) -> Result<Self, ExpressionError> {
+        Ok(match self {
+            Self::Atom(atom) if atom == name => replacement.clone(),
+            Self::Atom(_) => self.clone(),
+            Self::Operation { operator, operands } => {
+                let new_operands = operands
+                    .iter()
+                    .map(|operand| operand.substitute(name, replacement))
+                    .collect::<Result<Vec<_>, ExpressionError>>()?;
+                Self::Operation {
+                    operator: *operator,
+                    operands: new_operands,
+                }
+            }
+        })
+    }
+
     pub fn operand(&self, index: usize) -> Option<&Self> {
         self.operands().get(index)
     }

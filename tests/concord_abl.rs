@@ -345,6 +345,23 @@ fn expression_mapping_and_predicates_visit_direct_operands_like_alliance() {
 }
 
 #[test]
+fn expression_substitution_like_alliance() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let c = Expression::atom("c");
+    let expr = Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap();
+    let replacement = Expression::binary(Operator::And, c.clone(), c.clone()).unwrap();
+    let substituted = expr.substitute("a", &replacement).unwrap();
+    let expected = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, c.clone(), c.clone()).unwrap(),
+        b,
+    )
+    .unwrap();
+    assert_eq!(substituted, expected);
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());
