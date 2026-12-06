@@ -1,6 +1,4 @@
-pub mod abe {
-    pub const UPSTREAM_HEADERS: &[&str] = &["abe.h"];
-}
+pub mod abe;
 
 pub mod abl;
 

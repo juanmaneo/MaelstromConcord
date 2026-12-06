@@ -59,11 +59,23 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded; `mbk` contains an existing partial physical
-model, and `abl` and `aut` now have selected declaration-level Rust slices. The other package
+model, and `abe`, `abl`, and `aut` now have selected declaration-level Rust slices. The other package
 namespaces currently record their exported header surface only and do not claim declaration-level
 Rust parity. A header being installed does not establish that every contained declaration is
 non-deprecated. Deprecation status must be assessed per API from upstream source/documentation; an
 absent deprecation marker is not evidence that an API is current.
+
+### ABE behavior-dictionary declaration inventory (selected family)
+
+Source boundary: `target/alliance-v5.1.1/alliance/src/abe/src/Makefile.am:2-6` installs `abe.h`.
+The record layout is declared in `abe.h:55-74`, and the dictionary functions are declared at
+`abe.h:316-319`. Their implementation is in `beh_dict.c:44-48, 141-347`.
+
+| Upstream declarations | Rust status |
+| --- | --- |
+| `beh_initab`, `beh_addtab`, `beh_chktab`, `beh_fretab` | Partial: `BehaviorDictionary` initializes zero-valued records, writes/reads seven `short` fields and one `long` field by key/context, returns zero for misses or invalid fields, and clears owned state. |
+
+**Semantic note:** Alliance identifies key/context `char *` values by pointer identity; Rust uses owned string-value equality. The C implementation’s fixed 97-bucket pointer hash and pooled allocator are intentionally not reproduced. Rust `clear()` and `Drop` manage ownership instead of exposing `beh_fretab`’s allocator details. C conversion of out-of-range `long` values into `short` fields is implementation-defined; Rust narrows with `as i16`. Deprecation status is `unknown`; no ABE-local deprecation evidence was checked. This slice is source-derived and unit-tested, not yet Oracle-tested.
 
 ### ABL declaration inventory (first slice)
 
