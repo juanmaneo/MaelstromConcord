@@ -363,6 +363,44 @@ impl Expression {
         self.operands().get(index)
     }
 
+    pub fn minimum_operand_by<F>(&self, mut value: F) -> Option<&Self>
+    where
+        F: FnMut(&Self) -> i32,
+    {
+        let mut operands = self.operands().iter();
+        let mut minimum = operands.next()?;
+        let mut minimum_value = value(minimum);
+
+        for operand in operands {
+            let operand_value = value(operand);
+            if operand_value < minimum_value {
+                minimum = operand;
+                minimum_value = operand_value;
+            }
+        }
+
+        Some(minimum)
+    }
+
+    pub fn maximum_operand_by<F>(&self, mut value: F) -> Option<&Self>
+    where
+        F: FnMut(&Self) -> i32,
+    {
+        let mut operands = self.operands().iter();
+        let mut maximum = operands.next()?;
+        let mut maximum_value = value(maximum);
+
+        for operand in operands {
+            let operand_value = value(operand);
+            if operand_value > maximum_value {
+                maximum = operand;
+                maximum_value = operand_value;
+            }
+        }
+
+        Some(maximum)
+    }
+
     pub fn depth(&self) -> usize {
         match self {
             Self::Atom(_) => 0,

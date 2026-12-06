@@ -137,6 +137,45 @@ fn expression_metrics_match_alliance_recursive_query_semantics() {
 }
 
 #[test]
+fn minimum_and_maximum_operand_queries_use_callback_order_and_keep_first_ties() {
+    let first = Expression::atom("first");
+    let second = Expression::atom("second");
+    let deeper = Expression::unary(Operator::Not, Expression::atom("nested")).unwrap();
+    let expression = Expression::binary(Operator::Or, first.clone(), deeper.clone()).unwrap();
+    let reversed = Expression::binary(Operator::Or, deeper.clone(), first.clone()).unwrap();
+    let ties = Expression::binary(Operator::And, first.clone(), second.clone()).unwrap();
+    let visited = std::cell::RefCell::new(Vec::<String>::new());
+    let mut depth = |operand: &Expression| {
+        visited.borrow_mut().push(match operand {
+            Expression::Atom(atom) => atom.clone(),
+            Expression::Operation { .. } => "operation".to_owned(),
+        });
+        operand.depth() as i32
+    };
+
+    assert_eq!(expression.minimum_operand_by(&mut depth), Some(&first));
+    assert_eq!(visited.borrow().as_slice(), ["first", "operation"]);
+    visited.borrow_mut().clear();
+
+    assert_eq!(reversed.minimum_operand_by(&mut depth), Some(&first));
+    assert_eq!(visited.borrow().as_slice(), ["operation", "first"]);
+    visited.borrow_mut().clear();
+
+    assert_eq!(expression.maximum_operand_by(&mut depth), Some(&deeper));
+    assert_eq!(visited.borrow().as_slice(), ["first", "operation"]);
+    visited.borrow_mut().clear();
+
+    assert_eq!(ties.minimum_operand_by(&mut depth), Some(&first));
+    assert_eq!(ties.maximum_operand_by(&mut depth), Some(&first));
+    assert_eq!(first.minimum_operand_by(&mut depth), None);
+    assert_eq!(first.maximum_operand_by(&mut depth), None);
+    assert_eq!(
+        visited.borrow().as_slice(),
+        ["first", "second", "first", "second"]
+    );
+}
+
+#[test]
 fn expression_recursive_queries_find_nested_operators_and_atoms() {
     let expression = Expression::binary(
         Operator::Or,
