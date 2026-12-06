@@ -18,6 +18,13 @@ pub struct PhysicalInstanceId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PhysicalReferenceId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalFigureMode {
     All,
@@ -124,6 +131,7 @@ pub struct PhysicalFigure {
     abutment_box: AbutmentBox,
     instances: Vec<Option<PhysicalInstance>>,
     instance_names: HashMap<String, usize>,
+    references: Vec<Option<PhysicalReference>>,
 }
 
 impl PhysicalFigure {
@@ -171,6 +179,32 @@ impl PhysicalInstance {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalReference {
+    type_name: String,
+    name: String,
+    x: PhysicalUnit,
+    y: PhysicalUnit,
+}
+
+impl PhysicalReference {
+    pub fn get_type_name(&self) -> &str {
+        &self.type_name
+    }
+
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    pub const fn get_x(&self) -> PhysicalUnit {
+        self.x
+    }
+
+    pub const fn get_y(&self) -> PhysicalUnit {
+        self.y
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalError {
     EmptyName,
@@ -179,6 +213,7 @@ pub enum PhysicalError {
     RecursiveInstance,
     InvalidFigure,
     InvalidInstance,
+    InvalidReference,
 }
 
 #[derive(Debug)]
@@ -222,6 +257,7 @@ impl PhysicalDatabase {
             abutment_box: AbutmentBox::default(),
             instances: Vec::new(),
             instance_names: HashMap::new(),
+            references: Vec::new(),
         }));
         self.figure_names.insert(name, index);
         Ok(PhysicalFigureId {
@@ -307,6 +343,80 @@ impl PhysicalDatabase {
         }
     }
 
+    pub fn create_reference(
+        &mut self,
+        figure_id: PhysicalFigureId,
+        type_name: impl Into<String>,
+        name: impl Into<String>,
+        x: PhysicalUnit,
+        y: PhysicalUnit,
+    ) -> Result<PhysicalReferenceId, PhysicalError> {
+        let figure = self.get_figure_mut(figure_id)?;
+        let index = figure.references.len();
+        figure.references.push(Some(PhysicalReference {
+            type_name: type_name.into(),
+            name: name.into(),
+            x,
+            y,
+        }));
+        Ok(PhysicalReferenceId {
+            database: self.id,
+            figure_index: figure_id.index,
+            index,
+        })
+    }
+
+    pub fn get_reference_by_name(
+        &self,
+        figure_id: PhysicalFigureId,
+        name: &str,
+    ) -> Result<Option<PhysicalReferenceId>, PhysicalError> {
+        let figure = self.get_figure(figure_id)?;
+        Ok(figure
+            .references
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(index, reference)| {
+                reference
+                    .as_ref()
+                    .filter(|reference| reference.name == name)
+                    .map(|_| PhysicalReferenceId {
+                        database: self.id,
+                        figure_index: figure_id.index,
+                        index,
+                    })
+            }))
+    }
+
+    pub fn get_reference(
+        &self,
+        id: PhysicalReferenceId,
+    ) -> Result<&PhysicalReference, PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidReference);
+        }
+        self.figures
+            .get(id.figure_index)
+            .and_then(Option::as_ref)
+            .and_then(|figure| figure.references.get(id.index))
+            .and_then(Option::as_ref)
+            .ok_or(PhysicalError::InvalidReference)
+    }
+
+    pub fn delete_reference(&mut self, id: PhysicalReferenceId) -> Result<(), PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidReference);
+        }
+        self.figures
+            .get_mut(id.figure_index)
+            .and_then(Option::as_mut)
+            .and_then(|figure| figure.references.get_mut(id.index))
+            .and_then(Option::take)
+            .ok_or(PhysicalError::InvalidReference)?;
+        Ok(())
+    }
+
     pub fn get_figure_by_name(&self, name: &str) -> Option<PhysicalFigureId> {
         self.figure_names.get(name).map(|index| PhysicalFigureId {
             database: self.id,
@@ -380,7 +490,8 @@ impl PhysicalDatabase {
 #[cfg(test)]
 mod tests {
     use super::{
-        AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode, PhysicalTransformation,
+        AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode, PhysicalReferenceId,
+        PhysicalTransformation,
     };
 
     #[test]
@@ -735,6 +846,119 @@ mod tests {
         assert_eq!(
             first_database.get_instance_by_name(stale_figure, "instance"),
             Err(PhysicalError::InvalidFigure)
+        );
+    }
+
+    #[test]
+    fn physical_references_preserve_metadata_and_upstream_head_lookup_order() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+        let other_figure = database.create_figure("other").unwrap();
+        let first = database
+            .create_reference(figure, "macro", "origin", 10, -15)
+            .unwrap();
+        assert_eq!(
+            database.get_reference_by_name(figure, "origin"),
+            Ok(Some(first))
+        );
+
+        let newest = database
+            .create_reference(figure, "label", "origin", 30, 40)
+            .unwrap();
+        let reference = database.get_reference(newest).unwrap();
+        assert_eq!(reference.get_type_name(), "label");
+        assert_eq!(reference.get_name(), "origin");
+        assert_eq!(reference.get_x(), 30);
+        assert_eq!(reference.get_y(), 40);
+        assert_eq!(
+            database.get_reference_by_name(figure, "origin"),
+            Ok(Some(newest))
+        );
+        assert_eq!(database.get_reference_by_name(figure, "missing"), Ok(None));
+
+        let other = database
+            .create_reference(other_figure, "macro", "origin", 0, 0)
+            .unwrap();
+        assert_ne!(other, newest);
+        assert_eq!(
+            database.get_reference_by_name(other_figure, "origin"),
+            Ok(Some(other))
+        );
+
+        assert_eq!(database.delete_reference(newest), Ok(()));
+        assert_eq!(
+            database.get_reference(newest),
+            Err(PhysicalError::InvalidReference)
+        );
+        assert_eq!(
+            database.get_reference_by_name(figure, "origin"),
+            Ok(Some(first))
+        );
+        assert_eq!(
+            database.delete_reference(newest),
+            Err(PhysicalError::InvalidReference)
+        );
+        assert_eq!(database.delete_reference(first), Ok(()));
+        assert_eq!(database.get_reference_by_name(figure, "origin"), Ok(None));
+    }
+
+    #[test]
+    fn physical_reference_handles_reject_foreign_fabricated_and_stale_ids() {
+        let mut first_database = PhysicalDatabase::new();
+        let first_figure = first_database.create_figure("first").unwrap();
+        let reference = first_database
+            .create_reference(first_figure, "macro", "ref", 1, 2)
+            .unwrap();
+        let mut second_database = PhysicalDatabase::new();
+        let second_figure = second_database.create_figure("second").unwrap();
+
+        assert_eq!(
+            second_database.create_reference(first_figure, "macro", "foreign", 0, 0),
+            Err(PhysicalError::InvalidFigure)
+        );
+        assert_eq!(
+            second_database.get_reference(reference),
+            Err(PhysicalError::InvalidReference)
+        );
+        assert_eq!(
+            second_database.delete_reference(reference),
+            Err(PhysicalError::InvalidReference)
+        );
+        assert_eq!(
+            first_database.get_reference_by_name(second_figure, "ref"),
+            Err(PhysicalError::InvalidFigure)
+        );
+        let fabricated_figure = super::PhysicalFigureId {
+            database: first_database.id,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.get_reference_by_name(fabricated_figure, "ref"),
+            Err(PhysicalError::InvalidFigure)
+        );
+
+        let fabricated_reference = PhysicalReferenceId {
+            database: first_database.id,
+            figure_index: first_figure.index,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.get_reference(fabricated_reference),
+            Err(PhysicalError::InvalidReference)
+        );
+        assert_eq!(
+            first_database.delete_reference(fabricated_reference),
+            Err(PhysicalError::InvalidReference)
+        );
+
+        first_database.delete_figure(first_figure).unwrap();
+        assert_eq!(
+            first_database.get_reference(reference),
+            Err(PhysicalError::InvalidReference)
+        );
+        assert_eq!(
+            first_database.delete_reference(reference),
+            Err(PhysicalError::InvalidReference)
         );
     }
 }
