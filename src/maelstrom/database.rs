@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::point::Point;
+use super::transformation::{Transformation, TransformationError};
 use super::{Box, Unit};
 
 static NEXT_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
@@ -44,6 +45,12 @@ pub struct ComponentId {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ContactId {
+    database: u64,
+    index: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct InstanceId {
     database: u64,
     index: usize,
 }
@@ -198,6 +205,29 @@ impl Material {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum PlacementStatus {
+    Unplaced = 0,
+    Placed = 1,
+    Fixed = 2,
+}
+
+impl PlacementStatus {
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Unplaced),
+            1 => Some(Self::Placed),
+            2 => Some(Self::Fixed),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> i32 {
+        self as i32
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatabaseError {
     Destroyed,
@@ -215,6 +245,9 @@ pub enum DatabaseError {
     InvalidNet,
     InvalidComponent,
     InvalidContact,
+    InvalidInstance,
+    DuplicateInstance,
+    CyclicHierarchy,
     InvalidGeometry,
     ArithmeticOverflow,
 }
@@ -236,6 +269,8 @@ struct Cell {
     nets: Vec<NetId>,
     net_names: HashMap<String, NetId>,
     net_aliases: HashMap<String, NetId>,
+    instances: Vec<InstanceId>,
+    instance_names: HashMap<String, InstanceId>,
 }
 
 struct Technology {
@@ -277,6 +312,14 @@ struct Contact {
     height: Unit,
 }
 
+struct Instance {
+    cell: CellId,
+    name: String,
+    master_cell: CellId,
+    transformation: Transformation,
+    placement_status: PlacementStatus,
+}
+
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
 ///
 /// Unlike Hurricane's process-wide singleton, each Rust database is independent. IDs are
@@ -291,6 +334,7 @@ pub struct DataBase {
     basic_layers: Vec<Option<BasicLayer>>,
     nets: Vec<Option<Net>>,
     components: Vec<Option<Component>>,
+    instances: Vec<Option<Instance>>,
     destroyed: bool,
 }
 
@@ -306,6 +350,7 @@ impl DataBase {
             basic_layers: Vec::new(),
             nets: Vec::new(),
             components: Vec::new(),
+            instances: Vec::new(),
             destroyed: false,
         }
     }
@@ -399,6 +444,8 @@ impl DataBase {
             nets: Vec::new(),
             net_names: HashMap::new(),
             net_aliases: HashMap::new(),
+            instances: Vec::new(),
+            instance_names: HashMap::new(),
         }));
         Ok(id)
     }
@@ -481,6 +528,258 @@ impl DataBase {
         self.ensure_alive()?;
         self.cell_mut(id)?.is_terminal_netlist = is_terminal_netlist;
         Ok(())
+    }
+
+    pub fn create_instance(
+        &mut self,
+        cell_id: CellId,
+        name: impl Into<String>,
+        master_cell_id: CellId,
+    ) -> Result<InstanceId, DatabaseError> {
+        self.create_instance_with(
+            cell_id,
+            name,
+            master_cell_id,
+            Transformation::default(),
+            PlacementStatus::Unplaced,
+        )
+    }
+
+    pub fn create_instance_with(
+        &mut self,
+        cell_id: CellId,
+        name: impl Into<String>,
+        master_cell_id: CellId,
+        transformation: Transformation,
+        placement_status: PlacementStatus,
+    ) -> Result<InstanceId, DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        let has_duplicate_name = self.cell(cell_id)?.instance_names.contains_key(&name);
+        self.cell(master_cell_id)?;
+        if has_duplicate_name {
+            return Err(DatabaseError::DuplicateInstance);
+        }
+        if self.would_create_hierarchy_cycle(cell_id, master_cell_id)? {
+            return Err(DatabaseError::CyclicHierarchy);
+        }
+
+        let id = InstanceId {
+            database: self.id,
+            index: self.instances.len(),
+        };
+        let cell = self
+            .cells
+            .get_mut(cell_id.index)
+            .and_then(Option::as_mut)
+            .expect("validated destination cell remains present");
+        cell.instances.push(id);
+        cell.instance_names.insert(name.clone(), id);
+        self.instances.push(Some(Instance {
+            cell: cell_id,
+            name,
+            master_cell: master_cell_id,
+            transformation,
+            placement_status,
+        }));
+        Ok(id)
+    }
+
+    pub fn get_instance(
+        &self,
+        cell_id: CellId,
+        name: &str,
+    ) -> Result<Option<InstanceId>, DatabaseError> {
+        self.ensure_alive()?;
+        let cell = self.cell(cell_id)?;
+        let Some(id) = cell.instance_names.get(name).copied() else {
+            return Ok(None);
+        };
+        let instance = self.instance(id)?;
+        if instance.cell != cell_id || instance.name != name {
+            return Err(DatabaseError::InvalidInstance);
+        }
+        Ok(Some(id))
+    }
+
+    pub fn get_instances(&self, cell_id: CellId) -> Result<Vec<InstanceId>, DatabaseError> {
+        self.ensure_alive()?;
+        let cell = self.cell(cell_id)?;
+        for id in &cell.instances {
+            if self.instance(*id)?.cell != cell_id {
+                return Err(DatabaseError::InvalidInstance);
+            }
+        }
+        Ok(cell.instances.clone())
+    }
+
+    pub fn get_instance_name(&self, id: InstanceId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.instance(id)?.name)
+    }
+
+    pub fn get_instance_cell(&self, id: InstanceId) -> Result<CellId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.instance(id)?.cell)
+    }
+
+    pub fn get_instance_master_cell(&self, id: InstanceId) -> Result<CellId, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.instance(id)?.master_cell)
+    }
+
+    pub fn get_instance_transformation(
+        &self,
+        id: InstanceId,
+    ) -> Result<Transformation, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.instance(id)?.transformation)
+    }
+
+    pub fn get_instance_placement_status(
+        &self,
+        id: InstanceId,
+    ) -> Result<PlacementStatus, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.instance(id)?.placement_status)
+    }
+
+    pub fn is_instance_unplaced(&self, id: InstanceId) -> Result<bool, DatabaseError> {
+        Ok(self.get_instance_placement_status(id)? == PlacementStatus::Unplaced)
+    }
+
+    pub fn is_instance_placed(&self, id: InstanceId) -> Result<bool, DatabaseError> {
+        Ok(self.get_instance_placement_status(id)? == PlacementStatus::Placed)
+    }
+
+    pub fn is_instance_fixed(&self, id: InstanceId) -> Result<bool, DatabaseError> {
+        Ok(self.get_instance_placement_status(id)? == PlacementStatus::Fixed)
+    }
+
+    pub fn set_instance_name(
+        &mut self,
+        id: InstanceId,
+        name: impl Into<String>,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let name = name.into();
+        if name.is_empty() {
+            return Err(DatabaseError::EmptyName);
+        }
+        let instance = self.instance(id)?;
+        let cell_id = instance.cell;
+        let old_name = instance.name.clone();
+        let cell = self.cell(cell_id)?;
+        if cell.instance_names.get(&old_name) != Some(&id) || !cell.instances.contains(&id) {
+            return Err(DatabaseError::InvalidInstance);
+        }
+        if old_name == name {
+            return Ok(());
+        }
+        if cell.instance_names.contains_key(&name) {
+            return Err(DatabaseError::DuplicateInstance);
+        }
+
+        {
+            let cell = self
+                .cells
+                .get_mut(cell_id.index)
+                .and_then(Option::as_mut)
+                .expect("validated instance owner remains present");
+            cell.instance_names.remove(&old_name);
+            cell.instance_names.insert(name.clone(), id);
+        }
+        self.instances
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .expect("validated instance remains present")
+            .name = name;
+        Ok(())
+    }
+
+    pub fn set_instance_transformation(
+        &mut self,
+        id: InstanceId,
+        transformation: Transformation,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.instance_mut(id)?.transformation = transformation;
+        Ok(())
+    }
+
+    pub fn set_instance_placement_status(
+        &mut self,
+        id: InstanceId,
+        placement_status: PlacementStatus,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.instance_mut(id)?.placement_status = placement_status;
+        Ok(())
+    }
+
+    pub fn set_instance_master_cell(
+        &mut self,
+        id: InstanceId,
+        master_cell_id: CellId,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.cell(master_cell_id)?;
+        let cell_id = self.instance(id)?.cell;
+        if self.would_create_hierarchy_cycle(cell_id, master_cell_id)? {
+            return Err(DatabaseError::CyclicHierarchy);
+        }
+        self.instances
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .expect("validated instance remains present")
+            .master_cell = master_cell_id;
+        Ok(())
+    }
+
+    pub fn destroy_instance(&mut self, id: InstanceId) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let instance = self.instance(id)?;
+        let cell_id = instance.cell;
+        let name = instance.name.clone();
+        let cell = self.cell(cell_id)?;
+        if cell.instance_names.get(&name) != Some(&id) || !cell.instances.contains(&id) {
+            return Err(DatabaseError::InvalidInstance);
+        }
+        {
+            let cell = self
+                .cells
+                .get_mut(cell_id.index)
+                .and_then(Option::as_mut)
+                .expect("validated instance owner remains present");
+            cell.instances.retain(|candidate| *candidate != id);
+            cell.instance_names.remove(&name);
+        }
+        self.instances[id.index] = None;
+        Ok(())
+    }
+
+    pub fn get_instance_abutment_box(&self, id: InstanceId) -> Result<Box, DatabaseError> {
+        self.ensure_alive()?;
+        let instance = self.instance(id)?;
+        let master = self.cell(instance.master_cell)?;
+        instance
+            .transformation
+            .get_box(&master.abutment_box)
+            .map_err(|TransformationError::ArithmeticOverflow| DatabaseError::ArithmeticOverflow)
+    }
+
+    pub fn get_instance_bounding_box(&self, id: InstanceId) -> Result<Box, DatabaseError> {
+        self.ensure_alive()?;
+        let instance = self.instance(id)?;
+        let master_cell = instance.master_cell;
+        let transformation = instance.transformation;
+        let master_bounds = self.get_bounding_box(master_cell)?;
+        transformation
+            .get_box(&master_bounds)
+            .map_err(|TransformationError::ArithmeticOverflow| DatabaseError::ArithmeticOverflow)
     }
 
     pub fn create_net(
@@ -1020,9 +1319,34 @@ impl DataBase {
         Ok(self.cell(id)?.abutment_box)
     }
 
-    /// In this hierarchy-only port there are no instances or geometry beyond the abutment box.
     pub fn get_bounding_box(&self, id: CellId) -> Result<Box, DatabaseError> {
-        self.get_abutment_box(id)
+        self.ensure_alive()?;
+        let cell = self.cell(id)?;
+        let mut bounds = cell.abutment_box;
+        let nets = cell.nets.clone();
+        let instances = cell.instances.clone();
+
+        for net_id in nets {
+            let net = self.net(net_id)?;
+            if net.cell != id {
+                return Err(DatabaseError::InvalidNet);
+            }
+            for component_id in &net.components {
+                let component = self.component(*component_id)?;
+                if component.net != net_id {
+                    return Err(DatabaseError::InvalidComponent);
+                }
+                bounds.merge_box(&self.component_bounding_box(*component_id)?);
+            }
+        }
+        for instance_id in instances {
+            let instance = self.instance(instance_id)?;
+            if instance.cell != id {
+                return Err(DatabaseError::InvalidInstance);
+            }
+            bounds.merge_box(&self.get_instance_bounding_box(instance_id)?);
+        }
+        Ok(bounds)
     }
 
     pub fn set_abutment_box(&mut self, id: CellId, abutment_box: Box) -> Result<(), DatabaseError> {
@@ -1033,10 +1357,33 @@ impl DataBase {
 
     pub fn destroy_cell(&mut self, id: CellId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let (library_id, name, nets) = {
+        let (library_id, name, nets, owned_instances) = {
             let cell = self.cell(id)?;
-            (cell.library, cell.name.clone(), cell.nets.clone())
+            (
+                cell.library,
+                cell.name.clone(),
+                cell.nets.clone(),
+                cell.instances.clone(),
+            )
         };
+        let mut instances_to_destroy = owned_instances;
+        for (index, instance) in self.instances.iter().enumerate() {
+            if instance
+                .as_ref()
+                .is_some_and(|instance| instance.master_cell == id)
+            {
+                let instance_id = InstanceId {
+                    database: self.id,
+                    index,
+                };
+                if !instances_to_destroy.contains(&instance_id) {
+                    instances_to_destroy.push(instance_id);
+                }
+            }
+        }
+        for instance_id in instances_to_destroy {
+            self.destroy_instance(instance_id)?;
+        }
         for net_id in nets {
             self.destroy_net(net_id)?;
         }
@@ -1356,6 +1703,60 @@ impl DataBase {
             .ok_or(DatabaseError::InvalidCell)
     }
 
+    fn instance(&self, id: InstanceId) -> Result<&Instance, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidInstance);
+        }
+        self.instances
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidInstance)
+    }
+
+    fn instance_mut(&mut self, id: InstanceId) -> Result<&mut Instance, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidInstance);
+        }
+        self.instances
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(DatabaseError::InvalidInstance)
+    }
+
+    fn would_create_hierarchy_cycle(
+        &self,
+        cell_id: CellId,
+        master_cell_id: CellId,
+    ) -> Result<bool, DatabaseError> {
+        self.cell(cell_id)?;
+        self.cell(master_cell_id)?;
+        let mut pending = vec![master_cell_id];
+        let mut visited = HashSet::new();
+        while let Some(current) = pending.pop() {
+            if current == cell_id {
+                return Ok(true);
+            }
+            if !visited.insert(current) {
+                continue;
+            }
+            let instances = &self
+                .cells
+                .get(current.index)
+                .and_then(Option::as_ref)
+                .expect("pending hierarchy cells are validated before enqueueing")
+                .instances;
+            for instance_id in instances {
+                let instance = self.instance(*instance_id)?;
+                if instance.cell != current {
+                    return Err(DatabaseError::InvalidInstance);
+                }
+                self.cell(instance.master_cell)?;
+                pending.push(instance.master_cell);
+            }
+        }
+        Ok(false)
+    }
+
     fn net(&self, id: NetId) -> Result<&Net, DatabaseError> {
         if id.database != self.id {
             return Err(DatabaseError::InvalidNet);
@@ -1446,10 +1847,14 @@ impl DataBase {
 #[cfg(test)]
 mod tests {
     use super::{
-        BasicLayerId, CellId, ComponentId, ContactId, DataBase, DatabaseError, LibraryId, Material,
-        NetDirection, NetId, NetType, TechnologyId,
+        BasicLayerId, CellId, ComponentId, ContactId, DataBase, DatabaseError, InstanceId,
+        LibraryId, Material, NetDirection, NetId, NetType, PlacementStatus, TechnologyId,
     };
-    use crate::maelstrom::{Box, Unit, point::Point};
+    use crate::maelstrom::{
+        Box, Unit,
+        point::Point,
+        transformation::{Orientation, Transformation},
+    };
 
     #[test]
     fn creates_root_nested_libraries_and_cells_with_oracle_lookups() {
@@ -3318,5 +3723,822 @@ mod tests {
         );
         assert_eq!(database.set_net_type(net, 2), Err(DatabaseError::Destroyed));
         assert_eq!(database.destroy_net(net), Err(DatabaseError::Destroyed));
+    }
+
+    #[test]
+    fn instances_create_lookup_rename_and_track_placement() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let owner = database.create_cell(root, "top").unwrap();
+        let master = database.create_cell(root, "leaf").unwrap();
+        let first = database.create_instance(owner, "u0", master).unwrap();
+        let fixed = database
+            .create_instance_with(
+                owner,
+                "u1",
+                master,
+                Transformation::new(5, -7, Orientation::R1),
+                PlacementStatus::Fixed,
+            )
+            .unwrap();
+
+        assert_eq!(database.get_instances(owner), Ok(vec![first, fixed]));
+        assert_eq!(database.get_instance(owner, "u0"), Ok(Some(first)));
+        assert_eq!(database.get_instance(owner, "missing"), Ok(None));
+        assert_eq!(database.get_instance_name(first), Ok("u0"));
+        assert_eq!(database.get_instance_cell(first), Ok(owner));
+        assert_eq!(database.get_instance_master_cell(first), Ok(master));
+        assert_eq!(
+            database.get_instance_transformation(first),
+            Ok(Transformation::default())
+        );
+        assert_eq!(
+            database.get_instance_placement_status(first),
+            Ok(PlacementStatus::Unplaced)
+        );
+        assert!(database.is_instance_unplaced(first).unwrap());
+        assert!(!database.is_instance_placed(first).unwrap());
+        assert!(!database.is_instance_fixed(first).unwrap());
+        assert_eq!(
+            database.get_instance_transformation(fixed),
+            Ok(Transformation::new(5, -7, Orientation::R1))
+        );
+        assert_eq!(
+            database.get_instance_placement_status(fixed),
+            Ok(PlacementStatus::Fixed)
+        );
+        assert!(!database.is_instance_unplaced(fixed).unwrap());
+        assert!(!database.is_instance_placed(fixed).unwrap());
+        assert!(database.is_instance_fixed(fixed).unwrap());
+
+        database
+            .set_instance_placement_status(first, PlacementStatus::Placed)
+            .unwrap();
+        assert_eq!(
+            database.get_instance_placement_status(first),
+            Ok(PlacementStatus::Placed)
+        );
+        assert!(!database.is_instance_unplaced(first).unwrap());
+        assert!(database.is_instance_placed(first).unwrap());
+        assert!(!database.is_instance_fixed(first).unwrap());
+        database
+            .set_instance_transformation(first, Transformation::new(-3, 9, Orientation::My))
+            .unwrap();
+        assert_eq!(
+            database.get_instance_transformation(first),
+            Ok(Transformation::new(-3, 9, Orientation::My))
+        );
+
+        database.set_instance_name(first, "renamed").unwrap();
+        assert_eq!(database.set_instance_name(first, "renamed"), Ok(()));
+        assert_eq!(database.get_instance_name(first), Ok("renamed"));
+        assert_eq!(database.get_instance(owner, "u0"), Ok(None));
+        assert_eq!(database.get_instance(owner, "renamed"), Ok(Some(first)));
+        assert_eq!(
+            database.create_instance(owner, "", master),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(
+            database.create_instance(owner, "u1", master),
+            Err(DatabaseError::DuplicateInstance)
+        );
+        assert_eq!(
+            database.set_instance_name(first, "u1"),
+            Err(DatabaseError::DuplicateInstance)
+        );
+        assert_eq!(
+            database.set_instance_name(first, ""),
+            Err(DatabaseError::EmptyName)
+        );
+        assert_eq!(database.get_instance_name(first), Ok("renamed"));
+    }
+
+    #[test]
+    fn instance_bounds_and_cell_bounds_transform_master_geometry() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let master = database.create_cell(root, "master").unwrap();
+        let owner = database.create_cell(root, "owner").unwrap();
+        let net = database.create_net(master, "shape").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+        database
+            .set_abutment_box(master, Box::new(1, 2, 10, 20))
+            .unwrap();
+        database.create_contact(net, layer, -20, 30, 4, 6).unwrap();
+        database
+            .set_abutment_box(owner, Box::new(-100, -100, -90, -90))
+            .unwrap();
+        let instance = database
+            .create_instance_with(
+                owner,
+                "u_master",
+                master,
+                Transformation::new(50, 100, Orientation::R1),
+                PlacementStatus::Placed,
+            )
+            .unwrap();
+
+        assert_eq!(
+            database.get_bounding_box(master),
+            Ok(Box::new(-22, 2, 10, 33))
+        );
+        assert_eq!(
+            database.get_instance_abutment_box(instance),
+            Ok(Box::new(30, 101, 48, 110))
+        );
+        assert_eq!(
+            database.get_instance_bounding_box(instance),
+            Ok(Box::new(17, 78, 48, 110))
+        );
+        assert_eq!(
+            database.get_bounding_box(owner),
+            Ok(Box::new(-100, -100, 48, 110))
+        );
+
+        let top = database.create_cell(root, "top").unwrap();
+        database.create_instance(top, "u_owner", owner).unwrap();
+        assert_eq!(
+            database.get_bounding_box(top),
+            Ok(Box::new(-100, -100, 48, 110))
+        );
+
+        let overflow_master = database.create_cell(root, "overflow-master").unwrap();
+        let overflow_owner = database.create_cell(root, "overflow-owner").unwrap();
+        database
+            .set_abutment_box(overflow_master, Box::new(Unit::MAX, 0, Unit::MAX, 1))
+            .unwrap();
+        let overflow = database
+            .create_instance_with(
+                overflow_owner,
+                "u_overflow",
+                overflow_master,
+                Transformation::new(1, 0, Orientation::Id),
+                PlacementStatus::Unplaced,
+            )
+            .unwrap();
+        assert_eq!(
+            database.get_instance_abutment_box(overflow),
+            Err(DatabaseError::ArithmeticOverflow)
+        );
+        assert_eq!(
+            database.get_instance_bounding_box(overflow),
+            Err(DatabaseError::ArithmeticOverflow)
+        );
+        assert_eq!(
+            database.get_bounding_box(overflow_owner),
+            Err(DatabaseError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn instance_api_errors_cover_invalid_handles_and_corrupt_records() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let owner = database.create_cell(root, "owner").unwrap();
+        let master = database.create_cell(root, "master").unwrap();
+        let instance = database.create_instance(owner, "u", master).unwrap();
+        let stale_cell = CellId {
+            database: database.id,
+            index: 99,
+        };
+        let stale_instance = InstanceId {
+            database: database.id,
+            index: 99,
+        };
+
+        assert_eq!(
+            database.create_instance_with(
+                stale_cell,
+                "bad-owner",
+                master,
+                Transformation::default(),
+                PlacementStatus::Unplaced,
+            ),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.create_instance_with(
+                owner,
+                "bad-master",
+                stale_cell,
+                Transformation::default(),
+                PlacementStatus::Unplaced,
+            ),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.get_instance(stale_cell, "u"),
+            Err(DatabaseError::InvalidCell)
+        );
+        database
+            .cell_mut(owner)
+            .unwrap()
+            .instance_names
+            .insert("stale".to_owned(), stale_instance);
+        assert_eq!(
+            database.get_instance(owner, "stale"),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database
+            .cell_mut(owner)
+            .unwrap()
+            .instance_names
+            .remove("stale");
+        database
+            .cell_mut(owner)
+            .unwrap()
+            .instances
+            .push(stale_instance);
+        assert_eq!(
+            database.get_instances(owner),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database.cell_mut(owner).unwrap().instances.pop();
+
+        assert_eq!(
+            database.get_instance_cell(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_instance_master_cell(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_instance_transformation(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_instance_placement_status(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.is_instance_unplaced(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.is_instance_placed(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.is_instance_fixed(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_name(stale_instance, "stale"),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_transformation(stale_instance, Transformation::default()),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_placement_status(stale_instance, PlacementStatus::Placed),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_master_cell(stale_instance, master),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_master_cell(instance, stale_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.destroy_instance(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_instance_abutment_box(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_instance_bounding_box(stale_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_bounding_box(stale_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+
+        let bad_owner = database.create_cell(root, "bad-owner-link").unwrap();
+        let bad_owner_instance = database.create_instance(bad_owner, "u", master).unwrap();
+        database.instance_mut(bad_owner_instance).unwrap().cell = stale_cell;
+        assert_eq!(
+            database.set_instance_name(bad_owner_instance, "renamed"),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.destroy_instance(bad_owner_instance),
+            Err(DatabaseError::InvalidCell)
+        );
+        database.instance_mut(bad_owner_instance).unwrap().cell = bad_owner;
+
+        let bad_master_owner = database.create_cell(root, "bad-master-owner").unwrap();
+        let bad_master_instance = database
+            .create_instance(owner, "bad-master", master)
+            .unwrap();
+        database
+            .instance_mut(bad_master_instance)
+            .unwrap()
+            .master_cell = stale_cell;
+        assert_eq!(
+            database.get_instance_abutment_box(bad_master_instance),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.get_instance_bounding_box(bad_master_instance),
+            Err(DatabaseError::InvalidCell)
+        );
+        database
+            .instance_mut(bad_master_instance)
+            .unwrap()
+            .master_cell = master;
+
+        let stale_net = NetId {
+            database: database.id,
+            index: 99,
+        };
+        let broken_net_cell = database.create_cell(root, "broken-net").unwrap();
+        database
+            .cell_mut(broken_net_cell)
+            .unwrap()
+            .nets
+            .push(stale_net);
+        assert_eq!(
+            database.get_bounding_box(broken_net_cell),
+            Err(DatabaseError::InvalidNet)
+        );
+        let nested_instance = database
+            .create_instance(bad_master_owner, "u_broken_net", broken_net_cell)
+            .unwrap();
+        assert_eq!(
+            database.get_instance_bounding_box(nested_instance),
+            Err(DatabaseError::InvalidNet)
+        );
+
+        let bad_components_cell = database.create_cell(root, "bad-components").unwrap();
+        let bad_components_net = database.create_net(bad_components_cell, "n").unwrap();
+        let stale_component = ComponentId {
+            database: database.id,
+            index: 99,
+        };
+        database
+            .net_mut(bad_components_net)
+            .unwrap()
+            .components
+            .push(stale_component);
+        assert_eq!(
+            database.get_bounding_box(bad_components_cell),
+            Err(DatabaseError::InvalidComponent)
+        );
+        database
+            .net_mut(bad_components_net)
+            .unwrap()
+            .components
+            .clear();
+
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+        let overflow_net = database
+            .create_net(bad_components_cell, "overflow")
+            .unwrap();
+        database
+            .create_contact(overflow_net, layer, Unit::MAX, 0, 4, 4)
+            .unwrap();
+        assert_eq!(
+            database.get_bounding_box(bad_components_cell),
+            Err(DatabaseError::ArithmeticOverflow)
+        );
+
+        let stale_instance_cell = database.create_cell(root, "stale-instance").unwrap();
+        database
+            .cell_mut(stale_instance_cell)
+            .unwrap()
+            .instances
+            .push(stale_instance);
+        assert_eq!(
+            database.get_bounding_box(stale_instance_cell),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.destroy_cell(stale_instance_cell),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database
+            .cell_mut(stale_instance_cell)
+            .unwrap()
+            .instances
+            .clear();
+
+        assert_eq!(
+            database.would_create_hierarchy_cycle(stale_cell, master),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.would_create_hierarchy_cycle(owner, stale_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+        let diamond = database.create_cell(root, "diamond").unwrap();
+        let left = database.create_cell(root, "left").unwrap();
+        let right = database.create_cell(root, "right").unwrap();
+        let shared = database.create_cell(root, "shared").unwrap();
+        let outside = database.create_cell(root, "outside").unwrap();
+        database.create_instance(left, "shared", shared).unwrap();
+        database.create_instance(right, "shared", shared).unwrap();
+        database.create_instance(diamond, "left", left).unwrap();
+        database.create_instance(diamond, "right", right).unwrap();
+        assert_eq!(
+            database.would_create_hierarchy_cycle(outside, diamond),
+            Ok(false)
+        );
+
+        let bad_hierarchy = database.create_cell(root, "bad-hierarchy").unwrap();
+        let bad_hierarchy_instance = database
+            .create_instance(bad_hierarchy, "u", master)
+            .unwrap();
+        database
+            .cell_mut(bad_hierarchy)
+            .unwrap()
+            .instances
+            .push(stale_instance);
+        assert_eq!(
+            database.set_instance_master_cell(instance, bad_hierarchy),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database.cell_mut(bad_hierarchy).unwrap().instances.pop();
+        database
+            .instance_mut(bad_hierarchy_instance)
+            .unwrap()
+            .master_cell = stale_cell;
+        assert_eq!(
+            database.set_instance_master_cell(instance, bad_hierarchy),
+            Err(DatabaseError::InvalidCell)
+        );
+        database
+            .instance_mut(bad_hierarchy_instance)
+            .unwrap()
+            .master_cell = master;
+
+        let misplaced = database.create_cell(root, "misplaced").unwrap();
+        database
+            .cell_mut(misplaced)
+            .unwrap()
+            .instances
+            .push(bad_hierarchy_instance);
+        assert_eq!(
+            database.would_create_hierarchy_cycle(outside, misplaced),
+            Err(DatabaseError::InvalidInstance)
+        );
+
+        let mut destroyed = DataBase::create();
+        let destroyed_root = destroyed.create_library(None, "root").unwrap();
+        let destroyed_owner = destroyed.create_cell(destroyed_root, "owner").unwrap();
+        let destroyed_master = destroyed.create_cell(destroyed_root, "master").unwrap();
+        let destroyed_instance = destroyed
+            .create_instance(destroyed_owner, "u", destroyed_master)
+            .unwrap();
+        destroyed.destroy().unwrap();
+        assert_eq!(
+            destroyed.create_instance_with(
+                destroyed_owner,
+                "u2",
+                destroyed_master,
+                Transformation::default(),
+                PlacementStatus::Unplaced,
+            ),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance(destroyed_owner, "u"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instances(destroyed_owner),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance_cell(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance_master_cell(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance_transformation(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance_placement_status(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.is_instance_unplaced(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.is_instance_placed(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.is_instance_fixed(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.set_instance_name(destroyed_instance, "renamed"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.set_instance_transformation(destroyed_instance, Transformation::default()),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.set_instance_placement_status(destroyed_instance, PlacementStatus::Placed),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.set_instance_master_cell(destroyed_instance, destroyed_master),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.destroy_instance(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance_abutment_box(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_instance_bounding_box(destroyed_instance),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            destroyed.get_bounding_box(destroyed_owner),
+            Err(DatabaseError::Destroyed)
+        );
+    }
+
+    #[test]
+    fn instances_reject_cycles_and_invalid_handles_without_mutation() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let a = database.create_cell(root, "a").unwrap();
+        let b = database.create_cell(root, "b").unwrap();
+        let c = database.create_cell(root, "c").unwrap();
+        let spare = database.create_cell(root, "spare").unwrap();
+        let a_to_b = database.create_instance(a, "b", b).unwrap();
+        database.create_instance(b, "c", c).unwrap();
+        let c_to_spare = database.create_instance(c, "spare", spare).unwrap();
+
+        assert_eq!(
+            database.create_instance(a, "self", a),
+            Err(DatabaseError::CyclicHierarchy)
+        );
+        assert_eq!(
+            database.create_instance(c, "cycle", a),
+            Err(DatabaseError::CyclicHierarchy)
+        );
+        assert_eq!(
+            database.set_instance_master_cell(c_to_spare, a),
+            Err(DatabaseError::CyclicHierarchy)
+        );
+        assert_eq!(database.get_instance_master_cell(c_to_spare), Ok(spare));
+        database.set_instance_master_cell(a_to_b, spare).unwrap();
+        assert_eq!(database.get_instance_master_cell(a_to_b), Ok(spare));
+
+        let mut other = DataBase::create();
+        let other_root = other.create_library(None, "other").unwrap();
+        let foreign_cell = other.create_cell(other_root, "foreign").unwrap();
+        let foreign_instance = other.create_instance(foreign_cell, "u", foreign_cell);
+        assert_eq!(foreign_instance, Err(DatabaseError::CyclicHierarchy));
+        let foreign_master = other.create_cell(other_root, "foreign-master").unwrap();
+        let foreign_instance = other
+            .create_instance(foreign_cell, "u", foreign_master)
+            .unwrap();
+        assert_eq!(
+            database.get_instance_name(foreign_instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_transformation(foreign_instance, Transformation::default()),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            other.create_instance(foreign_cell, "bad-master", spare),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.get_instances(foreign_cell),
+            Err(DatabaseError::InvalidCell)
+        );
+
+        let fabricated = InstanceId {
+            database: root.database,
+            index: 99,
+        };
+        assert_eq!(
+            database.get_instance_name(fabricated),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.set_instance_transformation(fabricated, Transformation::default()),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.destroy_instance(fabricated),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(database.get_instances(a), Ok(vec![a_to_b]));
+    }
+
+    #[test]
+    fn instance_status_codes_and_corrupt_ownership_links_are_checked() {
+        for (code, status) in [
+            (0, PlacementStatus::Unplaced),
+            (1, PlacementStatus::Placed),
+            (2, PlacementStatus::Fixed),
+        ] {
+            assert_eq!(PlacementStatus::from_code(code), Some(status));
+            assert_eq!(status.code(), code);
+        }
+        assert_eq!(PlacementStatus::from_code(-1), None);
+        assert_eq!(PlacementStatus::from_code(3), None);
+
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let owner = database.create_cell(root, "owner").unwrap();
+        let misplaced_owner = database.create_cell(root, "misplaced-owner").unwrap();
+        let master = database.create_cell(root, "master").unwrap();
+        let instance = database.create_instance(owner, "u", master).unwrap();
+
+        database
+            .cell_mut(misplaced_owner)
+            .unwrap()
+            .instance_names
+            .insert("alias".to_owned(), instance);
+        assert_eq!(
+            database.get_instance(misplaced_owner, "alias"),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database
+            .cell_mut(misplaced_owner)
+            .unwrap()
+            .instance_names
+            .remove("alias");
+        database
+            .cell_mut(misplaced_owner)
+            .unwrap()
+            .instances
+            .push(instance);
+        assert_eq!(
+            database.get_instances(misplaced_owner),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.get_bounding_box(misplaced_owner),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database
+            .cell_mut(misplaced_owner)
+            .unwrap()
+            .instances
+            .clear();
+
+        database.cell_mut(owner).unwrap().instances.clear();
+        assert_eq!(
+            database.set_instance_name(instance, "renamed"),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(
+            database.destroy_instance(instance),
+            Err(DatabaseError::InvalidInstance)
+        );
+        database.cell_mut(owner).unwrap().instances.push(instance);
+
+        let net = database.create_net(owner, "signal").unwrap();
+        let other_net = database.create_net(misplaced_owner, "other").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let layer = database
+            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
+            .unwrap();
+        let contact = database.create_contact(net, layer, 0, 0, 2, 2).unwrap();
+        let original_cell = database.net_mut(net).unwrap().cell;
+        database.net_mut(net).unwrap().cell = misplaced_owner;
+        assert_eq!(
+            database.get_bounding_box(owner),
+            Err(DatabaseError::InvalidNet)
+        );
+        database.net_mut(net).unwrap().cell = original_cell;
+        let component_index = contact.component_id().index;
+        let original_net = database.components[component_index].as_ref().unwrap().net;
+        database.components[component_index].as_mut().unwrap().net = other_net;
+        assert_eq!(
+            database.get_bounding_box(owner),
+            Err(DatabaseError::InvalidComponent)
+        );
+        database.components[component_index].as_mut().unwrap().net = original_net;
+        assert_eq!(database.get_bounding_box(owner), Ok(Box::new(-1, -1, 1, 1)));
+
+        let mut other = DataBase::create();
+        let other_root = other.create_library(None, "other").unwrap();
+        let foreign_owner = other.create_cell(other_root, "foreign-owner").unwrap();
+        let foreign_master = other.create_cell(other_root, "foreign-master").unwrap();
+        let foreign = other
+            .create_instance(foreign_owner, "u", foreign_master)
+            .unwrap();
+        assert!(matches!(
+            database.instance(foreign),
+            Err(DatabaseError::InvalidInstance)
+        ));
+        assert!(matches!(
+            database.instance_mut(foreign),
+            Err(DatabaseError::InvalidInstance)
+        ));
+
+        let cycle_root = database.create_cell(root, "cycle-root").unwrap();
+        let cycle_child = database.create_cell(root, "cycle-child").unwrap();
+        let cycle_owner = database.create_cell(root, "cycle-owner").unwrap();
+        database
+            .create_instance(cycle_root, "child", cycle_child)
+            .unwrap();
+        let child_to_root = database
+            .create_instance(cycle_child, "root", master)
+            .unwrap();
+        database.instance_mut(child_to_root).unwrap().master_cell = cycle_root;
+        assert!(
+            database
+                .create_instance(cycle_owner, "independent", cycle_root)
+                .is_ok()
+        );
+
+        let bad_owner = database.create_cell(root, "bad-owner").unwrap();
+        let bad_master = database.create_cell(root, "bad-master").unwrap();
+        let misplaced_instance = database
+            .create_instance(bad_owner, "misplaced", master)
+            .unwrap();
+        database
+            .cell_mut(bad_master)
+            .unwrap()
+            .instances
+            .push(misplaced_instance);
+        assert_eq!(
+            database.create_instance(cycle_owner, "corrupt", bad_master),
+            Err(DatabaseError::InvalidInstance)
+        );
+    }
+
+    #[test]
+    fn destroying_cells_and_instances_invalidates_owned_and_master_references() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let master = database.create_cell(root, "master").unwrap();
+        let owner = database.create_cell(root, "owner").unwrap();
+        let top = database.create_cell(root, "top").unwrap();
+        let owned_by_owner = database.create_instance(owner, "u_master", master).unwrap();
+        let owned_by_top = database.create_instance(top, "u_owner", owner).unwrap();
+        let disposable = database
+            .create_instance(top, "u_disposable", master)
+            .unwrap();
+
+        database.destroy_instance(disposable).unwrap();
+        assert_eq!(
+            database.get_instance_name(disposable),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(database.get_instances(top), Ok(vec![owned_by_top]));
+
+        database
+            .cell_mut(master)
+            .unwrap()
+            .instances
+            .push(owned_by_owner);
+        database.destroy_cell(master).unwrap();
+        assert_eq!(
+            database.get_instance_name(owned_by_owner),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(database.get_instance_name(owned_by_top), Ok("u_owner"));
+        assert_eq!(database.get_instances(owner), Ok(Vec::new()));
+
+        database.destroy_cell(owner).unwrap();
+        assert_eq!(
+            database.get_instance_name(owned_by_top),
+            Err(DatabaseError::InvalidInstance)
+        );
+        assert_eq!(database.get_instances(top), Ok(Vec::new()));
+
+        let reusable = database.create_cell(root, "reusable").unwrap();
+        let leaf = database.create_cell(root, "leaf").unwrap();
+        let instance = database.create_instance(reusable, "u_leaf", leaf).unwrap();
+        database.destroy().unwrap();
+        assert_eq!(
+            database.get_instance_name(instance),
+            Err(DatabaseError::Destroyed)
+        );
     }
 }
