@@ -16,9 +16,7 @@ pub mod asimut {
     pub const UPSTREAM_HEADERS: &[&str] = &["sch.h"];
 }
 
-pub mod aut {
-    pub const UPSTREAM_HEADERS: &[&str] = &["aut.h"];
-}
+pub mod aut;
 
 pub mod bdd {
     pub const UPSTREAM_HEADERS: &[&str] = &["bdd.h"];

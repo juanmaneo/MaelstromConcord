@@ -59,11 +59,11 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded; `mbk` contains an existing partial physical
-model, and `abl` now has a first declaration-level Rust slice. The other package namespaces currently
-record their exported header surface only and do not claim declaration-level Rust parity. A header
-being installed does not establish that every contained declaration is non-deprecated. Deprecation
-status must be assessed per API from upstream source/documentation; an absent deprecation marker is
-not evidence that an API is current.
+model, and `abl` and `aut` now have selected declaration-level Rust slices. The other package
+namespaces currently record their exported header surface only and do not claim declaration-level
+Rust parity. A header being installed does not establish that every contained declaration is
+non-deprecated. Deprecation status must be assessed per API from upstream source/documentation; an
+absent deprecation marker is not evidence that an API is current.
 
 ### ABL declaration inventory (first slice)
 
@@ -88,44 +88,75 @@ slice is source-derived and unit-tested, not yet Oracle-tested. Query behavior i
 `ablis.c:106-376`. The current Rust query tests cover metrics and recursive containment, not all
 declarations in this family.
 
+### AUT hash-table declaration inventory (selected family)
+
+Source boundary: `target/alliance-v5.1.1/alliance/src/aut/src/Makefile.am:3` installs `aut.h`.
+The single-key hash-table declarations are in `aut.h:358-380`; their implementation is in
+`authash.c:250-520`.
+
+| Upstream declarations | Rust status |
+| --- | --- |
+| `authelem`, `authtable`, `createauthtable`, `stretchauthtable`, `destroyauthtable`, `resetauthtable`, `viewauthtable`, `viewauthelem`, `addauthelem`, `searchauthelem`, `delauthelem` | Partial: `HashElement` and `HashTable` support add, lookup, delete, reset, and length queries. Custom hash callbacks, explicit table stretching/destruction, views, and the two-key table family remain unported. |
+
+**Semantic note:** Alliance compares `char *` keys by pointer identity in `authash.c`; its clients
+typically use interned names. Rust `HashTable` uses owned string-value equality. This deliberately gives
+ordinary Rust callers stable key semantics but is not bit-for-bit equivalent for distinct C pointers
+containing equal text. Deprecation status is `unknown`; no AUT-local deprecation evidence was checked.
+This slice is source-derived and unit-tested, not yet Oracle-tested.
+
 ## Coriolis / Maelstrom
 
-Coriolis is broader than the Hurricane database. Its source tree contains multiple separately built
-EDA components and Python modules. The inventory must include the installed C/C++ headers and public
-Python module registrations from every non-deprecated component, not only
-`hurricane/src/isobar/PyHurricane.cpp`. Build/install manifests (`CMakeLists.txt` and the shared
-`bootstrap/cmake_modules/FindBootstrap.cmake`) define the installed native surface; `PyMODINIT_FUNC`
-registrations and their module method/type tables define the native Python surface. Source beneath
-`deprecated/`, vendored third-party code, tests, examples, and documentation are not automatically
-part of the public port scope.
+Coriolis is broader than the Hurricane database. There is no single authoritative install manifest in
+v2.5.4: `bootstrap/build.conf:14-42` describes the legacy `ccb.py --project=coriolis` component
+profile, while `builder.py:122-144` selects source directories for the Poetry/wheel build. These
+profiles differ (for example, legacy includes Tramontana while the wheel profile includes Equinox and
+Solstice), and `pyproject.toml` is a source packaging list, not proof that native extensions are
+built. No realized `install_manifest.txt` exists in the checkout. Therefore this inventory describes
+source-declared candidates and must not claim one universal installed set.
 
-The following native Python extension entrypoints were found outside `deprecated/` in the pinned
-source checkout. This is a module-level index, not a declaration-by-declaration inventory:
+For a profile-specific native inventory, component `CMakeLists.txt` install lists and the macros in
+`bootstrap/cmake_modules/FindBootstrap.cmake:412-475` must be expanded, including `includes`,
+`mocIncludes`, `pyIncludes`, and generated Python-module targets. Python bindings must be traced from
+active `pyCpps` source lists through module, type, method, get/set, and slot registration—not merely
+by scanning filenames. Source in `deprecated/`, vendored code, tests, examples, and tutorials is not
+automatically in scope.
 
-| Python extension | Registration source | Rust status |
+The following native Python extension candidates have active component CMake declarations. They are
+not a claim that each build profile includes them:
+
+| Extension candidate | CMake source declaration | Rust status |
 | --- | --- | --- |
-| `Anabatic` | `anabatic/src/PyAnabatic.cpp` | missing |
-| `Bora` | `bora/src/PyBora.cpp` | missing |
-| `Constant` | `crlcore/src/pyCRL/PyConstant.cpp` | missing |
-| `CRL` | `crlcore/src/pyCRL/PyCRL.cpp` | missing |
-| `Etesian` | `etesian/src/PyEtesian.cpp` | missing |
-| `Flute` | `flute/src/3.1/PyFlute.cpp` | missing |
-| `Foehn` | `foehn/src/PyFoehn.cpp` | missing |
-| `Analog` | `hurricane/src/analog/PyAnalog.cpp` | missing |
-| `Cfg` | `hurricane/src/configuration/PyCfg.cpp` | missing |
-| `Hurricane3` | `hurricane/src/configuration/PyHurricane3.cpp` | missing |
-| `Hurricane` | `hurricane/src/isobar/PyHurricane.cpp` | partial (selected core types) |
-| `Viewer` | `hurricane/src/viewer/PyViewer.cpp` | missing |
-| `Katana` | `katana/src/PyKatana.cpp` | missing |
-| `Seabreeze` | `Seabreeze/src/PySeabreeze.cpp` | missing |
-| `Tramontana` | `tramontana/src/PyTramontana.cpp` | missing |
-| `Tutorial` | `tutorial/src/PyTutorial.cpp` | auxiliary; scope to verify |
-| `Unicorn` | `unicorn/src/PyUnicorn.cpp` | missing |
+| `Anabatic` | `anabatic/src/CMakeLists.txt:101` | missing |
+| `Bora` | `bora/src/CMakeLists.txt:111` | missing |
+| `Constant`, `CRL` | `crlcore/src/pyCRL/CMakeLists.txt:40-65, 103-117` | missing |
+| `Etesian` | `etesian/src/CMakeLists.txt:38-70` | missing |
+| `Flute` | `flute/src/3.1/CMakeLists.txt:30-41` | missing |
+| `Foehn` | `foehn/src/CMakeLists.txt:18-54` | missing |
+| `Analog` | `hurricane/src/analog/CMakeLists.txt:170` | missing |
+| `Cfg`, `Hurricane3` | `hurricane/src/configuration/CMakeLists.txt:61-105` | missing |
+| `Hurricane` | `hurricane/src/isobar/CMakeLists.txt:11-88, 175-181` | partial (selected core types) |
+| `Viewer` | `hurricane/src/viewer/CMakeLists.txt:160` | missing |
+| `Katana` | `katana/src/CMakeLists.txt:86-121` | missing |
+| `Seabreeze` | `Seabreeze/src/CMakeLists.txt:61` | missing |
+| `Tramontana` | `tramontana/src/CMakeLists.txt:66` | missing |
+| `Unicorn` | `unicorn/src/CMakeLists.txt:91` | missing |
+| Optional `coloquinte_pybind` | `coloquinte/CMakeLists.txt:6-8, 58-61` | missing |
 
-Maelstrom currently contains geometry/value types and a growing Hurricane database model. Those are
-not evidence of complete Coriolis API coverage. In particular, the module-level index above still
-needs its source-derived class/function/method declarations, installed-header expansion, and
-per-declaration deprecation evidence before the overall Coriolis inventory is complete.
+Header-install candidates are declared in component CMake files for Hurricane
+core/utilities/configuration/viewer/analog
+(`hurricane/src/{hurricane,utilities,configuration,viewer,analog}/CMakeLists.txt`), CRL
+(`crlcore/src/{ccore,LibraryManager,pyCRL}/CMakeLists.txt`), LEF/DEF (`lefdef/src/lef`), Flute,
+Anabatic, Etesian, Katana, Tramontana, Bora, Unicorn, Equinox, Solstice, Foehn, and Seabreeze. Each
+component's `includes`/`mocIncludes`/`pyIncludes` values still need expansion into an exact
+installed-header list.
+
+The candidate extension list is not a declaration-level API inventory. In particular, exported
+class/method declarations, native installed headers, profile membership, and per-declaration
+deprecation evidence remain to be enumerated. The active native sources contain no global
+deprecation annotation; unmarked declarations remain `unknown`. `hurricane/src/viewer/obsoletes/`
+and unregistered `crlcore/src/pyCRL/PyIspd05.cpp` are not active API sources. `RoutingPad.setPosition`
+has a `THIS_IS_DEPRECATED` guard in `hurricane/src/isobar/PyRoutingPad.cpp:186`; because the macro
+is not defined in-tree, its active status is conditional/unknown.
 
 ## Status vocabulary
 
