@@ -158,3 +158,62 @@ fn expression_recursive_queries_find_nested_operators_and_atoms() {
     assert!(expression.contains_atom("flag"));
     assert!(!expression.contains_atom("absent"));
 }
+
+#[test]
+fn operator_name_queries_match_alliance_names_and_lookup() {
+    let operators = [
+        (Operator::Or, "OR"),
+        (Operator::And, "AND"),
+        (Operator::Xor, "XOR"),
+        (Operator::Not, "NOT"),
+        (Operator::Nor, "NOR"),
+        (Operator::Nand, "NAND"),
+        (Operator::Nxor, "NXOR"),
+        (Operator::Stable, "STABLE"),
+        (Operator::Af, "AF"),
+        (Operator::Ag, "AG"),
+        (Operator::Ax, "AX"),
+        (Operator::Au, "AU"),
+        (Operator::Ef, "EF"),
+        (Operator::Eg, "EG"),
+        (Operator::Ex, "EX"),
+        (Operator::Eu, "EU"),
+    ];
+
+    for (operator, upper_name) in operators {
+        let lower_name = upper_name.to_ascii_lowercase();
+        assert_eq!(operator.name(), lower_name);
+        assert_eq!(operator.upper_name(), upper_name);
+        assert_eq!(Operator::from_name(upper_name), Some(operator));
+        assert_eq!(Operator::from_name(&lower_name), Some(operator));
+    }
+
+    assert_eq!(Operator::from_name("oR"), Some(Operator::Or));
+    assert_eq!(Operator::from_name("unknown"), None);
+}
+
+#[test]
+fn operator_not_mapping_matches_alliance_negation_table() {
+    let mappings = [
+        (Operator::Or, Some(Operator::Nor)),
+        (Operator::And, Some(Operator::Nand)),
+        (Operator::Xor, Some(Operator::Nxor)),
+        (Operator::Not, None),
+        (Operator::Nor, Some(Operator::Or)),
+        (Operator::Nand, Some(Operator::And)),
+        (Operator::Nxor, Some(Operator::Xor)),
+        (Operator::Stable, None),
+        (Operator::Af, None),
+        (Operator::Ag, None),
+        (Operator::Ax, None),
+        (Operator::Au, None),
+        (Operator::Ef, None),
+        (Operator::Eg, None),
+        (Operator::Ex, None),
+        (Operator::Eu, None),
+    ];
+
+    for (operator, not_operator) in mappings {
+        assert_eq!(operator.not_operator(), not_operator);
+    }
+}

@@ -66,6 +66,91 @@ impl Operator {
         }
     }
 
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Or => "or",
+            Self::And => "and",
+            Self::Xor => "xor",
+            Self::Not => "not",
+            Self::Nor => "nor",
+            Self::Nand => "nand",
+            Self::Nxor => "nxor",
+            Self::Stable => "stable",
+            Self::Af => "af",
+            Self::Ag => "ag",
+            Self::Ax => "ax",
+            Self::Au => "au",
+            Self::Ef => "ef",
+            Self::Eg => "eg",
+            Self::Ex => "ex",
+            Self::Eu => "eu",
+        }
+    }
+
+    pub const fn upper_name(self) -> &'static str {
+        match self {
+            Self::Or => "OR",
+            Self::And => "AND",
+            Self::Xor => "XOR",
+            Self::Not => "NOT",
+            Self::Nor => "NOR",
+            Self::Nand => "NAND",
+            Self::Nxor => "NXOR",
+            Self::Stable => "STABLE",
+            Self::Af => "AF",
+            Self::Ag => "AG",
+            Self::Ax => "AX",
+            Self::Au => "AU",
+            Self::Ef => "EF",
+            Self::Eg => "EG",
+            Self::Ex => "EX",
+            Self::Eu => "EU",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_uppercase().as_str() {
+            "OR" => Some(Self::Or),
+            "AND" => Some(Self::And),
+            "XOR" => Some(Self::Xor),
+            "NOT" => Some(Self::Not),
+            "NOR" => Some(Self::Nor),
+            "NAND" => Some(Self::Nand),
+            "NXOR" => Some(Self::Nxor),
+            "STABLE" => Some(Self::Stable),
+            "AF" => Some(Self::Af),
+            "AG" => Some(Self::Ag),
+            "AX" => Some(Self::Ax),
+            "AU" => Some(Self::Au),
+            "EF" => Some(Self::Ef),
+            "EG" => Some(Self::Eg),
+            "EX" => Some(Self::Ex),
+            "EU" => Some(Self::Eu),
+            _ => None,
+        }
+    }
+
+    pub const fn not_operator(self) -> Option<Self> {
+        match self {
+            Self::Or => Some(Self::Nor),
+            Self::And => Some(Self::Nand),
+            Self::Xor => Some(Self::Nxor),
+            Self::Nor => Some(Self::Or),
+            Self::Nand => Some(Self::And),
+            Self::Nxor => Some(Self::Xor),
+            Self::Not
+            | Self::Stable
+            | Self::Af
+            | Self::Ag
+            | Self::Ax
+            | Self::Au
+            | Self::Ef
+            | Self::Eg
+            | Self::Ex
+            | Self::Eu => None,
+        }
+    }
+
     pub const fn arity(self) -> Option<usize> {
         match self {
             Self::Or

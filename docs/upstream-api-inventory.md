@@ -102,17 +102,21 @@ operator arities are defined in `ablis.c:64-81`, and constructor/special-literal
 | --- | --- | --- |
 | Operator codes and count | `ABL_OR`, `ABL_AND`, `ABL_XOR`, `ABL_NOT`, `ABL_NOR`, `ABL_NAND`, `ABL_NXOR`, `ABL_STABLE`, `ABL_AF`, `ABL_AG`, `ABL_AX`, `ABL_AU`, `ABL_EF`, `ABL_EG`, `ABL_EX`, `ABL_EU`, `ABL_MAX_OPERATOR` | `Operator` maps codes and fixed arities. |
 | Modes | `ABL_POLAR_NEGATIVE`, `ABL_POLAR_POSITIVE`; `ABL_VIEW_INFIX`, `ABL_VIEW_PREFIX`, `ABL_VIEW_POSTFIX`, `ABL_VIEW_VHDL`; `ABL_SUPPORT_CHAIN`, `ABL_SUPPORT_PTYPE` | `Polarity`, `ViewMode`, and `SupportType` map codes. |
-| Representation and globals | `ablexpr` (`chain_list` alias); `ABL_OPERATOR_NAME`, `ABL_OPERATOR_UPPER_NAME`, `ABL_ATOM_NAME_ZERO`, `ABL_ATOM_NAME_ONE`, `ABL_ATOM_NAME_DC`, `ABL_ATOM_NAME_TRISTATE` | Expression AST and four special literal constructors are present; operator name tables and C chain macros are not. |
+| Representation and globals | `ablexpr` (`chain_list` alias); `ABL_OPERATOR_NAME`, `ABL_OPERATOR_UPPER_NAME`, `ABL_ATOM_NAME_ZERO`, `ABL_ATOM_NAME_ONE`, `ABL_ATOM_NAME_DC`, `ABL_ATOM_NAME_TRISTATE` | Expression AST, four special literal constructors, and operator-name values via `Operator` methods are present; C global arrays and chain macros are not. |
 | Construction and lifecycle | `ablenv`, `freeablexpr`, `createablatom`, `createablatomone`, `createablatomzero`, `createablatomdc`, `createablatomtristate`, `createabloper`, `createablbinexpr`, `createablnotexpr`, `createablxorbinexpr`, `createablunaryexpr`, `optimablbinexpr`, `optimablnotexpr`, `optimablxorbinexpr`, `optimablunaryexpr`, `addablqexpr`, `addablhexpr`, `dupablexpr`, `delablexpr`, `delablexprnum` | Atom, fixed-arity unary/binary construction, and boolean literal NOT are scaffolded; optimization, ownership/lifecycle, queue/head mutation, and XOR-specialized behavior are not. |
-| Queries and support | `getabloperpolar`, `getablopernot`, `getablopername`, `getabloperuppername`, `getabloperbyname`, `getablexprdepth`, `getablexprlength`, `getablexprnumatom`, `getablexprnumbinoper`, `getablexprnumocc`, `getablexprnum`, `getablexprmin`, `getablexprmax`, `getablexprsupport`, `unionablexprsupport`, `isablunaryoper`, `isablbinaryoper`, `isabloperinexpr`, `isablnameinexpr`, `isablequalexpr`, `isablsimilarexpr`, `isablnotexpr` | Partial: depth, length, atom count, binary-operator count, occurrence count, operand-by-index, operator containment, and atom containment. Operator-name/polarity queries, support sets, min/max callbacks, and structural predicates remain. |
+| Queries and support | `getabloperpolar`, `getablopernot`, `getablopername`, `getabloperuppername`, `getabloperbyname`, `getablexprdepth`, `getablexprlength`, `getablexprnumatom`, `getablexprnumbinoper`, `getablexprnumocc`, `getablexprnum`, `getablexprmin`, `getablexprmax`, `getablexprsupport`, `unionablexprsupport`, `isablunaryoper`, `isablbinaryoper`, `isabloperinexpr`, `isablnameinexpr`, `isablequalexpr`, `isablsimilarexpr`, `isablnotexpr` | Partial: depth, length, atom count, binary-operator count, occurrence count, operand-by-index, operator containment, atom containment, operator name/uppercase-name lookup, and the source-defined NOT-operator mapping (manually Oracle-confirmed); the rest remain unported. |
 | Transformations and formatting | `vhdlablname`, `vhdlablvector`, `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr`, `substablexpr`, `substdupablexpr`, `polarablexpr`, `polardupablexpr`, `devdupablxorexpr`, `devablxorexpr`, `simpablexpr`, `simpdupablexpr`, `simpablctlexpr`, `normablctlexpr`, `flatablexpr`, `unflatablexpr`, `strablexpr`, `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | Not ported. |
 
 **Deprecation status:** `unknown` for these declarations. A source search found no ABL-local
-`deprecated`/`obsolete` marker, which is not evidence that every declaration is current. The Rust
-slice is source-derived and unit-tested, not yet Oracle-tested. Query behavior is defined in
-`ablget.c:230-341, 523-529, 615-644`; recursive equality/name/operator predicates are in
-`ablis.c:106-376`. The current Rust query tests cover metrics and recursive containment, not all
-declarations in this family.
+`deprecated`/`obsolete` marker, which is not evidence that every declaration is current. Alliance's
+`getablopername` returns interned lowercase names, while `getabloperuppername` preserves uppercase;
+`namealloc` also makes lookup case-insensitive for these ASCII names. Operator names and NOT mappings
+are implemented in `ablenv.c:71-118` and `ablget.c:129-225`. A C probe compiled against `libAbl` in
+the rebuilt Oracle image confirmed all 16 name pairs and NOT codes, which Rust maps to `Option` for
+unpaired operators. Other ABL behavior remains source-derived and is not yet Oracle-tested. Query
+behavior is defined in `ablget.c:230-341, 523-529, 615-644`; recursive equality/name/operator
+predicates are in `ablis.c:106-376`. The current Rust query tests cover metrics and recursive
+containment, not all declarations in this family.
 
 ### AUT hash-table declaration inventory (selected family)
 
