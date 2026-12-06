@@ -290,6 +290,9 @@ pub enum ExpressionError {
         expected: usize,
         actual: usize,
     },
+    InvalidXorOperator {
+        operator: Operator,
+    },
 }
 
 impl Expression {
@@ -319,6 +322,42 @@ impl Expression {
 
     pub fn binary(operator: Operator, first: Self, second: Self) -> Result<Self, ExpressionError> {
         Self::operation(operator, vec![first, second])
+    }
+
+    pub fn xor_binary(
+        operator: Operator,
+        left: Self,
+        right: Self,
+    ) -> Result<Self, ExpressionError> {
+        match operator {
+            Operator::Xor => Ok(Self::Operation {
+                operator: Operator::Or,
+                operands: vec![
+                    Self::Operation {
+                        operator: Operator::And,
+                        operands: vec![left.clone().logical_not(), right.clone()],
+                    },
+                    Self::Operation {
+                        operator: Operator::And,
+                        operands: vec![left, right.logical_not()],
+                    },
+                ],
+            }),
+            Operator::Nxor => Ok(Self::Operation {
+                operator: Operator::Or,
+                operands: vec![
+                    Self::Operation {
+                        operator: Operator::And,
+                        operands: vec![left.clone().logical_not(), right.clone().logical_not()],
+                    },
+                    Self::Operation {
+                        operator: Operator::And,
+                        operands: vec![left, right],
+                    },
+                ],
+            }),
+            operator => Err(ExpressionError::InvalidXorOperator { operator }),
+        }
     }
 
     pub fn operation(operator: Operator, operands: Vec<Self>) -> Result<Self, ExpressionError> {

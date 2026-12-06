@@ -106,6 +106,56 @@ fn unary_and_binary_constructors_preserve_alliance_operand_order() {
 }
 
 #[test]
+fn xor_constructor_expands_xor_and_nxor_like_alliance() {
+    let left = Expression::atom("left");
+    let right = Expression::atom("right");
+
+    let expected_xor = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, left.clone().logical_not(), right.clone()).unwrap(),
+        Expression::binary(Operator::And, left.clone(), right.clone().logical_not()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::xor_binary(Operator::Xor, left.clone(), right.clone()),
+        Ok(expected_xor)
+    );
+
+    let expected_nxor = Expression::binary(
+        Operator::Or,
+        Expression::binary(
+            Operator::And,
+            left.clone().logical_not(),
+            right.clone().logical_not(),
+        )
+        .unwrap(),
+        Expression::binary(Operator::And, left.clone(), right.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::xor_binary(Operator::Nxor, left.clone(), right.clone()),
+        Ok(expected_nxor)
+    );
+
+    let expected_literal_xor = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, Expression::one(), Expression::one()).unwrap(),
+        Expression::binary(Operator::And, Expression::zero(), Expression::zero()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::xor_binary(Operator::Xor, Expression::zero(), Expression::one()),
+        Ok(expected_literal_xor)
+    );
+    assert_eq!(
+        Expression::xor_binary(Operator::Or, left, right),
+        Err(ExpressionError::InvalidXorOperator {
+            operator: Operator::Or,
+        })
+    );
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());
