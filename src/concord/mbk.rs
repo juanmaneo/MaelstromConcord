@@ -11,6 +11,13 @@ pub struct PhysicalFigureId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PhysicalInstanceId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalFigureMode {
     All,
@@ -30,6 +37,47 @@ impl PhysicalFigureMode {
         match self {
             Self::All => 'A',
             Self::Peripheral => 'P',
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicalTransformation {
+    Identity,
+    Rotate90CounterClockwise,
+    Rotate180,
+    Rotate90Clockwise,
+    MirrorX,
+    MirrorXRotate90CounterClockwise,
+    MirrorY,
+    MirrorYRotate90CounterClockwise,
+}
+
+impl PhysicalTransformation {
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Identity),
+            1 => Some(Self::Rotate90CounterClockwise),
+            2 => Some(Self::Rotate180),
+            3 => Some(Self::Rotate90Clockwise),
+            4 => Some(Self::MirrorX),
+            5 => Some(Self::MirrorXRotate90CounterClockwise),
+            6 => Some(Self::MirrorY),
+            7 => Some(Self::MirrorYRotate90CounterClockwise),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Identity => 0,
+            Self::Rotate90CounterClockwise => 1,
+            Self::Rotate180 => 2,
+            Self::Rotate90Clockwise => 3,
+            Self::MirrorX => 4,
+            Self::MirrorXRotate90CounterClockwise => 5,
+            Self::MirrorY => 6,
+            Self::MirrorYRotate90CounterClockwise => 7,
         }
     }
 }
@@ -74,6 +122,8 @@ pub struct PhysicalFigure {
     name: String,
     mode: PhysicalFigureMode,
     abutment_box: AbutmentBox,
+    instances: Vec<Option<PhysicalInstance>>,
+    instance_names: HashMap<String, usize>,
 }
 
 impl PhysicalFigure {
@@ -90,11 +140,45 @@ impl PhysicalFigure {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalInstance {
+    model_name: String,
+    name: String,
+    transformation: PhysicalTransformation,
+    x: PhysicalUnit,
+    y: PhysicalUnit,
+}
+
+impl PhysicalInstance {
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn get_model_name(&self) -> &str {
+        &self.model_name
+    }
+
+    pub const fn get_transformation(&self) -> PhysicalTransformation {
+        self.transformation
+    }
+
+    pub const fn get_x(&self) -> PhysicalUnit {
+        self.x
+    }
+
+    pub const fn get_y(&self) -> PhysicalUnit {
+        self.y
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalError {
     EmptyName,
     DuplicateFigure,
+    DuplicateInstance,
+    RecursiveInstance,
     InvalidFigure,
+    InvalidInstance,
 }
 
 #[derive(Debug)]
@@ -136,12 +220,91 @@ impl PhysicalDatabase {
             name: name.clone(),
             mode: PhysicalFigureMode::All,
             abutment_box: AbutmentBox::default(),
+            instances: Vec::new(),
+            instance_names: HashMap::new(),
         }));
         self.figure_names.insert(name, index);
         Ok(PhysicalFigureId {
             database: self.id,
             index,
         })
+    }
+
+    pub fn create_instance(
+        &mut self,
+        figure_id: PhysicalFigureId,
+        model_name: impl Into<String>,
+        name: impl Into<String>,
+        transformation: PhysicalTransformation,
+        x: PhysicalUnit,
+        y: PhysicalUnit,
+    ) -> Result<PhysicalInstanceId, PhysicalError> {
+        let model_name = model_name.into();
+        let name = name.into();
+        let figure = self.get_figure_mut(figure_id)?;
+        if figure.name == model_name {
+            return Err(PhysicalError::RecursiveInstance);
+        }
+        if figure.instance_names.contains_key(&name) {
+            return Err(PhysicalError::DuplicateInstance);
+        }
+
+        let index = figure.instances.len();
+        figure.instances.push(Some(PhysicalInstance {
+            model_name,
+            name: name.clone(),
+            transformation,
+            x,
+            y,
+        }));
+        figure.instance_names.insert(name, index);
+        Ok(PhysicalInstanceId {
+            database: self.id,
+            figure_index: figure_id.index,
+            index,
+        })
+    }
+
+    pub fn get_instance_by_name(
+        &self,
+        figure_id: PhysicalFigureId,
+        name: &str,
+    ) -> Result<Option<PhysicalInstanceId>, PhysicalError> {
+        let figure = self.get_figure(figure_id)?;
+        Ok(figure
+            .instance_names
+            .get(name)
+            .map(|index| PhysicalInstanceId {
+                database: self.id,
+                figure_index: figure_id.index,
+                index: *index,
+            }))
+    }
+
+    pub fn get_instance(&self, id: PhysicalInstanceId) -> Result<&PhysicalInstance, PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidInstance);
+        }
+        self.figures
+            .get(id.figure_index)
+            .and_then(Option::as_ref)
+            .and_then(|figure| figure.instances.get(id.index))
+            .and_then(Option::as_ref)
+            .ok_or(PhysicalError::InvalidInstance)
+    }
+
+    pub fn delete_instance(
+        &mut self,
+        figure_id: PhysicalFigureId,
+        name: &str,
+    ) -> Result<bool, PhysicalError> {
+        let figure = self.get_figure_mut(figure_id)?;
+        if let Some(index) = figure.instance_names.remove(name) {
+            figure.instances[index] = None;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 
     pub fn get_figure_by_name(&self, name: &str) -> Option<PhysicalFigureId> {
@@ -216,7 +379,9 @@ impl PhysicalDatabase {
 
 #[cfg(test)]
 mod tests {
-    use super::{AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode};
+    use super::{
+        AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode, PhysicalTransformation,
+    };
 
     #[test]
     fn creates_physical_figures_with_concord_defaults_and_lookup() {
@@ -379,6 +544,197 @@ mod tests {
         assert_eq!(
             PhysicalFigureMode::from_code('X'),
             PhysicalFigureMode::Peripheral
+        );
+    }
+
+    #[test]
+    fn creates_and_looks_up_physical_instances_with_their_transform_and_position() {
+        let mut database = PhysicalDatabase::new();
+        let top = database.create_figure("top").unwrap();
+        let other = database.create_figure("other").unwrap();
+
+        let instance = database
+            .create_instance(
+                top,
+                "nand2",
+                "u0",
+                PhysicalTransformation::Rotate90CounterClockwise,
+                120,
+                -40,
+            )
+            .unwrap();
+        let value = database.get_instance(instance).unwrap();
+        assert_eq!(value.get_name(), "u0");
+        assert_eq!(value.get_model_name(), "nand2");
+        assert_eq!(
+            value.get_transformation(),
+            PhysicalTransformation::Rotate90CounterClockwise
+        );
+        assert_eq!(value.get_x(), 120);
+        assert_eq!(value.get_y(), -40);
+        assert_eq!(database.get_instance_by_name(top, "u0"), Ok(Some(instance)));
+        assert_eq!(database.get_instance_by_name(top, "missing"), Ok(None));
+
+        let other_instance = database
+            .create_instance(other, "nand2", "u0", PhysicalTransformation::Identity, 0, 0)
+            .unwrap();
+        assert_ne!(other_instance, instance);
+        assert_eq!(
+            database.get_instance_by_name(other, "u0"),
+            Ok(Some(other_instance))
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_and_recursive_physical_instances_without_mutation() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+        let instance = database
+            .create_instance(
+                figure,
+                "nand2",
+                "u0",
+                PhysicalTransformation::Identity,
+                0,
+                0,
+            )
+            .unwrap();
+
+        assert_eq!(
+            database.create_instance(
+                figure,
+                "nor2",
+                "u0",
+                PhysicalTransformation::Rotate180,
+                5,
+                6,
+            ),
+            Err(PhysicalError::DuplicateInstance)
+        );
+        assert_eq!(
+            database.create_instance(
+                figure,
+                "top",
+                "recursive",
+                PhysicalTransformation::Identity,
+                0,
+                0,
+            ),
+            Err(PhysicalError::RecursiveInstance)
+        );
+        assert_eq!(
+            database.get_instance_by_name(figure, "u0"),
+            Ok(Some(instance))
+        );
+        assert_eq!(database.get_instance_by_name(figure, "recursive"), Ok(None));
+    }
+
+    #[test]
+    fn deletes_physical_instances_and_releases_names() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+        let instance = database
+            .create_instance(
+                figure,
+                "nand2",
+                "u0",
+                PhysicalTransformation::Identity,
+                0,
+                0,
+            )
+            .unwrap();
+
+        assert_eq!(database.delete_instance(figure, "missing"), Ok(false));
+        assert_eq!(database.delete_instance(figure, "u0"), Ok(true));
+        assert_eq!(
+            database.get_instance(instance),
+            Err(PhysicalError::InvalidInstance)
+        );
+        assert_eq!(database.get_instance_by_name(figure, "u0"), Ok(None));
+
+        let replacement = database
+            .create_instance(figure, "nor2", "u0", PhysicalTransformation::Identity, 1, 2)
+            .unwrap();
+        assert_ne!(replacement, instance);
+    }
+
+    #[test]
+    fn physical_transformations_round_trip_all_alliance_codes() {
+        let transformations = [
+            (PhysicalTransformation::Identity, 0),
+            (PhysicalTransformation::Rotate90CounterClockwise, 1),
+            (PhysicalTransformation::Rotate180, 2),
+            (PhysicalTransformation::Rotate90Clockwise, 3),
+            (PhysicalTransformation::MirrorX, 4),
+            (PhysicalTransformation::MirrorXRotate90CounterClockwise, 5),
+            (PhysicalTransformation::MirrorY, 6),
+            (PhysicalTransformation::MirrorYRotate90CounterClockwise, 7),
+        ];
+        for (transformation, code) in transformations {
+            assert_eq!(transformation.code(), code);
+            assert_eq!(
+                PhysicalTransformation::from_code(code),
+                Some(transformation)
+            );
+        }
+        assert_eq!(PhysicalTransformation::from_code(8), None);
+    }
+
+    #[test]
+    fn physical_instance_handles_are_scoped_to_their_figure_and_database() {
+        let mut first_database = PhysicalDatabase::new();
+        let first_figure = first_database.create_figure("first").unwrap();
+        let first_instance = first_database
+            .create_instance(
+                first_figure,
+                "model",
+                "instance",
+                PhysicalTransformation::Identity,
+                0,
+                0,
+            )
+            .unwrap();
+        let mut second_database = PhysicalDatabase::new();
+        let second_figure = second_database.create_figure("second").unwrap();
+
+        assert_eq!(
+            second_database.create_instance(
+                first_figure,
+                "model",
+                "foreign",
+                PhysicalTransformation::Identity,
+                0,
+                0,
+            ),
+            Err(PhysicalError::InvalidFigure)
+        );
+        assert_eq!(
+            second_database.get_instance(first_instance),
+            Err(PhysicalError::InvalidInstance)
+        );
+        assert_eq!(
+            first_database.get_instance_by_name(second_figure, "instance"),
+            Err(PhysicalError::InvalidFigure)
+        );
+
+        let fabricated_figure = super::PhysicalFigureId {
+            database: first_database.id,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.get_instance_by_name(fabricated_figure, "instance"),
+            Err(PhysicalError::InvalidFigure)
+        );
+        assert_eq!(
+            first_database.delete_instance(fabricated_figure, "instance"),
+            Err(PhysicalError::InvalidFigure)
+        );
+
+        let stale_figure = first_database.get_figure_by_name("first").unwrap();
+        first_database.delete_figure(stale_figure).unwrap();
+        assert_eq!(
+            first_database.get_instance_by_name(stale_figure, "instance"),
+            Err(PhysicalError::InvalidFigure)
         );
     }
 }
