@@ -137,6 +137,59 @@ fn expression_metrics_match_alliance_recursive_query_semantics() {
 }
 
 #[test]
+fn expression_support_queries_deduplicate_names_and_ignore_special_literals() {
+    let expression = Expression::binary(
+        Operator::Or,
+        Expression::atom("first"),
+        Expression::binary(
+            Operator::And,
+            Expression::atom("second"),
+            Expression::binary(
+                Operator::Or,
+                Expression::atom("first"),
+                Expression::binary(Operator::And, Expression::zero(), Expression::one()).unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let expected = vec!["first".to_owned(), "second".to_owned()];
+
+    assert_eq!(expression.support(SupportType::Chain), expected);
+    assert_eq!(expression.support(SupportType::PType), expected);
+    assert_eq!(
+        expression.union_support(
+            &["seed".to_owned(), "second".to_owned()],
+            SupportType::Chain
+        ),
+        vec!["seed", "second", "first"]
+    );
+    assert_eq!(
+        expression.union_support(
+            &["seed".to_owned(), "second".to_owned()],
+            SupportType::PType
+        ),
+        vec!["seed", "second", "first"]
+    );
+
+    let special_literals = Expression::binary(
+        Operator::Or,
+        Expression::dont_care(),
+        Expression::tristate(),
+    )
+    .unwrap();
+    assert_eq!(
+        special_literals.support(SupportType::Chain),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        special_literals.support(SupportType::PType),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn minimum_and_maximum_operand_queries_use_callback_order_and_keep_first_ties() {
     let first = Expression::atom("first");
     let second = Expression::atom("second");

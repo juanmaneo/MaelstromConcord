@@ -401,6 +401,35 @@ impl Expression {
         Some(maximum)
     }
 
+    pub fn support(&self, _support_type: SupportType) -> Vec<String> {
+        let mut support = Vec::new();
+        self.extend_support(&mut support);
+        support
+    }
+
+    pub fn union_support(&self, support: &[String], _support_type: SupportType) -> Vec<String> {
+        let mut union = support.to_vec();
+        self.extend_support(&mut union);
+        union
+    }
+
+    fn extend_support(&self, support: &mut Vec<String>) {
+        match self {
+            Self::Atom(atom) => {
+                if !matches!(atom.as_str(), "'0'" | "'1'" | "'d'" | "'z'")
+                    && !support.iter().any(|name| name == atom)
+                {
+                    support.push(atom.clone());
+                }
+            }
+            Self::Operation { operands, .. } => {
+                for operand in operands {
+                    operand.extend_support(support);
+                }
+            }
+        }
+    }
+
     pub fn depth(&self) -> usize {
         match self {
             Self::Atom(_) => 0,
