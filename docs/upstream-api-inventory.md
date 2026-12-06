@@ -105,7 +105,7 @@ operator arities are defined in `ablis.c:64-81`, and constructor/special-literal
 | Representation and globals | `ablexpr` (`chain_list` alias); `ABL_OPERATOR_NAME`, `ABL_OPERATOR_UPPER_NAME`, `ABL_ATOM_NAME_ZERO`, `ABL_ATOM_NAME_ONE`, `ABL_ATOM_NAME_DC`, `ABL_ATOM_NAME_TRISTATE` | Expression AST, four special literal constructors, and operator-name values via `Operator` methods are present; C global arrays and chain macros are not. |
 | Construction and lifecycle | `ablenv`, `freeablexpr`, `createablatom`, `createablatomone`, `createablatomzero`, `createablatomdc`, `createablatomtristate`, `createabloper`, `createablbinexpr`, `createablnotexpr`, `createablxorbinexpr`, `createablunaryexpr`, `optimablbinexpr`, `optimablnotexpr`, `optimablxorbinexpr`, `optimablunaryexpr`, `addablqexpr`, `addablhexpr`, `dupablexpr`, `delablexpr`, `delablexprnum` | Atom, fixed-arity unary/binary construction, boolean literal NOT, and optimized binary/unary/NOT/XOR construction are implemented; explicit ownership/lifecycle and queue/head mutation are not. |
 | Queries and support | `getabloperpolar`, `getablopernot`, `getablopername`, `getabloperuppername`, `getabloperbyname`, `getablexprdepth`, `getablexprlength`, `getablexprnumatom`, `getablexprnumbinoper`, `getablexprnumocc`, `getablexprnum`, `getablexprmin`, `getablexprmax`, `getablexprsupport`, `unionablexprsupport`, `isablunaryoper`, `isablbinaryoper`, `isabloperinexpr`, `isablnameinexpr`, `isablequalexpr`, `isablsimilarexpr`, `isablnotexpr` | Partial: depth, length, atom count, binary-operator count, occurrence count, operand-by-index, min/max direct-operand selection by callback, support extraction and union, operator containment, atom containment, operator name/uppercase-name lookup, NOT mapping, operator polarity and unary/binary classification, and equality/similarity/NOT expression predicates; the operator tables and representative predicates are manually Oracle-confirmed. |
-| Transformations and formatting | `vhdlablname`, `vhdlablvector`, `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr`, `substablexpr`, `substdupablexpr`, `polarablexpr`, `polardupablexpr`, `devdupablxorexpr`, `devablxorexpr`, `simpablexpr`, `simpdupablexpr`, `simpablctlexpr`, `normablctlexpr`, `flatablexpr`, `unflatablexpr`, `strablexpr`, `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | Not ported. |
+| Transformations and formatting | `vhdlablname`, `vhdlablvector`, `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr`, `substablexpr`, `substdupablexpr`, `polarablexpr`, `polardupablexpr`, `devdupablxorexpr`, `devablxorexpr`, `simpablexpr`, `simpdupablexpr`, `simpablctlexpr`, `normablctlexpr`, `flatablexpr`, `unflatablexpr`, `strablexpr`, `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | Partial: direct-operand iteration, mapped-operator construction, and short-circuit any/all predicates are implemented; substitution, polarity transforms, simplification, flattening, and formatting remain unported. |
 
 **Deprecation status:** `unknown` for these declarations. A source search found no ABL-local
 `deprecated`/`obsolete` marker, which is not evidence that every declaration is current. Alliance's
@@ -126,8 +126,11 @@ confirmed the `createablxorbinexpr` expansions for XOR, NXOR, and boolean litera
 `ablcreate.c:226-258`; the Rust constructor preserves that tree shape and rejects other operators.
 An optimization probe confirmed positive OR flattening, preservation of nested NOR and AU nodes,
 NOT-of-NOT removal, NOR-to-OR inversion, and literal folding in `optimablbinexpr` and related
-functions (`abloptim.c:83-267`). Other ABL behavior remains source-derived and is not yet
-Oracle-tested. Query behavior is defined in
+functions (`abloptim.c:83-267`). An ABL mapping probe confirmed that callbacks visit direct
+operands in source order, any/all stop at the first decisive result, and atoms yield false/true for
+any/all without callback calls. `mapabloperexpr` prepends each mapped child, reversing their order in
+the resulting operator (`ablmap.c:83-152`); the Rust methods preserve this observable behavior. Other
+ABL behavior remains source-derived and is not yet Oracle-tested. Query behavior is defined in
 `ablget.c:230-487, 523-644`; recursive equality/name/operator predicates are in `ablis.c:106-376`.
 The current Rust query tests cover
 metrics and recursive containment, not all declarations in this family.

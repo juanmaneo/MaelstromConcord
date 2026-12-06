@@ -324,6 +324,11 @@ impl Expression {
         Self::operation(operator, vec![first, second])
     }
 
+    /// Expands an XOR or NXOR operator into its equivalent OR/AND expression tree.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::InvalidXorOperator`] when `operator` is neither XOR nor NXOR.
     pub fn xor_binary(
         operator: Operator,
         left: Self,
@@ -360,6 +365,13 @@ impl Expression {
         }
     }
 
+    /// Builds a binary expression, flattening nested positive operators of the same kind.
+    ///
+    /// Negative operators and temporal AU/EU nodes retain their nested structure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] when `operator` is not binary.
     pub fn optimized_binary(
         operator: Operator,
         first: Self,
@@ -376,6 +388,7 @@ impl Expression {
         Ok(Self::optimized_binary_valid(operator, first, second))
     }
 
+    /// Negates an expression while simplifying literals, double negation, and operator polarity.
     pub fn optimized_not(expression: Self) -> Self {
         match expression {
             Self::Atom(atom) if atom == "'0'" => Self::one(),
@@ -407,6 +420,11 @@ impl Expression {
         }
     }
 
+    /// Expands XOR or NXOR and applies the optimized binary and negation constructors.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::InvalidXorOperator`] when `operator` is neither XOR nor NXOR.
     pub fn optimized_xor_binary(
         operator: Operator,
         left: Self,
@@ -431,6 +449,11 @@ impl Expression {
         }
     }
 
+    /// Builds a unary expression, simplifying it when the operator is NOT.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] when `operator` is not unary.
     pub fn optimized_unary(operator: Operator, operand: Self) -> Result<Self, ExpressionError> {
         if !operator.is_unary() {
             return Err(ExpressionError::WrongArity {
@@ -512,6 +535,55 @@ impl Expression {
             Self::Atom(_) => &[],
             Self::Operation { operands, .. } => operands,
         }
+    }
+
+    /// Calls `function` for each direct operand in source order.
+    ///
+    /// Atoms have no operands, so the callback is not invoked for them.
+    pub fn for_each_operand<F>(&self, mut function: F)
+    where
+        F: FnMut(&Self),
+    {
+        for operand in self.operands() {
+            function(operand);
+        }
+    }
+
+    /// Maps direct operands and builds an expression with `operator`.
+    ///
+    /// The callback runs in source order, while the mapped operands in the result are reversed to
+    /// match Alliance's `mapabloperexpr` behavior. Atoms produce an operation with no operands.
+    pub fn map_operands_as<F>(&self, operator: Operator, mut function: F) -> Self
+    where
+        F: FnMut(&Self) -> Self,
+    {
+        let mut operands = self
+            .operands()
+            .iter()
+            .map(&mut function)
+            .collect::<Vec<_>>();
+        operands.reverse();
+        Self::Operation { operator, operands }
+    }
+
+    /// Returns whether any direct operand matches `predicate`, stopping at the first match.
+    ///
+    /// Returns `false` for atoms because they have no operands.
+    pub fn any_operand<F>(&self, mut predicate: F) -> bool
+    where
+        F: FnMut(&Self) -> bool,
+    {
+        self.operands().iter().any(&mut predicate)
+    }
+
+    /// Returns whether every direct operand matches `predicate`, stopping at the first mismatch.
+    ///
+    /// Returns `true` for atoms because they have no operands.
+    pub fn all_operands<F>(&self, mut predicate: F) -> bool
+    where
+        F: FnMut(&Self) -> bool,
+    {
+        self.operands().iter().all(&mut predicate)
     }
 
     pub fn operand(&self, index: usize) -> Option<&Self> {

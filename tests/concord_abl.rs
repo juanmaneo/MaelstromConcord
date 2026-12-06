@@ -282,6 +282,69 @@ fn optimized_constructors_match_alliance_flattening_and_negation_rules() {
 }
 
 #[test]
+fn expression_mapping_and_predicates_visit_direct_operands_like_alliance() {
+    let left =
+        Expression::binary(Operator::And, Expression::atom("a"), Expression::atom("b")).unwrap();
+    let right = Expression::unary(Operator::Not, Expression::atom("c")).unwrap();
+    let expression = Expression::binary(Operator::Or, left.clone(), right.clone()).unwrap();
+
+    let visited = std::cell::RefCell::new(Vec::new());
+    expression.for_each_operand(|operand| {
+        visited.borrow_mut().push(operand.operator());
+    });
+    assert_eq!(
+        visited.borrow().as_slice(),
+        [Some(Operator::And), Some(Operator::Not)]
+    );
+
+    let mapped = expression.map_operands_as(Operator::Xor, |operand| Expression::Operation {
+        operator: Operator::Not,
+        operands: vec![operand.clone()],
+    });
+    assert_eq!(
+        mapped,
+        Expression::Operation {
+            operator: Operator::Xor,
+            operands: vec![
+                Expression::unary(Operator::Not, right).unwrap(),
+                Expression::unary(Operator::Not, left).unwrap(),
+            ],
+        }
+    );
+
+    visited.borrow_mut().clear();
+    assert!(expression.any_operand(|operand| {
+        visited.borrow_mut().push(operand.operator());
+        operand.operator() == Some(Operator::Not)
+    }));
+    assert_eq!(
+        visited.borrow().as_slice(),
+        [Some(Operator::And), Some(Operator::Not)]
+    );
+
+    visited.borrow_mut().clear();
+    assert!(!expression.all_operands(|operand| {
+        visited.borrow_mut().push(operand.operator());
+        operand.operator() == Some(Operator::Not)
+    }));
+    assert_eq!(visited.borrow().as_slice(), [Some(Operator::And)]);
+
+    visited.borrow_mut().clear();
+    assert!(expression.all_operands(|operand| {
+        visited.borrow_mut().push(operand.operator());
+        operand.operator().is_some()
+    }));
+    assert_eq!(
+        visited.borrow().as_slice(),
+        [Some(Operator::And), Some(Operator::Not)]
+    );
+
+    let atom = Expression::atom("root");
+    assert!(!atom.any_operand(|_| panic!("atom has no operands")));
+    assert!(atom.all_operands(|_| panic!("atom has no operands")));
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());
