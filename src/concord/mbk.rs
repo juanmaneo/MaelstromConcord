@@ -302,6 +302,112 @@ impl PhysicalConnectorOrientation {
     }
 }
 
+/// Alliance's `mph.h` physical layer codes, including symbolic and connector layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum PhysicalLayer {
+    NWell,
+    PWell,
+    NTie,
+    PTie,
+    NDif,
+    PDif,
+    NTrans,
+    PTrans,
+    NTransFast,
+    PTransFast,
+    NTransHvio,
+    PTransHvio,
+    Poly,
+    Poly2,
+    Alu1,
+    Alu2,
+    Alu3,
+    Alu4,
+    Alu5,
+    Alu6,
+    Alu7,
+    Alu8,
+    Alu9,
+    TPoly,
+    TPoly2,
+    TAlu1,
+    TAlu2,
+    TAlu3,
+    TAlu4,
+    TAlu5,
+    TAlu6,
+    TAlu7,
+    TAlu8,
+    TAlu9,
+    CAlu1,
+    CAlu2,
+    CAlu3,
+    CAlu4,
+    CAlu5,
+    CAlu6,
+    CAlu7,
+    CAlu8,
+    CAlu9,
+}
+
+impl PhysicalLayer {
+    pub const LAST_LAYER: Self = Self::CAlu9;
+
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::NWell),
+            1 => Some(Self::PWell),
+            2 => Some(Self::NTie),
+            3 => Some(Self::PTie),
+            4 => Some(Self::NDif),
+            5 => Some(Self::PDif),
+            6 => Some(Self::NTrans),
+            7 => Some(Self::PTrans),
+            8 => Some(Self::NTransFast),
+            9 => Some(Self::PTransFast),
+            10 => Some(Self::NTransHvio),
+            11 => Some(Self::PTransHvio),
+            12 => Some(Self::Poly),
+            13 => Some(Self::Poly2),
+            14 => Some(Self::Alu1),
+            15 => Some(Self::Alu2),
+            16 => Some(Self::Alu3),
+            17 => Some(Self::Alu4),
+            18 => Some(Self::Alu5),
+            19 => Some(Self::Alu6),
+            20 => Some(Self::Alu7),
+            21 => Some(Self::Alu8),
+            22 => Some(Self::Alu9),
+            23 => Some(Self::TPoly),
+            24 => Some(Self::TPoly2),
+            25 => Some(Self::TAlu1),
+            26 => Some(Self::TAlu2),
+            27 => Some(Self::TAlu3),
+            28 => Some(Self::TAlu4),
+            29 => Some(Self::TAlu5),
+            30 => Some(Self::TAlu6),
+            31 => Some(Self::TAlu7),
+            32 => Some(Self::TAlu8),
+            33 => Some(Self::TAlu9),
+            34 => Some(Self::CAlu1),
+            35 => Some(Self::CAlu2),
+            36 => Some(Self::CAlu3),
+            37 => Some(Self::CAlu4),
+            38 => Some(Self::CAlu5),
+            39 => Some(Self::CAlu6),
+            40 => Some(Self::CAlu7),
+            41 => Some(Self::CAlu8),
+            42 => Some(Self::CAlu9),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalSegmentDirection {
     Left,
@@ -311,6 +417,16 @@ pub enum PhysicalSegmentDirection {
 }
 
 impl PhysicalSegmentDirection {
+    pub const fn from_code(code: char) -> Option<Self> {
+        match code {
+            'L' => Some(Self::Left),
+            'U' => Some(Self::Up),
+            'R' => Some(Self::Right),
+            'D' => Some(Self::Down),
+            _ => None,
+        }
+    }
+
     pub const fn code(self) -> char {
         match self {
             Self::Left => 'L',
@@ -351,6 +467,8 @@ pub enum PhysicalViaType {
 }
 
 impl PhysicalViaType {
+    pub const LAST_CONTACT: Self = Self::TurnVia9;
+
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             0 => Some(Self::Poly),
@@ -1208,8 +1326,8 @@ impl PhysicalDatabase {
 mod tests {
     use super::{
         AbutmentBox, PhysicalConnectorId, PhysicalDatabase, PhysicalError, PhysicalFigureMode,
-        PhysicalReferenceId, PhysicalSegmentDirection, PhysicalSegmentId, PhysicalTransformError,
-        PhysicalTransformation, PhysicalViaId, PhysicalViaType,
+        PhysicalLayer, PhysicalReferenceId, PhysicalSegmentDirection, PhysicalSegmentId,
+        PhysicalTransformError, PhysicalTransformation, PhysicalViaId, PhysicalViaType,
     };
 
     #[test]
@@ -1485,6 +1603,78 @@ mod tests {
             .create_instance(figure, "nor2", "u0", PhysicalTransformation::Identity, 1, 2)
             .unwrap();
         assert_ne!(replacement, instance);
+    }
+
+    #[test]
+    fn physical_layers_round_trip_all_alliance_codes() {
+        let layers = [
+            PhysicalLayer::NWell,
+            PhysicalLayer::PWell,
+            PhysicalLayer::NTie,
+            PhysicalLayer::PTie,
+            PhysicalLayer::NDif,
+            PhysicalLayer::PDif,
+            PhysicalLayer::NTrans,
+            PhysicalLayer::PTrans,
+            PhysicalLayer::NTransFast,
+            PhysicalLayer::PTransFast,
+            PhysicalLayer::NTransHvio,
+            PhysicalLayer::PTransHvio,
+            PhysicalLayer::Poly,
+            PhysicalLayer::Poly2,
+            PhysicalLayer::Alu1,
+            PhysicalLayer::Alu2,
+            PhysicalLayer::Alu3,
+            PhysicalLayer::Alu4,
+            PhysicalLayer::Alu5,
+            PhysicalLayer::Alu6,
+            PhysicalLayer::Alu7,
+            PhysicalLayer::Alu8,
+            PhysicalLayer::Alu9,
+            PhysicalLayer::TPoly,
+            PhysicalLayer::TPoly2,
+            PhysicalLayer::TAlu1,
+            PhysicalLayer::TAlu2,
+            PhysicalLayer::TAlu3,
+            PhysicalLayer::TAlu4,
+            PhysicalLayer::TAlu5,
+            PhysicalLayer::TAlu6,
+            PhysicalLayer::TAlu7,
+            PhysicalLayer::TAlu8,
+            PhysicalLayer::TAlu9,
+            PhysicalLayer::CAlu1,
+            PhysicalLayer::CAlu2,
+            PhysicalLayer::CAlu3,
+            PhysicalLayer::CAlu4,
+            PhysicalLayer::CAlu5,
+            PhysicalLayer::CAlu6,
+            PhysicalLayer::CAlu7,
+            PhysicalLayer::CAlu8,
+            PhysicalLayer::CAlu9,
+        ];
+
+        for (code, layer) in layers.into_iter().enumerate() {
+            let code = u8::try_from(code).unwrap();
+            assert_eq!(layer.code(), code);
+            assert_eq!(PhysicalLayer::from_code(code), Some(layer));
+        }
+        assert_eq!(PhysicalLayer::from_code(43), None);
+        assert_eq!(PhysicalLayer::from_code(u8::MAX), None);
+        assert_eq!(PhysicalLayer::LAST_LAYER.code(), 42);
+    }
+
+    #[test]
+    fn physical_segment_directions_round_trip_all_alliance_codes() {
+        for (direction, code) in [
+            (PhysicalSegmentDirection::Left, 'L'),
+            (PhysicalSegmentDirection::Up, 'U'),
+            (PhysicalSegmentDirection::Right, 'R'),
+            (PhysicalSegmentDirection::Down, 'D'),
+        ] {
+            assert_eq!(direction.code(), code);
+            assert_eq!(PhysicalSegmentDirection::from_code(code), Some(direction));
+        }
+        assert_eq!(PhysicalSegmentDirection::from_code('?'), None);
     }
 
     #[test]
@@ -1768,6 +1958,7 @@ mod tests {
             assert_eq!(PhysicalViaType::from_code(code as u8), Some(via_type));
         }
         assert_eq!(PhysicalViaType::from_code(25), None);
+        assert_eq!(PhysicalViaType::LAST_CONTACT.code(), 24);
     }
 
     #[test]
