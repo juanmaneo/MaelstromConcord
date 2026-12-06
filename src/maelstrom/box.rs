@@ -370,8 +370,8 @@ impl PartialEq for Box {
 #[cfg(test)]
 mod tests {
     use super::{Box, BoxError};
-    use crate::hurricane::Unit;
-    use crate::hurricane::point::Point;
+    use crate::maelstrom::Unit;
+    use crate::maelstrom::point::Point;
 
     fn coords(box_: &Box) -> (Unit, Unit, Unit, Unit) {
         (

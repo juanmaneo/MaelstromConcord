@@ -1,7 +1,8 @@
 # maelstrom-concord
 
 Rust reimplementation of the non-deprecated parts of the Alliance and Coriolis VLSI suites. The
-pinned Oracle versions are Alliance v5.1.1 and Coriolis v2.5.4.
+pinned Oracle versions are Alliance v5.1.1 and Coriolis v2.5.4. In this port, Alliance is named
+Concord and Coriolis's Hurricane is named Maelstrom.
 
 ## Project tasks
 

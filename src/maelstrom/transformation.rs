@@ -316,7 +316,7 @@ impl Transformation {
 #[cfg(test)]
 mod tests {
     use super::{Orientation as O, Transformation as T, TransformationError as E};
-    use crate::hurricane::{Unit, r#box::Box, point::Point};
+    use crate::maelstrom::{Unit, r#box::Box, point::Point};
 
     const ORIENTATIONS: [O; 8] = [O::Id, O::R1, O::R2, O::R3, O::Mx, O::Xr, O::My, O::Yr];
 

@@ -1223,7 +1223,7 @@ mod tests {
         BasicLayerId, CellId, DataBase, DatabaseError, LibraryId, Material, NetDirection, NetId,
         NetType, TechnologyId,
     };
-    use crate::hurricane::{Box, Unit, point::Point};
+    use crate::maelstrom::{Box, Unit, point::Point};
 
     #[test]
     fn creates_root_nested_libraries_and_cells_with_oracle_lookups() {
@@ -1351,7 +1351,7 @@ mod tests {
             Some(DatabaseError::InvalidLibrary)
         );
         assert_eq!(
-            first.set_abutment_box(second_cell, crate::hurricane::Box::empty()),
+            first.set_abutment_box(second_cell, crate::maelstrom::Box::empty()),
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(
@@ -2095,6 +2095,10 @@ mod tests {
         assert_eq!(database.get_nets(cell), Ok(vec![signal]));
         assert_eq!(database.get_net_name(signal), Ok("signal"));
         assert_eq!(database.get_net_cell(signal), Ok(cell));
+        assert_eq!(database.get_net_arity(signal), Ok(1));
+        assert_eq!(database.set_net_arity(signal, 3), Ok(()));
+        assert_eq!(database.get_net_arity(signal), Ok(3));
+        assert_eq!(database.set_net_arity(signal, 1), Ok(()));
         assert_eq!(database.is_net_global(signal), Ok(false));
         assert_eq!(database.is_net_external(signal), Ok(false));
         assert_eq!(database.is_net_automatic(signal), Ok(false));
@@ -2137,6 +2141,74 @@ mod tests {
         let recreated = database.create_net(cell, "signal").unwrap();
         assert_ne!(recreated, signal);
         assert_eq!(database.get_nets(cell), Ok(vec![recreated]));
+    }
+
+    #[test]
+    fn net_metadata_queries_propagate_invalid_and_destroyed_errors() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let cell = database.create_cell(root, "top").unwrap();
+        let net = database.create_net(cell, "signal").unwrap();
+        let invalid = NetId {
+            database: database.id,
+            index: 99,
+        };
+
+        assert_eq!(
+            database.get_net_aliases(invalid),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.has_net_alias(invalid, "signal"),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.get_net_bounding_box(invalid),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.is_net_deep(invalid),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.get_net_arity(invalid),
+            Err(DatabaseError::InvalidNet)
+        );
+        assert_eq!(
+            database.set_net_arity(invalid, 2),
+            Err(DatabaseError::InvalidNet)
+        );
+
+        database.nets[net.index].as_mut().unwrap().cell = CellId {
+            database: database.id,
+            index: 99,
+        };
+        assert_eq!(
+            database.get_net_aliases(net),
+            Err(DatabaseError::InvalidCell)
+        );
+        assert_eq!(
+            database.has_net_alias(net, "different"),
+            Err(DatabaseError::InvalidCell)
+        );
+        database.nets[net.index].as_mut().unwrap().cell = cell;
+
+        database.destroy().unwrap();
+        assert_eq!(database.get_net_aliases(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.has_net_alias(net, "signal"),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(
+            database.get_net_bounding_box(net),
+            Err(DatabaseError::Destroyed)
+        );
+        assert_eq!(database.is_net_deep(net), Err(DatabaseError::Destroyed));
+        assert_eq!(database.get_net_arity(net), Err(DatabaseError::Destroyed));
+        assert_eq!(
+            database.set_net_arity(net, 2),
+            Err(DatabaseError::Destroyed)
+        );
     }
 
     #[test]

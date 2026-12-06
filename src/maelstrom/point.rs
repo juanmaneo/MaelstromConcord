@@ -88,7 +88,7 @@ impl Point {
 #[cfg(test)]
 mod tests {
     use super::{Point, PointError};
-    use crate::hurricane::Unit;
+    use crate::maelstrom::Unit;
 
     #[test]
     fn constructors_accessors_and_mutators_match_hurricane() {
