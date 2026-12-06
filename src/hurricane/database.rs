@@ -230,6 +230,7 @@ struct BasicLayer {
 struct Net {
     cell: CellId,
     name: String,
+    arity: u32,
     is_global: bool,
     is_external: bool,
     is_automatic: bool,
@@ -467,6 +468,7 @@ impl DataBase {
         self.nets.push(Some(Net {
             cell: cell_id,
             name,
+            arity: 1,
             is_global: false,
             is_external: false,
             is_automatic: false,
@@ -620,6 +622,17 @@ impl DataBase {
     pub fn get_net_cell(&self, id: NetId) -> Result<CellId, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.net(id)?.cell)
+    }
+
+    pub fn get_net_arity(&self, id: NetId) -> Result<u32, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.net(id)?.arity)
+    }
+
+    pub fn set_net_arity(&mut self, id: NetId, arity: u32) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.net_mut(id)?.arity = arity;
+        Ok(())
     }
 
     pub fn is_net_global(&self, id: NetId) -> Result<bool, DatabaseError> {
