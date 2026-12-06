@@ -684,3 +684,841 @@ fn expression_not_predicate_matches_alliance_unary_and_binary_complements() {
     assert!(!or_ab.is_not_of(&nor_ac));
     assert!(!or_ab.is_not_of(&and_ab));
 }
+
+#[test]
+fn expression_polarization_matches_alliance_operator_table() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let not_a = Expression::unary(Operator::Not, a.clone()).unwrap();
+    let not_b = Expression::unary(Operator::Not, b.clone()).unwrap();
+    let cases = [
+        (
+            Operator::Or,
+            Polarity::Positive,
+            Operator::Or,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::Or,
+            Polarity::Negative,
+            Operator::And,
+            not_a.clone(),
+            not_b.clone(),
+        ),
+        (
+            Operator::And,
+            Polarity::Positive,
+            Operator::And,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::And,
+            Polarity::Negative,
+            Operator::Or,
+            not_a.clone(),
+            not_b.clone(),
+        ),
+        (
+            Operator::Xor,
+            Polarity::Positive,
+            Operator::Xor,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::Xor,
+            Polarity::Negative,
+            Operator::Nxor,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::Nor,
+            Polarity::Positive,
+            Operator::And,
+            not_a.clone(),
+            not_b.clone(),
+        ),
+        (
+            Operator::Nor,
+            Polarity::Negative,
+            Operator::Or,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::Nand,
+            Polarity::Positive,
+            Operator::Or,
+            not_a.clone(),
+            not_b.clone(),
+        ),
+        (
+            Operator::Nand,
+            Polarity::Negative,
+            Operator::And,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::Nxor,
+            Polarity::Positive,
+            Operator::Nxor,
+            a.clone(),
+            b.clone(),
+        ),
+        (
+            Operator::Nxor,
+            Polarity::Negative,
+            Operator::Xor,
+            a.clone(),
+            b.clone(),
+        ),
+    ];
+
+    for (source_operator, polarity, result_operator, first, second) in cases {
+        let source = Expression::binary(source_operator, a.clone(), b.clone())
+            .expect("boolean operator should accept two operands");
+        let expected = Expression::binary(result_operator, first, second)
+            .expect("polarized boolean operator should accept two operands");
+        assert_eq!(
+            source.polarize(polarity),
+            Ok(expected),
+            "{source_operator:?} should polarize as {polarity:?}"
+        );
+    }
+
+    assert_eq!(
+        a.polarize(Polarity::Positive),
+        Ok(Expression::atom("a")),
+        "positive atom should remain unchanged"
+    );
+    assert_eq!(
+        Expression::atom("a").polarize(Polarity::Negative),
+        Ok(not_a),
+        "negative atom should become a NOT expression"
+    );
+}
+
+#[test]
+fn expression_polarization_handles_unary_operators_and_errors() {
+    let a = Expression::atom("a");
+    let not_a = Expression::unary(Operator::Not, a.clone()).unwrap();
+    let stable_a = Expression::unary(Operator::Stable, a.clone()).unwrap();
+
+    assert_eq!(
+        not_a.polarize(Polarity::Positive),
+        Ok(not_a.clone()),
+        "positive NOT should invert the requested polarity of its operand"
+    );
+    assert_eq!(
+        not_a.polarize(Polarity::Negative),
+        Ok(a.clone()),
+        "negative NOT should cancel the negation"
+    );
+    assert_eq!(
+        stable_a.polarize(Polarity::Positive),
+        Ok(stable_a.clone()),
+        "positive unary temporal operator should keep its operator"
+    );
+    assert_eq!(
+        stable_a.polarize(Polarity::Negative),
+        Ok(Expression::unary(Operator::Not, stable_a).unwrap()),
+        "negative unary temporal operator should be wrapped in NOT"
+    );
+
+    let malformed_not = Expression::Operation {
+        operator: Operator::Not,
+        operands: Vec::new(),
+    };
+    assert_eq!(
+        malformed_not.polarize(Polarity::Positive),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Not,
+            expected: 1,
+            actual: 0,
+        }),
+        "malformed unary operator should report its arity"
+    );
+
+    let temporal_binary = Expression::binary(Operator::Au, a.clone(), Expression::atom("b"))
+        .expect("AU should accept two operands");
+    assert_eq!(
+        temporal_binary.polarize(Polarity::Positive),
+        Err(ExpressionError::UnsupportedPolarityOperator {
+            operator: Operator::Au,
+        }),
+        "binary temporal operators without an upstream mapping should be rejected"
+    );
+
+    let nested_temporal = Expression::unary(Operator::Stable, temporal_binary.clone()).unwrap();
+    assert_eq!(
+        nested_temporal.polarize(Polarity::Positive),
+        Err(ExpressionError::UnsupportedPolarityOperator {
+            operator: Operator::Au,
+        }),
+        "unary polarization should propagate unsupported child operators"
+    );
+
+    let nested_temporal =
+        Expression::binary(Operator::Or, temporal_binary, Expression::atom("c")).unwrap();
+    assert_eq!(
+        nested_temporal.polarize(Polarity::Positive),
+        Err(ExpressionError::UnsupportedPolarityOperator {
+            operator: Operator::Au,
+        }),
+        "binary polarization should propagate unsupported child operators"
+    );
+}
+
+#[test]
+fn expression_simplify_folds_boolean_literals_like_alliance() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+
+    // Identity folding: x OR 0 -> x, x AND 1 -> x, x XOR 0 -> x.
+    assert_eq!(
+        Expression::binary(Operator::Or, a.clone(), Expression::zero())
+            .unwrap()
+            .simplify(),
+        Ok(a.clone()),
+        "OR with zero keeps the other operand"
+    );
+    assert_eq!(
+        Expression::binary(Operator::And, a.clone(), Expression::one())
+            .unwrap()
+            .simplify(),
+        Ok(a.clone()),
+        "AND with one keeps the other operand"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Xor, a.clone(), Expression::zero())
+            .unwrap()
+            .simplify(),
+        Ok(a.clone()),
+        "XOR with zero keeps the other operand"
+    );
+
+    // Absorbing folding: x OR 1 -> 1, x AND 0 -> 0.
+    assert_eq!(
+        Expression::binary(Operator::Or, a.clone(), Expression::one())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::one()),
+        "OR with one collapses to one"
+    );
+    assert_eq!(
+        Expression::binary(Operator::And, a.clone(), Expression::zero())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::zero()),
+        "AND with zero collapses to zero"
+    );
+
+    // XOR with one negates the other operand.
+    assert_eq!(
+        Expression::binary(Operator::Xor, a.clone(), Expression::one())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::unary(Operator::Not, a.clone()).unwrap()),
+        "XOR with one negates the operand"
+    );
+
+    // N-ary folding: OR(0, 0, a) -> a, OR(0, 1) -> 1 (short-circuit collapse).
+    let nested_or = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![Expression::zero(), Expression::zero(), a.clone()],
+    };
+    assert_eq!(
+        nested_or.simplify(),
+        Ok(a.clone()),
+        "OR drops all zero operands"
+    );
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![Expression::zero(), Expression::one()],
+        }
+        .simplify(),
+        Ok(Expression::one()),
+        "OR collapses to one at the first absorbing literal"
+    );
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![Expression::zero(), Expression::zero()],
+        }
+        .simplify(),
+        Ok(Expression::zero()),
+        "empty OR after dropping all operands collapses to zero"
+    );
+
+    // Empty AND collapses to one.
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::And,
+            operands: Vec::new(),
+        }
+        .simplify(),
+        Ok(Expression::one()),
+        "empty AND collapses to one"
+    );
+
+    // N-ary XOR toggling parity: XOR(1, 1) -> 0, XOR(1, 1, 1) -> 1.
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Xor,
+            operands: vec![Expression::one(), Expression::one()],
+        }
+        .simplify(),
+        Ok(Expression::zero()),
+        "XOR(1, 1) collapses to zero"
+    );
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Xor,
+            operands: vec![Expression::one(), Expression::one(), Expression::one()],
+        }
+        .simplify(),
+        Ok(Expression::one()),
+        "XOR(1, 1, 1) collapses to one"
+    );
+
+    // Nested simplification: OR(a, AND(b, 1)) -> OR(a, b).
+    let nested = Expression::binary(
+        Operator::Or,
+        a.clone(),
+        Expression::binary(Operator::And, b.clone(), Expression::one()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        nested.simplify(),
+        Ok(Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap()),
+        "simplification recurses into nested operands"
+    );
+}
+
+#[test]
+fn expression_simplify_applies_de_morgan_and_double_negation_like_alliance() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+
+    // Negative operators map to their positive counterpart under NOT.
+    assert_eq!(
+        Expression::binary(Operator::Nor, a.clone(), b.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap()),
+        "NOR simplifies to OR (negative polarity maps to positive operator)"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Nand, a.clone(), b.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::And, a.clone(), b.clone()).unwrap()),
+        "NAND simplifies to AND"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Nxor, a.clone(), b.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Xor, a.clone(), b.clone()).unwrap()),
+        "NXOR simplifies to XOR"
+    );
+
+    // NOT(NOT(a)) -> a.
+    let double_not = Expression::unary(
+        Operator::Not,
+        Expression::unary(Operator::Not, a.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        double_not.simplify(),
+        Ok(a.clone()),
+        "double negation is removed"
+    );
+
+    // NOT(OR(a, b)) -> NOR(a, b).
+    let or_ab = Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap();
+    assert_eq!(
+        Expression::unary(Operator::Not, or_ab.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Nor, a.clone(), b.clone()).unwrap()),
+        "NOT of OR becomes NOR"
+    );
+
+    // NOT(OR(0, a)) -> NOT(a): inner OR collapses first.
+    assert_eq!(
+        Expression::unary(
+            Operator::Not,
+            Expression::binary(Operator::Or, Expression::zero(), a.clone()).unwrap(),
+        )
+        .unwrap()
+        .simplify(),
+        Ok(Expression::unary(Operator::Not, a.clone()).unwrap()),
+        "NOT of OR(0, a) becomes NOT(a)"
+    );
+
+    // Negative operator with absorbing literal: NOR(1, a) -> 0.
+    assert_eq!(
+        Expression::binary(Operator::Nor, Expression::one(), a.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::zero()),
+        "NOR with one collapses to zero"
+    );
+
+    // Negative operator with identity literal: NAND(0, a) -> 1.
+    assert_eq!(
+        Expression::binary(Operator::Nand, Expression::zero(), a.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::one()),
+        "NAND with zero collapses to one"
+    );
+
+    // NXOR(1, 1) -> 1.
+    assert_eq!(
+        Expression::binary(Operator::Nxor, Expression::one(), Expression::one())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::one()),
+        "NXOR(1, 1) collapses to one"
+    );
+}
+
+#[test]
+fn expression_simplify_preserves_unary_and_temporal_operators() {
+    let a = Expression::atom("a");
+
+    assert_eq!(
+        Expression::unary(Operator::Stable, a.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::unary(Operator::Stable, a.clone()).unwrap()),
+        "unary operators keep their operator and simplified operand"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Not, Expression::zero())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::one()),
+        "NOT of zero becomes one"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Not, Expression::one())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::zero()),
+        "NOT of one becomes zero"
+    );
+
+    // Temporal binary operators have no folding table; operands are simplified in place.
+    let au_ab = Expression::binary(Operator::Au, a.clone(), Expression::atom("b")).unwrap();
+    assert_eq!(
+        au_ab.simplify(),
+        Ok(au_ab.clone()),
+        "AU keeps its operator and operands"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Eu, Expression::one(), Expression::zero())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Eu, Expression::one(), Expression::zero()).unwrap()),
+        "EU keeps literal operands"
+    );
+}
+
+#[test]
+fn expression_simplify_reports_malformed_arity() {
+    let malformed_not = Expression::Operation {
+        operator: Operator::Not,
+        operands: Vec::new(),
+    };
+    assert_eq!(
+        malformed_not.simplify(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Not,
+            expected: 1,
+            actual: 0,
+        }),
+        "malformed NOT reports its arity"
+    );
+
+    let malformed_stable = Expression::Operation {
+        operator: Operator::Stable,
+        operands: Vec::new(),
+    };
+    assert_eq!(
+        malformed_stable.simplify(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Stable,
+            expected: 1,
+            actual: 0,
+        }),
+        "malformed unary operator reports its arity"
+    );
+
+    let empty_au = Expression::Operation {
+        operator: Operator::Au,
+        operands: Vec::new(),
+    };
+    assert_eq!(
+        empty_au.simplify(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Au,
+            expected: 2,
+            actual: 0,
+        }),
+        "empty binary temporal operator reports its arity"
+    );
+}
+
+#[test]
+fn expression_simplify_keeps_non_literal_atoms() {
+    let a = Expression::atom("a");
+    let dc = Expression::dont_care();
+    let z = Expression::tristate();
+
+    assert_eq!(
+        Expression::binary(Operator::Or, a.clone(), dc.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Or, a.clone(), dc.clone()).unwrap()),
+        "don't-care atoms are kept"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Or, a.clone(), z.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Or, a.clone(), z.clone()).unwrap()),
+        "tristate atoms are kept"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Or, dc.clone(), z.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::binary(Operator::Or, dc.clone(), z.clone()).unwrap()),
+        "special atoms without literals are kept"
+    );
+}
+
+#[test]
+fn expression_develop_xor_expands_xor_and_nxor_like_alliance() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+
+    assert_eq!(
+        a.develop_xor(),
+        Ok(a.clone()),
+        "atoms develop to themselves"
+    );
+
+    let not_a = Expression::unary(Operator::Not, a.clone()).unwrap();
+    let not_b = Expression::unary(Operator::Not, b.clone()).unwrap();
+    let expected_xor = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, not_a.clone(), b.clone()).unwrap(),
+        Expression::binary(Operator::And, a.clone(), not_b.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::binary(Operator::Xor, a.clone(), b.clone())
+            .unwrap()
+            .develop_xor(),
+        Ok(expected_xor),
+        "XOR develops into its OR/AND expansion"
+    );
+
+    let expected_nxor = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, not_a.clone(), not_b.clone()).unwrap(),
+        Expression::binary(Operator::And, a.clone(), b.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Expression::binary(Operator::Nxor, a.clone(), b.clone())
+            .unwrap()
+            .develop_xor(),
+        Ok(expected_nxor),
+        "NXOR develops into its OR/AND expansion"
+    );
+
+    let not_a_second = Expression::unary(Operator::Not, a.clone()).unwrap();
+    assert_eq!(
+        Expression::xor_binary(Operator::Xor, Expression::zero(), a.clone())
+            .unwrap()
+            .develop_xor(),
+        Ok(Expression::binary(
+            Operator::Or,
+            Expression::binary(Operator::And, Expression::one(), a.clone()).unwrap(),
+            Expression::binary(Operator::And, Expression::zero(), not_a_second).unwrap(),
+        )
+        .unwrap()),
+        "literal operands fold during development instead of gaining NOT wrappers"
+    );
+}
+
+#[test]
+fn expression_develop_xor_folds_left_and_rebuilds_other_operators() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let c = Expression::atom("c");
+
+    let not_a = Expression::unary(Operator::Not, a.clone()).unwrap();
+    let not_b = Expression::unary(Operator::Not, b.clone()).unwrap();
+    let and_left = Expression::binary(Operator::And, not_a, b.clone()).unwrap();
+    let and_right = Expression::binary(Operator::And, a.clone(), not_b).unwrap();
+    let developed_pair =
+        Expression::binary(Operator::Or, and_left.clone(), and_right.clone()).unwrap();
+
+    let not_pair = Expression::binary(Operator::Nor, and_left, and_right).unwrap();
+    let not_c = Expression::unary(Operator::Not, c.clone()).unwrap();
+    let expected_fold = Expression::binary(
+        Operator::Or,
+        Expression::binary(Operator::And, not_pair, c.clone()).unwrap(),
+        Expression::binary(Operator::And, developed_pair.clone(), not_c).unwrap(),
+    )
+    .unwrap();
+
+    let three = Expression::Operation {
+        operator: Operator::Xor,
+        operands: vec![a.clone(), b.clone(), c.clone()],
+    };
+    assert_eq!(
+        three.develop_xor(),
+        Ok(expected_fold.clone()),
+        "three-operand XOR folds left-associatively"
+    );
+
+    let nested = Expression::binary(Operator::Xor, developed_pair.clone(), c.clone()).unwrap();
+    assert_eq!(
+        nested.develop_xor(),
+        Ok(expected_fold.clone()),
+        "nested XOR develops its operands before folding"
+    );
+
+    let plain = Expression::binary(Operator::Or, developed_pair.clone(), c.clone()).unwrap();
+    assert_eq!(
+        plain.develop_xor(),
+        Ok(plain.clone()),
+        "operators without XOR rebuild through their developed operands"
+    );
+
+    let nested_in_or = Expression::binary(
+        Operator::Or,
+        Expression::xor_binary(Operator::Xor, a.clone(), b.clone()).unwrap(),
+        c.clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        nested_in_or.develop_xor(),
+        Ok(Expression::binary(Operator::Or, developed_pair, c.clone()).unwrap()),
+        "XOR nested under another operator is developed in place"
+    );
+}
+
+#[test]
+fn expression_develop_xor_reports_insufficient_xor_operands() {
+    let single = Expression::Operation {
+        operator: Operator::Xor,
+        operands: vec![Expression::atom("a")],
+    };
+    assert_eq!(
+        single.develop_xor(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Xor,
+            expected: 2,
+            actual: 1,
+        }),
+        "XOR with one operand reports its arity"
+    );
+
+    let empty = Expression::Operation {
+        operator: Operator::Nxor,
+        operands: Vec::new(),
+    };
+    assert_eq!(
+        empty.develop_xor(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Nxor,
+            expected: 2,
+            actual: 0,
+        }),
+        "NXOR with no operands reports its arity"
+    );
+}
+
+#[test]
+fn expression_unflatten_nests_positive_binary_operators() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let c = Expression::atom("c");
+    let d = Expression::atom("d");
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+        .unflatten(),
+        Expression::binary(
+            Operator::Or,
+            a.clone(),
+            Expression::binary(Operator::Or, b.clone(), c.clone()).unwrap(),
+        )
+        .unwrap(),
+        "three-operand OR nests its tail"
+    );
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![a.clone(), b.clone(), c.clone(), d.clone()],
+        }
+        .unflatten(),
+        Expression::binary(
+            Operator::Or,
+            a.clone(),
+            Expression::binary(
+                Operator::Or,
+                b.clone(),
+                Expression::binary(Operator::Or, c.clone(), d.clone()).unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap(),
+        "four-operand OR nests right-associatively"
+    );
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::And,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+        .unflatten(),
+        Expression::binary(
+            Operator::And,
+            a.clone(),
+            Expression::binary(Operator::And, b.clone(), c.clone()).unwrap(),
+        )
+        .unwrap(),
+        "AND nests like OR"
+    );
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Au,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+        .unflatten(),
+        Expression::binary(
+            Operator::Au,
+            a.clone(),
+            Expression::binary(Operator::Au, b.clone(), c.clone()).unwrap(),
+        )
+        .unwrap(),
+        "temporal binary operators nest like boolean ones"
+    );
+
+    let two = Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap();
+    assert_eq!(two.unflatten(), two, "two operands stay unchanged");
+
+    let single = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![a.clone()],
+    };
+    assert_eq!(
+        single.unflatten(),
+        single,
+        "a single operand stays unchanged"
+    );
+
+    let malformed_not = Expression::Operation {
+        operator: Operator::Not,
+        operands: vec![a.clone(), b.clone(), c.clone()],
+    };
+    assert_eq!(
+        malformed_not.unflatten(),
+        malformed_not,
+        "unary operators keep their operands unchanged"
+    );
+
+    let nested = Expression::binary(
+        Operator::Or,
+        a.clone(),
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![b.clone(), c.clone(), d.clone()],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        nested.unflatten(),
+        Expression::binary(
+            Operator::Or,
+            a.clone(),
+            Expression::binary(
+                Operator::Or,
+                b.clone(),
+                Expression::binary(Operator::Or, c.clone(), d.clone()).unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap(),
+        "unflattening recurses into operands"
+    );
+}
+
+#[test]
+fn expression_unflatten_wraps_negative_binary_operators_in_not() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let c = Expression::atom("c");
+
+    let expected_not_of = |operator: Operator, a: &Expression, b: &Expression, c: &Expression| {
+        Expression::unary(
+            Operator::Not,
+            Expression::binary(
+                operator,
+                a.clone(),
+                Expression::binary(operator, b.clone(), c.clone()).unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Nor,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+        .unflatten(),
+        expected_not_of(Operator::Or, &a, &b, &c),
+        "NOR unflattens to NOT of OR, whose operands still nest"
+    );
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Nand,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+        .unflatten(),
+        expected_not_of(Operator::And, &a, &b, &c),
+        "NAND unflattens to NOT of AND"
+    );
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Nxor,
+            operands: vec![a.clone(), b.clone(), c.clone()],
+        }
+        .unflatten(),
+        expected_not_of(Operator::Xor, &a, &b, &c),
+        "NXOR unflattens to NOT of XOR"
+    );
+}

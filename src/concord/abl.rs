@@ -293,6 +293,9 @@ pub enum ExpressionError {
     InvalidXorOperator {
         operator: Operator,
     },
+    UnsupportedPolarityOperator {
+        operator: Operator,
+    },
 }
 
 impl Expression {
@@ -523,6 +526,275 @@ impl Expression {
         }
     }
 
+    /// Rewrites an expression into the requested polarity, pushing negation through boolean
+    /// operators where Alliance defines a corresponding operator mapping.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] for malformed operations and
+    /// [`ExpressionError::UnsupportedPolarityOperator`] for binary temporal operators.
+    pub fn polarize(&self, polarity: Polarity) -> Result<Self, ExpressionError> {
+        match self {
+            Self::Atom(_) => Ok(match polarity {
+                Polarity::Positive => self.clone(),
+                Polarity::Negative => Self::optimized_not(self.clone()),
+            }),
+            Self::Operation { operator, operands } => match operator {
+                Operator::Not => {
+                    if operands.len() != 1 {
+                        return Err(ExpressionError::WrongArity {
+                            operator: *operator,
+                            expected: 1,
+                            actual: operands.len(),
+                        });
+                    }
+
+                    operands[0].polarize(match polarity {
+                        Polarity::Positive => Polarity::Negative,
+                        Polarity::Negative => Polarity::Positive,
+                    })
+                }
+                Operator::Stable
+                | Operator::Af
+                | Operator::Ag
+                | Operator::Ax
+                | Operator::Ef
+                | Operator::Eg
+                | Operator::Ex => {
+                    if operands.len() != 1 {
+                        return Err(ExpressionError::WrongArity {
+                            operator: *operator,
+                            expected: 1,
+                            actual: operands.len(),
+                        });
+                    }
+
+                    let positive = Self::Operation {
+                        operator: *operator,
+                        operands: vec![operands[0].polarize(Polarity::Positive)?],
+                    };
+                    Ok(match polarity {
+                        Polarity::Positive => positive,
+                        Polarity::Negative => Self::optimized_not(positive),
+                    })
+                }
+                Operator::Au | Operator::Eu => {
+                    if operands.len() != 2 {
+                        return Err(ExpressionError::WrongArity {
+                            operator: *operator,
+                            expected: 2,
+                            actual: operands.len(),
+                        });
+                    }
+                    Err(ExpressionError::UnsupportedPolarityOperator {
+                        operator: *operator,
+                    })
+                }
+                Operator::Or
+                | Operator::And
+                | Operator::Xor
+                | Operator::Nor
+                | Operator::Nand
+                | Operator::Nxor => {
+                    if operands.len() < 2 {
+                        return Err(ExpressionError::WrongArity {
+                            operator: *operator,
+                            expected: 2,
+                            actual: operands.len(),
+                        });
+                    }
+
+                    let (result_operator, operand_polarity) = match (*operator, polarity) {
+                        (Operator::Or, Polarity::Positive) => (Operator::Or, Polarity::Positive),
+                        (Operator::Or, Polarity::Negative) => (Operator::And, Polarity::Negative),
+                        (Operator::And, Polarity::Positive) => (Operator::And, Polarity::Positive),
+                        (Operator::And, Polarity::Negative) => (Operator::Or, Polarity::Negative),
+                        (Operator::Xor, Polarity::Positive) => (Operator::Xor, Polarity::Positive),
+                        (Operator::Xor, Polarity::Negative) => (Operator::Nxor, Polarity::Positive),
+                        (Operator::Nor, Polarity::Positive) => (Operator::And, Polarity::Negative),
+                        (Operator::Nor, Polarity::Negative) => (Operator::Or, Polarity::Positive),
+                        (Operator::Nand, Polarity::Positive) => (Operator::Or, Polarity::Negative),
+                        (Operator::Nand, Polarity::Negative) => (Operator::And, Polarity::Positive),
+                        (Operator::Nxor, Polarity::Positive) => {
+                            (Operator::Nxor, Polarity::Positive)
+                        }
+                        (Operator::Nxor, Polarity::Negative) => (Operator::Xor, Polarity::Positive),
+                        _ => unreachable!("all boolean operators are handled"),
+                    };
+
+                    let polarized_operands = operands
+                        .iter()
+                        .map(|operand| operand.polarize(operand_polarity))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Self::Operation {
+                        operator: result_operator,
+                        operands: polarized_operands,
+                    })
+                }
+            },
+        }
+    }
+
+    /// Recursively folds Boolean literals and simplifies negation in an ABL expression.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] when a unary or temporal operation is malformed.
+    pub fn simplify(&self) -> Result<Self, ExpressionError> {
+        let Self::Operation { operator, operands } = self else {
+            return Ok(self.clone());
+        };
+
+        let boolean_operator = matches!(
+            operator,
+            Operator::Or
+                | Operator::And
+                | Operator::Xor
+                | Operator::Nor
+                | Operator::Nand
+                | Operator::Nxor
+        );
+        if !boolean_operator {
+            let expected = operator
+                .arity()
+                .expect("all ABL operators have a fixed arity");
+            if operands.len() != expected {
+                return Err(ExpressionError::WrongArity {
+                    operator: *operator,
+                    expected,
+                    actual: operands.len(),
+                });
+            }
+        }
+
+        let simplified_operands = operands
+            .iter()
+            .map(Self::simplify)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        match operator {
+            Operator::Not => Ok(Self::optimized_not(simplified_operands[0].clone())),
+            Operator::Stable
+            | Operator::Af
+            | Operator::Ag
+            | Operator::Ax
+            | Operator::Ef
+            | Operator::Eg
+            | Operator::Ex
+            | Operator::Au
+            | Operator::Eu => Ok(Self::Operation {
+                operator: *operator,
+                operands: simplified_operands,
+            }),
+            Operator::Or | Operator::Nor => {
+                let (result, collapsed) = Self::fold_or(&simplified_operands);
+                Ok(if *operator == Operator::Nor && collapsed {
+                    Self::optimized_not(result)
+                } else {
+                    result
+                })
+            }
+            Operator::And | Operator::Nand => {
+                let (result, collapsed) = Self::fold_and(&simplified_operands);
+                Ok(if *operator == Operator::Nand && collapsed {
+                    Self::optimized_not(result)
+                } else {
+                    result
+                })
+            }
+            Operator::Xor | Operator::Nxor => {
+                let (result, collapsed) = Self::fold_xor(&simplified_operands);
+                Ok(if *operator == Operator::Nxor && collapsed {
+                    Self::optimized_not(result)
+                } else {
+                    result
+                })
+            }
+        }
+    }
+
+    fn fold_or(operands: &[Self]) -> (Self, bool) {
+        let mut kept = Vec::new();
+        for operand in operands {
+            match operand {
+                Self::Atom(atom) if atom == "'1'" => return (Self::one(), true),
+                Self::Atom(atom) if atom == "'0'" => {}
+                _ => kept.push(operand.clone()),
+            }
+        }
+
+        match kept.len() {
+            0 => (Self::zero(), true),
+            1 => (kept.pop().expect("one operand remains"), true),
+            _ => (
+                Self::Operation {
+                    operator: Operator::Or,
+                    operands: kept,
+                },
+                false,
+            ),
+        }
+    }
+
+    fn fold_and(operands: &[Self]) -> (Self, bool) {
+        let mut kept = Vec::new();
+        for operand in operands {
+            match operand {
+                Self::Atom(atom) if atom == "'0'" => return (Self::zero(), true),
+                Self::Atom(atom) if atom == "'1'" => {}
+                _ => kept.push(operand.clone()),
+            }
+        }
+
+        match kept.len() {
+            0 => (Self::one(), true),
+            1 => (kept.pop().expect("one operand remains"), true),
+            _ => (
+                Self::Operation {
+                    operator: Operator::And,
+                    operands: kept,
+                },
+                false,
+            ),
+        }
+    }
+
+    fn fold_xor(operands: &[Self]) -> (Self, bool) {
+        let mut kept = Vec::new();
+        let mut negate = false;
+        for operand in operands {
+            match operand {
+                Self::Atom(atom) if atom == "'0'" => {}
+                Self::Atom(atom) if atom == "'1'" => negate = !negate,
+                _ => kept.push(operand.clone()),
+            }
+        }
+
+        let result = match kept.len() {
+            0 => Self::zero(),
+            1 => kept.pop().expect("one operand remains"),
+            _ => Self::Operation {
+                operator: Operator::Xor,
+                operands: kept,
+            },
+        };
+        let collapsed = !matches!(
+            result,
+            Self::Operation {
+                operator: Operator::Xor,
+                ..
+            }
+        );
+        (
+            if negate {
+                Self::optimized_not(result)
+            } else {
+                result
+            },
+            collapsed,
+        )
+    }
+
     pub const fn operator(&self) -> Option<Operator> {
         match self {
             Self::Atom(_) => None,
@@ -626,13 +898,11 @@ impl Expression {
                             operator: nested_operator,
                             operands: nested_operands,
                         } = &flat
+                            && *nested_operator == *operator
+                            && nested_operator.polarity() == Polarity::Positive
                         {
-                            if *nested_operator == *operator
-                                && nested_operator.polarity() == Polarity::Positive
-                            {
-                                new_operands.extend(nested_operands.iter().cloned());
-                                continue;
-                            }
+                            new_operands.extend(nested_operands.iter().cloned());
+                            continue;
                         }
                         new_operands.push(flat);
                     }
@@ -648,6 +918,98 @@ impl Expression {
                     }
                 }
             }
+        }
+    }
+
+    /// Develops XOR and NXOR operators into equivalent OR/AND expression trees.
+    ///
+    /// Each operand is developed first and the operands are folded
+    /// left-associatively with [`Expression::optimized_xor_binary`]. Other
+    /// operators are rebuilt with their operands developed recursively.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] when an XOR or NXOR operation has
+    /// fewer than two operands.
+    pub fn develop_xor(&self) -> Result<Self, ExpressionError> {
+        match self {
+            Self::Atom(_) => Ok(self.clone()),
+            Self::Operation { operator, operands } => {
+                if matches!(operator, Operator::Xor | Operator::Nxor) {
+                    if operands.len() < 2 {
+                        return Err(ExpressionError::WrongArity {
+                            operator: *operator,
+                            expected: 2,
+                            actual: operands.len(),
+                        });
+                    }
+
+                    let mut developed = operands[0].develop_xor()?;
+                    for operand in &operands[1..] {
+                        developed = Self::optimized_xor_binary(
+                            *operator,
+                            developed,
+                            operand.develop_xor()?,
+                        )?;
+                    }
+                    Ok(developed)
+                } else {
+                    Ok(Self::Operation {
+                        operator: *operator,
+                        operands: operands
+                            .iter()
+                            .map(|operand| operand.develop_xor())
+                            .collect::<Result<Vec<_>, _>>()?,
+                    })
+                }
+            }
+        }
+    }
+
+    /// Rebuilds flattened n-ary binary operators as right-associated trees.
+    ///
+    /// A positive binary operator with more than two operands keeps its first
+    /// operand and nests the remaining ones under the same operator, so
+    /// `Or(a, b, c, d)` becomes `Or(a, Or(b, Or(c, d)))`. A negative binary
+    /// operator is swapped to its positive counterpart and wrapped in NOT
+    /// before its operands are processed. Every operand is unflattened
+    /// recursively, mirroring Alliance's `unflatablexpr` traversal order.
+    pub fn unflatten(&self) -> Self {
+        let (operator, operands) = match self {
+            Self::Atom(_) => return self.clone(),
+            Self::Operation { operator, operands } => (*operator, operands.as_slice()),
+        };
+
+        let mut result_operator = operator;
+        let mut result_operands = operands.to_vec();
+
+        if operator.is_binary() && operands.len() > 2 {
+            match operator.polarity() {
+                Polarity::Negative => {
+                    if let Some(negated) = operator.not_operator() {
+                        result_operator = Operator::Not;
+                        result_operands = vec![Self::Operation {
+                            operator: negated,
+                            operands: operands.to_vec(),
+                        }];
+                    }
+                }
+                Polarity::Positive => {
+                    let nested = Self::Operation {
+                        operator,
+                        operands: result_operands.split_off(1),
+                    };
+                    result_operands.push(nested);
+                }
+            }
+        }
+
+        Self::Operation {
+            operator: result_operator,
+            operands: result_operands
+                .iter()
+                .map(|operand| operand.unflatten())
+                .collect(),
         }
     }
 
@@ -685,7 +1047,7 @@ impl Expression {
                         result.push_str(" , ");
                     }
                 }
-                result.push_str(")");
+                result.push(')');
                 result
             }
         }
