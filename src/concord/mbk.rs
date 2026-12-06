@@ -25,6 +25,13 @@ pub struct PhysicalReferenceId {
     index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PhysicalViaId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalFigureMode {
     All,
@@ -89,6 +96,98 @@ impl PhysicalTransformation {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicalViaType {
+    Poly,
+    DiffusionN,
+    DiffusionP,
+    BodyN,
+    BodyP,
+    Via,
+    Via2,
+    Via3,
+    Via4,
+    Via5,
+    Via6,
+    Via7,
+    Via8,
+    Poly2,
+    TransistorFloodFillN,
+    TransistorFloodFillP,
+    TurnVia1,
+    TurnVia2,
+    TurnVia3,
+    TurnVia4,
+    TurnVia5,
+    TurnVia6,
+    TurnVia7,
+    TurnVia8,
+    TurnVia9,
+}
+
+impl PhysicalViaType {
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Poly),
+            1 => Some(Self::DiffusionN),
+            2 => Some(Self::DiffusionP),
+            3 => Some(Self::BodyN),
+            4 => Some(Self::BodyP),
+            5 => Some(Self::Via),
+            6 => Some(Self::Via2),
+            7 => Some(Self::Via3),
+            8 => Some(Self::Via4),
+            9 => Some(Self::Via5),
+            10 => Some(Self::Via6),
+            11 => Some(Self::Via7),
+            12 => Some(Self::Via8),
+            13 => Some(Self::Poly2),
+            14 => Some(Self::TransistorFloodFillN),
+            15 => Some(Self::TransistorFloodFillP),
+            16 => Some(Self::TurnVia1),
+            17 => Some(Self::TurnVia2),
+            18 => Some(Self::TurnVia3),
+            19 => Some(Self::TurnVia4),
+            20 => Some(Self::TurnVia5),
+            21 => Some(Self::TurnVia6),
+            22 => Some(Self::TurnVia7),
+            23 => Some(Self::TurnVia8),
+            24 => Some(Self::TurnVia9),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Poly => 0,
+            Self::DiffusionN => 1,
+            Self::DiffusionP => 2,
+            Self::BodyN => 3,
+            Self::BodyP => 4,
+            Self::Via => 5,
+            Self::Via2 => 6,
+            Self::Via3 => 7,
+            Self::Via4 => 8,
+            Self::Via5 => 9,
+            Self::Via6 => 10,
+            Self::Via7 => 11,
+            Self::Via8 => 12,
+            Self::Poly2 => 13,
+            Self::TransistorFloodFillN => 14,
+            Self::TransistorFloodFillP => 15,
+            Self::TurnVia1 => 16,
+            Self::TurnVia2 => 17,
+            Self::TurnVia3 => 18,
+            Self::TurnVia4 => 19,
+            Self::TurnVia5 => 20,
+            Self::TurnVia6 => 21,
+            Self::TurnVia7 => 22,
+            Self::TurnVia8 => 23,
+            Self::TurnVia9 => 24,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AbutmentBox {
     x1: PhysicalUnit,
@@ -132,6 +231,7 @@ pub struct PhysicalFigure {
     instances: Vec<Option<PhysicalInstance>>,
     instance_names: HashMap<String, usize>,
     references: Vec<Option<PhysicalReference>>,
+    vias: Vec<Option<PhysicalVia>>,
 }
 
 impl PhysicalFigure {
@@ -205,6 +305,42 @@ impl PhysicalReference {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalVia {
+    via_type: PhysicalViaType,
+    name: Option<String>,
+    x: PhysicalUnit,
+    y: PhysicalUnit,
+    dx: PhysicalUnit,
+    dy: PhysicalUnit,
+}
+
+impl PhysicalVia {
+    pub const fn get_type(&self) -> PhysicalViaType {
+        self.via_type
+    }
+
+    pub fn get_name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub const fn get_x(&self) -> PhysicalUnit {
+        self.x
+    }
+
+    pub const fn get_y(&self) -> PhysicalUnit {
+        self.y
+    }
+
+    pub const fn get_dx(&self) -> PhysicalUnit {
+        self.dx
+    }
+
+    pub const fn get_dy(&self) -> PhysicalUnit {
+        self.dy
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhysicalError {
     EmptyName,
@@ -214,6 +350,7 @@ pub enum PhysicalError {
     InvalidFigure,
     InvalidInstance,
     InvalidReference,
+    InvalidVia,
 }
 
 #[derive(Debug)]
@@ -258,6 +395,7 @@ impl PhysicalDatabase {
             instances: Vec::new(),
             instance_names: HashMap::new(),
             references: Vec::new(),
+            vias: Vec::new(),
         }));
         self.figure_names.insert(name, index);
         Ok(PhysicalFigureId {
@@ -341,6 +479,58 @@ impl PhysicalDatabase {
         } else {
             Ok(false)
         }
+    }
+
+    pub fn create_via(
+        &mut self,
+        figure_id: PhysicalFigureId,
+        via_type: PhysicalViaType,
+        x: PhysicalUnit,
+        y: PhysicalUnit,
+        dx: PhysicalUnit,
+        dy: PhysicalUnit,
+        name: Option<String>,
+    ) -> Result<PhysicalViaId, PhysicalError> {
+        let figure = self.get_figure_mut(figure_id)?;
+        let index = figure.vias.len();
+        figure.vias.push(Some(PhysicalVia {
+            via_type,
+            name,
+            x,
+            y,
+            dx,
+            dy,
+        }));
+        Ok(PhysicalViaId {
+            database: self.id,
+            figure_index: figure_id.index,
+            index,
+        })
+    }
+
+    pub fn get_via(&self, id: PhysicalViaId) -> Result<&PhysicalVia, PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidVia);
+        }
+        self.figures
+            .get(id.figure_index)
+            .and_then(Option::as_ref)
+            .and_then(|figure| figure.vias.get(id.index))
+            .and_then(Option::as_ref)
+            .ok_or(PhysicalError::InvalidVia)
+    }
+
+    pub fn delete_via(&mut self, id: PhysicalViaId) -> Result<(), PhysicalError> {
+        if id.database != self.id {
+            return Err(PhysicalError::InvalidVia);
+        }
+        self.figures
+            .get_mut(id.figure_index)
+            .and_then(Option::as_mut)
+            .and_then(|figure| figure.vias.get_mut(id.index))
+            .and_then(Option::take)
+            .ok_or(PhysicalError::InvalidVia)?;
+        Ok(())
     }
 
     pub fn create_reference(
@@ -491,7 +681,7 @@ impl PhysicalDatabase {
 mod tests {
     use super::{
         AbutmentBox, PhysicalDatabase, PhysicalError, PhysicalFigureMode, PhysicalReferenceId,
-        PhysicalTransformation,
+        PhysicalTransformation, PhysicalViaId, PhysicalViaType,
     };
 
     #[test]
@@ -959,6 +1149,147 @@ mod tests {
         assert_eq!(
             first_database.delete_reference(reference),
             Err(PhysicalError::InvalidReference)
+        );
+    }
+
+    #[test]
+    fn physical_via_types_round_trip_all_upstream_codes() {
+        let types = [
+            PhysicalViaType::Poly,
+            PhysicalViaType::DiffusionN,
+            PhysicalViaType::DiffusionP,
+            PhysicalViaType::BodyN,
+            PhysicalViaType::BodyP,
+            PhysicalViaType::Via,
+            PhysicalViaType::Via2,
+            PhysicalViaType::Via3,
+            PhysicalViaType::Via4,
+            PhysicalViaType::Via5,
+            PhysicalViaType::Via6,
+            PhysicalViaType::Via7,
+            PhysicalViaType::Via8,
+            PhysicalViaType::Poly2,
+            PhysicalViaType::TransistorFloodFillN,
+            PhysicalViaType::TransistorFloodFillP,
+            PhysicalViaType::TurnVia1,
+            PhysicalViaType::TurnVia2,
+            PhysicalViaType::TurnVia3,
+            PhysicalViaType::TurnVia4,
+            PhysicalViaType::TurnVia5,
+            PhysicalViaType::TurnVia6,
+            PhysicalViaType::TurnVia7,
+            PhysicalViaType::TurnVia8,
+            PhysicalViaType::TurnVia9,
+        ];
+        for (code, via_type) in types.into_iter().enumerate() {
+            assert_eq!(via_type.code(), code as u8);
+            assert_eq!(PhysicalViaType::from_code(code as u8), Some(via_type));
+        }
+        assert_eq!(PhysicalViaType::from_code(25), None);
+    }
+
+    #[test]
+    fn physical_vias_preserve_optional_names_and_signed_geometry() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("top").unwrap();
+        let other_figure = database.create_figure("other").unwrap();
+
+        let named = database
+            .create_via(
+                figure,
+                PhysicalViaType::Via3,
+                -12,
+                34,
+                -56,
+                78,
+                Some("contact".to_owned()),
+            )
+            .unwrap();
+        let via = database.get_via(named).unwrap();
+        assert_eq!(via.get_type(), PhysicalViaType::Via3);
+        assert_eq!(via.get_name(), Some("contact"));
+        assert_eq!(via.get_x(), -12);
+        assert_eq!(via.get_y(), 34);
+        assert_eq!(via.get_dx(), -56);
+        assert_eq!(via.get_dy(), 78);
+
+        let unnamed = database
+            .create_via(figure, PhysicalViaType::TurnVia9, 1, 2, 3, 4, None)
+            .unwrap();
+        assert_eq!(database.get_via(unnamed).unwrap().get_name(), None);
+        let other = database
+            .create_via(
+                other_figure,
+                PhysicalViaType::Poly,
+                0,
+                0,
+                0,
+                0,
+                Some("contact".to_owned()),
+            )
+            .unwrap();
+        assert_ne!(other, named);
+
+        assert_eq!(database.delete_via(named), Ok(()));
+        assert_eq!(database.get_via(named), Err(PhysicalError::InvalidVia));
+        assert_eq!(database.delete_via(named), Err(PhysicalError::InvalidVia));
+        assert_eq!(
+            database.get_via(unnamed).unwrap().get_type(),
+            PhysicalViaType::TurnVia9
+        );
+    }
+
+    #[test]
+    fn physical_via_handles_reject_foreign_fabricated_and_stale_ids() {
+        let mut first_database = PhysicalDatabase::new();
+        let first_figure = first_database.create_figure("first").unwrap();
+        let via = first_database
+            .create_via(first_figure, PhysicalViaType::Poly, 0, 0, 0, 0, None)
+            .unwrap();
+        let mut second_database = PhysicalDatabase::new();
+        let second_figure = second_database.create_figure("second").unwrap();
+
+        assert_eq!(
+            second_database.create_via(first_figure, PhysicalViaType::Poly, 0, 0, 0, 0, None,),
+            Err(PhysicalError::InvalidFigure)
+        );
+        assert_eq!(second_database.get_via(via), Err(PhysicalError::InvalidVia));
+        assert_eq!(
+            second_database.delete_via(via),
+            Err(PhysicalError::InvalidVia)
+        );
+        assert_eq!(
+            first_database.create_via(second_figure, PhysicalViaType::Poly, 0, 0, 0, 0, None,),
+            Err(PhysicalError::InvalidFigure)
+        );
+
+        let fabricated_figure = super::PhysicalFigureId {
+            database: first_database.id,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.create_via(fabricated_figure, PhysicalViaType::Poly, 0, 0, 0, 0, None,),
+            Err(PhysicalError::InvalidFigure)
+        );
+        let fabricated_via = PhysicalViaId {
+            database: first_database.id,
+            figure_index: first_figure.index,
+            index: 99,
+        };
+        assert_eq!(
+            first_database.get_via(fabricated_via),
+            Err(PhysicalError::InvalidVia)
+        );
+        assert_eq!(
+            first_database.delete_via(fabricated_via),
+            Err(PhysicalError::InvalidVia)
+        );
+
+        first_database.delete_figure(first_figure).unwrap();
+        assert_eq!(first_database.get_via(via), Err(PhysicalError::InvalidVia));
+        assert_eq!(
+            first_database.delete_via(via),
+            Err(PhysicalError::InvalidVia)
         );
     }
 }
