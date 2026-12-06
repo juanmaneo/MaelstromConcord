@@ -142,6 +142,85 @@ Expect-style matching depends on prompt text, which varies across simulators and
 explicit protocol trades some convenience for predictable failure modes. The protocol must be
 verified against the target simulator before it is relied on.
 
+## Prior art: CAIRO+ analog schematic editor (2009)
+
+Source: pre-defense slides for the ACSI project, "Éditeur de schémas analogiques" (Master 1,
+12 March 2009, draft). The slides are in French. This section summarises their text. The overview
+and device-window figures are not reproduced here.
+
+The earlier tool was a C++/Qt schematic editor on top of Hurricane data structures. Its purpose
+was to give CAIRO+ users a graphical way to enter analog schematics and export a CAIRO+ input
+file.
+
+### Objectives
+
+- Provide a graphical tool for entering analog schematics for CAIRO+.
+- Make device placement easy.
+- Make connectivity easy to enter.
+- Allow each device to be configured.
+- Generate a CAIRO+ file.
+
+### Features listed in the slides
+
+- Instantiate devices by drag and drop. A dialog sets the device name and whether the bulk version
+  is used.
+- Zoom and multi-select on the schematic.
+- An export button that writes CAIRO+ input.
+- A parameter window and an operator-selection window, both always accessible. Entries are not
+  validated.
+- Add, delete and move devices and signals with the mouse.
+- Signals have no direction. They are renamed through a dialog.
+- No routing and no automatic placement.
+
+### Device window
+
+Three device types, each in an N version and a P version: transistor, current mirror, and
+differential pair.
+
+### Parameter window
+
+The slides list the CAIRO+ operators the tool handles. Each operator has a fixed set of parameters:
+
+| Operator | Parameters |
+| --- | --- |
+| `OPW(VEG)` | Temp, IDS, L, VEG, VD, VS |
+| `OPW(VGS,VG)` | Temp, IDS, L, VGS, VD, VG |
+| `OPW(VGS,VS)` | Temp, IDS, L, VGS, VD, VS |
+| `OPW(VG,VS)` | Temp, IDS, L, VG, VD, VS |
+| `OPW(VEG,VB)` | Temp, IDS, L, VEG, VD, VS, VB |
+| `OPW(VGS,VG,VB)` | Temp, IDS, L, VGS, VD, VG, VB |
+| `OPW(VGS,VS,VB)` | Temp, IDS, L, VGS, VD, VS, VB |
+| `OPW(VG,VS,VB)` | Temp, IDS, L, VG, VD, VS, VB |
+
+### Acceptance procedure with CAIRO+
+
+1. Enter a netlist in the application.
+2. Set some parameters, notably the current.
+3. Run the sizing plan through the CAIRO+ API.
+4. Collect the generated `.include` parameter file.
+5. Simulate with SPICE, combining that file with the supplied netlists (transistor, differential
+   pair, current mirror, and a simple OTA built from these base devices).
+6. Compare the computed current with the predicted current.
+
+### Schedule in the slides
+
+From mid-January to mid-May. The slides show familiarisation with Hurricane and Qt, then a
+starting point with fixed graphical plugs, a toolbox to add and remove devices, the parameter
+window, in-memory devices with the start of the CAIRO+ driver, and then testing and
+stabilisation. The defence was planned for the end of April or the start of May.
+
+### What carries over
+
+| Old tool | This design |
+| --- | --- |
+| Device windows for transistor, mirror, and pair, each in N and P versions | Symbols with variants: one SVG with `nmos` and `pmos` variants |
+| Bulk version chosen when a device is dropped | Variant chosen at placement |
+| Signals with no direction, renamed in a dialog | Named nets. The core model has no direction field |
+| Parameter window with no validation | Parameter schema with types and units, so entries can be checked |
+| Export to CAIRO+ | A netlist format and a backend. The CAIRO+ operator sets belong to the format, not the core |
+| Manual acceptance test: simulated current against predicted current | Good candidate for an automated test of the first backend |
+| No routing and no automatic placement | Same non-goal: layout belongs to Maelstrom's tools. Wires are derived from nets |
+
 ## Open questions
 
 1. **Crate placement.** Put the editor in a new crate, in `maelstrom`, or in a separate
@@ -155,7 +234,8 @@ verified against the target simulator before it is relied on.
 5. **Undo model.** Command-based undo over the core model is the likely choice, but it affects
    how the data model is structured, so it should be decided early.
 6. **Legacy behaviour.** Which behaviours of the earlier editor should be reproduced exactly, and
-   which were tied to that environment?
+   which were tied to that environment? The features and acceptance procedure are listed in the
+   prior-art section above.
 
 ## Next steps
 
