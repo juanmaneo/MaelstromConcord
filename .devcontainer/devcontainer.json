@@ -1,0 +1,13 @@
+{
+  "name": "Maelstrom and Concord upstream oracle",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "..",
+    "target": "oracle"
+  },
+  "workspaceFolder": "/work",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/work,type=bind,consistency=cached",
+  "overrideCommand": true,
+  "remoteUser": "root",
+  "postCreateCommand": "nix develop /etc/maelstrom-concord --command true"
+}

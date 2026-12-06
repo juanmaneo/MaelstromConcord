@@ -1,3 +1,7 @@
+pub const UPSTREAM_HEADERS: &[&str] = &[
+    "mlu.h", "mlo.h", "mpu.h", "mph.h", "mut.h", "rcn.h", "msl.h",
+];
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 

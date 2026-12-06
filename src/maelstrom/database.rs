@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::point::Point;
 use super::transformation::{Transformation, TransformationError};
-use super::{Box, Unit};
+use super::{HardwareBox, Unit};
 
 static NEXT_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -264,7 +264,7 @@ struct Library {
 struct Cell {
     library: LibraryId,
     name: String,
-    abutment_box: Box,
+    abutment_box: HardwareBox,
     is_terminal_netlist: bool,
     nets: Vec<NetId>,
     net_names: HashMap<String, NetId>,
@@ -439,7 +439,7 @@ impl DataBase {
         self.cells.push(Some(Cell {
             library: library_id,
             name,
-            abutment_box: Box::empty(),
+            abutment_box: HardwareBox::empty(),
             is_terminal_netlist: false,
             nets: Vec::new(),
             net_names: HashMap::new(),
@@ -761,7 +761,7 @@ impl DataBase {
         Ok(())
     }
 
-    pub fn get_instance_abutment_box(&self, id: InstanceId) -> Result<Box, DatabaseError> {
+    pub fn get_instance_abutment_box(&self, id: InstanceId) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
         let instance = self.instance(id)?;
         let master = self.cell(instance.master_cell)?;
@@ -771,7 +771,7 @@ impl DataBase {
             .map_err(|TransformationError::ArithmeticOverflow| DatabaseError::ArithmeticOverflow)
     }
 
-    pub fn get_instance_bounding_box(&self, id: InstanceId) -> Result<Box, DatabaseError> {
+    pub fn get_instance_bounding_box(&self, id: InstanceId) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
         let instance = self.instance(id)?;
         let master_cell = instance.master_cell;
@@ -907,9 +907,9 @@ impl DataBase {
         Ok(self.cell(net.cell)?.net_aliases.get(name) == Some(&id))
     }
 
-    pub fn get_net_bounding_box(&self, id: NetId) -> Result<Box, DatabaseError> {
+    pub fn get_net_bounding_box(&self, id: NetId) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
-        let mut bounding_box = Box::empty();
+        let mut bounding_box = HardwareBox::empty();
         for component_id in &self.net(id)?.components {
             let component_box = self.component_bounding_box(*component_id)?;
             if bounding_box.is_empty() {
@@ -999,7 +999,10 @@ impl DataBase {
         Ok(self.component(id)?.layer)
     }
 
-    pub fn get_component_bounding_box(&self, id: ComponentId) -> Result<Box, DatabaseError> {
+    pub fn get_component_bounding_box(
+        &self,
+        id: ComponentId,
+    ) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
         self.component_bounding_box(id)
     }
@@ -1314,12 +1317,12 @@ impl DataBase {
         Ok(())
     }
 
-    pub fn get_abutment_box(&self, id: CellId) -> Result<Box, DatabaseError> {
+    pub fn get_abutment_box(&self, id: CellId) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.cell(id)?.abutment_box)
     }
 
-    pub fn get_bounding_box(&self, id: CellId) -> Result<Box, DatabaseError> {
+    pub fn get_bounding_box(&self, id: CellId) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
         let cell = self.cell(id)?;
         let mut bounds = cell.abutment_box;
@@ -1349,7 +1352,11 @@ impl DataBase {
         Ok(bounds)
     }
 
-    pub fn set_abutment_box(&mut self, id: CellId, abutment_box: Box) -> Result<(), DatabaseError> {
+    pub fn set_abutment_box(
+        &mut self,
+        id: CellId,
+        abutment_box: HardwareBox,
+    ) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         self.cell_mut(id)?.abutment_box = abutment_box;
         Ok(())
@@ -1804,9 +1811,10 @@ impl DataBase {
             .ok_or(DatabaseError::InvalidContact)
     }
 
-    fn component_bounding_box(&self, id: ComponentId) -> Result<Box, DatabaseError> {
+    fn component_bounding_box(&self, id: ComponentId) -> Result<HardwareBox, DatabaseError> {
         let contact = &self.component(id)?.contact;
-        let mut bounding_box = Box::from_xy(contact.position.get_x(), contact.position.get_y());
+        let mut bounding_box =
+            HardwareBox::from_xy(contact.position.get_x(), contact.position.get_y());
         bounding_box
             .inflate_xy(contact.width / 2, contact.height / 2)
             .map_err(|_| DatabaseError::ArithmeticOverflow)?;
@@ -1851,7 +1859,7 @@ mod tests {
         LibraryId, Material, NetDirection, NetId, NetType, PlacementStatus, TechnologyId,
     };
     use crate::maelstrom::{
-        Box, Unit,
+        HardwareBox, Unit,
         point::Point,
         transformation::{Orientation, Transformation},
     };
@@ -1880,7 +1888,7 @@ mod tests {
         assert!(database.get_abutment_box(cell).unwrap().is_empty());
         assert!(database.get_bounding_box(cell).unwrap().is_empty());
 
-        let abutment = Box::new(1, 2, 30, 40);
+        let abutment = HardwareBox::new(1, 2, 30, 40);
         assert_eq!(database.set_abutment_box(cell, abutment), Ok(()));
         assert_eq!(database.get_abutment_box(cell), Ok(abutment));
         assert_eq!(database.get_bounding_box(cell), Ok(abutment));
@@ -1982,7 +1990,7 @@ mod tests {
             Some(DatabaseError::InvalidLibrary)
         );
         assert_eq!(
-            first.set_abutment_box(second_cell, crate::maelstrom::Box::empty()),
+            first.set_abutment_box(second_cell, crate::maelstrom::HardwareBox::empty()),
             Err(DatabaseError::InvalidCell)
         );
         assert_eq!(
@@ -2279,7 +2287,7 @@ mod tests {
             Err(DatabaseError::Destroyed)
         );
         assert_eq!(
-            database.set_abutment_box(cell, Box::empty()),
+            database.set_abutment_box(cell, HardwareBox::empty()),
             Err(DatabaseError::Destroyed)
         );
         assert_eq!(database.destroy_cell(cell), Err(DatabaseError::Destroyed));
@@ -2304,7 +2312,7 @@ mod tests {
         let mut database = DataBase::create();
         let root = database.create_library(None, "root").unwrap();
         let cell = database.create_cell(root, "large").unwrap();
-        let box_ = Box::new(Unit::MIN, Unit::MIN, Unit::MAX, Unit::MAX);
+        let box_ = HardwareBox::new(Unit::MIN, Unit::MIN, Unit::MAX, Unit::MAX);
         database.set_abutment_box(cell, box_).unwrap();
         assert_eq!(database.get_abutment_box(cell), Ok(box_));
     }
@@ -3046,11 +3054,11 @@ mod tests {
         assert_eq!(database.get_contact_height(first), Ok(4));
         assert_eq!(
             database.get_component_bounding_box(first.component_id()),
-            Ok(Box::new(6, 18, 14, 22))
+            Ok(HardwareBox::new(6, 18, 14, 22))
         );
         assert_eq!(
             database.get_net_bounding_box(net),
-            Ok(Box::new(-3, 1, 14, 22))
+            Ok(HardwareBox::new(-3, 1, 14, 22))
         );
         assert!(database.get_net_bounding_box(other_net).unwrap().is_empty());
 
@@ -3063,11 +3071,11 @@ mod tests {
         assert_eq!(database.get_contact_height(first), Ok(8));
         assert_eq!(
             database.get_component_bounding_box(first.component_id()),
-            Ok(Box::new(-3, -14, 3, -6))
+            Ok(HardwareBox::new(-3, -14, 3, -6))
         );
         assert_eq!(
             database.get_net_bounding_box(net),
-            Ok(Box::new(-3, -14, 3, 7))
+            Ok(HardwareBox::new(-3, -14, 3, 7))
         );
 
         assert_eq!(database.destroy_contact(first), Ok(()));
@@ -3825,11 +3833,11 @@ mod tests {
             .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
             .unwrap();
         database
-            .set_abutment_box(master, Box::new(1, 2, 10, 20))
+            .set_abutment_box(master, HardwareBox::new(1, 2, 10, 20))
             .unwrap();
         database.create_contact(net, layer, -20, 30, 4, 6).unwrap();
         database
-            .set_abutment_box(owner, Box::new(-100, -100, -90, -90))
+            .set_abutment_box(owner, HardwareBox::new(-100, -100, -90, -90))
             .unwrap();
         let instance = database
             .create_instance_with(
@@ -3843,32 +3851,35 @@ mod tests {
 
         assert_eq!(
             database.get_bounding_box(master),
-            Ok(Box::new(-22, 2, 10, 33))
+            Ok(HardwareBox::new(-22, 2, 10, 33))
         );
         assert_eq!(
             database.get_instance_abutment_box(instance),
-            Ok(Box::new(30, 101, 48, 110))
+            Ok(HardwareBox::new(30, 101, 48, 110))
         );
         assert_eq!(
             database.get_instance_bounding_box(instance),
-            Ok(Box::new(17, 78, 48, 110))
+            Ok(HardwareBox::new(17, 78, 48, 110))
         );
         assert_eq!(
             database.get_bounding_box(owner),
-            Ok(Box::new(-100, -100, 48, 110))
+            Ok(HardwareBox::new(-100, -100, 48, 110))
         );
 
         let top = database.create_cell(root, "top").unwrap();
         database.create_instance(top, "u_owner", owner).unwrap();
         assert_eq!(
             database.get_bounding_box(top),
-            Ok(Box::new(-100, -100, 48, 110))
+            Ok(HardwareBox::new(-100, -100, 48, 110))
         );
 
         let overflow_master = database.create_cell(root, "overflow-master").unwrap();
         let overflow_owner = database.create_cell(root, "overflow-owner").unwrap();
         database
-            .set_abutment_box(overflow_master, Box::new(Unit::MAX, 0, Unit::MAX, 1))
+            .set_abutment_box(
+                overflow_master,
+                HardwareBox::new(Unit::MAX, 0, Unit::MAX, 1),
+            )
             .unwrap();
         let overflow = database
             .create_instance_with(
@@ -4442,7 +4453,10 @@ mod tests {
             Err(DatabaseError::InvalidComponent)
         );
         database.components[component_index].as_mut().unwrap().net = original_net;
-        assert_eq!(database.get_bounding_box(owner), Ok(Box::new(-1, -1, 1, 1)));
+        assert_eq!(
+            database.get_bounding_box(owner),
+            Ok(HardwareBox::new(-1, -1, 1, 1))
+        );
 
         let mut other = DataBase::create();
         let other_root = other.create_library(None, "other").unwrap();

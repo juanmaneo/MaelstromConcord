@@ -1,5 +1,5 @@
 use super::Unit;
-use super::r#box::Box;
+use super::hardware_box::HardwareBox;
 use super::point::Point;
 
 const COMPOSE: [[Orientation; 8]; 8] = [
@@ -225,10 +225,10 @@ impl Transformation {
         y1: Unit,
         x2: Unit,
         y2: Unit,
-    ) -> Result<Box, TransformationError> {
+    ) -> Result<HardwareBox, TransformationError> {
         let first = self.get_point_xy(x1, y1)?;
         let second = self.get_point_xy(x2, y2)?;
-        Ok(Box::new(
+        Ok(HardwareBox::new(
             first.get_x(),
             first.get_y(),
             second.get_x(),
@@ -236,7 +236,7 @@ impl Transformation {
         ))
     }
 
-    pub fn get_box(&self, bounds: &Box) -> Result<Box, TransformationError> {
+    pub fn get_box(&self, bounds: &HardwareBox) -> Result<HardwareBox, TransformationError> {
         if bounds.is_empty() {
             return Ok(*bounds);
         }
@@ -288,7 +288,7 @@ impl Transformation {
         Ok(())
     }
 
-    pub fn apply_on_box(&self, bounds: &mut Box) -> Result<(), TransformationError> {
+    pub fn apply_on_box(&self, bounds: &mut HardwareBox) -> Result<(), TransformationError> {
         *bounds = self.get_box(bounds)?;
         Ok(())
     }
@@ -316,7 +316,7 @@ impl Transformation {
 #[cfg(test)]
 mod tests {
     use super::{Orientation as O, Transformation as T, TransformationError as E};
-    use crate::maelstrom::{Unit, r#box::Box, point::Point};
+    use crate::maelstrom::{Unit, hardware_box::HardwareBox, point::Point};
 
     const ORIENTATIONS: [O; 8] = [O::Id, O::R1, O::R2, O::R3, O::Mx, O::Xr, O::My, O::Yr];
 
@@ -366,7 +366,7 @@ mod tests {
             assert_eq!(transform.get_dy(2, 3), Ok(vector.1));
             assert_eq!(
                 transform.get_box_xy(1, 2, 4, 6),
-                Ok(Box::new(bounds.0, bounds.1, bounds.2, bounds.3))
+                Ok(HardwareBox::new(bounds.0, bounds.1, bounds.2, bounds.3))
             );
         }
     }
@@ -413,9 +413,9 @@ mod tests {
         let mut point = Point::new(2, 3);
         transform.apply_on_point(&mut point).unwrap();
         assert_eq!(point, Point::new(2, -5));
-        let mut bounds = Box::new(1, 2, 4, 6);
+        let mut bounds = HardwareBox::new(1, 2, 4, 6);
         transform.apply_on_box(&mut bounds).unwrap();
-        assert_eq!(bounds, Box::new(-1, -6, 3, -3));
+        assert_eq!(bounds, HardwareBox::new(-1, -6, 3, -3));
         let mut other = T::new(2, 3, O::Mx);
         transform.apply_on_transformation(&mut other).unwrap();
         assert_eq!(other, T::new(2, -5, O::Xr));
@@ -424,7 +424,7 @@ mod tests {
     #[test]
     fn empty_boxes_are_preserved_and_point_pair_box_transform_is_normalized() {
         let transform = T::new(5, -7, O::R1);
-        let empty = transform.get_box(&Box::empty()).unwrap();
+        let empty = transform.get_box(&HardwareBox::empty()).unwrap();
         assert!(empty.is_empty());
         assert_eq!(empty.get_x_min(), 1);
         assert_eq!(empty.get_y_min(), 1);
@@ -432,11 +432,11 @@ mod tests {
         assert_eq!(empty.get_y_max(), -1);
         assert_eq!(
             transform.get_box_xy(4, 6, 1, 2),
-            Ok(Box::new(-1, -6, 3, -3))
+            Ok(HardwareBox::new(-1, -6, 3, -3))
         );
         assert_eq!(
-            transform.get_box(&Box::new(1, 2, 4, 6)),
-            Ok(Box::new(-1, -6, 3, -3))
+            transform.get_box(&HardwareBox::new(1, 2, 4, 6)),
+            Ok(HardwareBox::new(-1, -6, 3, -3))
         );
         assert_eq!(
             transform.get_point(&Point::new(2, 3)),
@@ -496,12 +496,12 @@ mod tests {
             Err(E::ArithmeticOverflow)
         );
         assert_eq!(point, Point::new(Unit::MAX, 0));
-        let mut bounds = Box::new(Unit::MAX - 1, 0, Unit::MAX, 1);
+        let mut bounds = HardwareBox::new(Unit::MAX - 1, 0, Unit::MAX, 1);
         assert_eq!(
             T::new(1, 0, O::Id).apply_on_box(&mut bounds),
             Err(E::ArithmeticOverflow)
         );
-        assert_eq!(bounds, Box::new(Unit::MAX - 1, 0, Unit::MAX, 1));
+        assert_eq!(bounds, HardwareBox::new(Unit::MAX - 1, 0, Unit::MAX, 1));
         let mut other = T::new(Unit::MAX, 0, O::Id);
         assert_eq!(
             T::new(1, 0, O::Id).apply_on_transformation(&mut other),

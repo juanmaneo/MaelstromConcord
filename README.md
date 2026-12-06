@@ -1,8 +1,10 @@
 # maelstrom-concord
 
-Rust reimplementation of the non-deprecated parts of the Alliance and Coriolis VLSI suites. The
-pinned Oracle versions are Alliance v5.1.1 and Coriolis v2.5.4. In this port, Alliance is named
-Concord and Coriolis's Hurricane is named Maelstrom.
+Rust reimplementation of the non-deprecated public APIs of the Alliance and Coriolis VLSI suites.
+The pinned Oracle versions are Alliance v5.1.1 and Coriolis v2.5.4. In this port, Alliance is named
+Concord and the complete Coriolis suite is named Maelstrom. Hurricane is Coriolis's C++ database
+component; its `Box` binding is exposed as `maelstrom::HardwareBox` to avoid colliding with Rust's
+standard `Box` type.
 
 ## Project tasks
 

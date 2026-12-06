@@ -1,0 +1,160 @@
+use maelstrom_concord::concord::abl::{
+    Expression, ExpressionError, Operator, Polarity, SupportType, ViewMode,
+};
+
+#[test]
+fn operators_match_alliance_codes_and_arities() {
+    let operators = [
+        (Operator::Or, 0, Some(2)),
+        (Operator::And, 1, Some(2)),
+        (Operator::Xor, 2, Some(2)),
+        (Operator::Not, 3, Some(1)),
+        (Operator::Nor, 4, Some(2)),
+        (Operator::Nand, 5, Some(2)),
+        (Operator::Nxor, 6, Some(2)),
+        (Operator::Stable, 7, Some(1)),
+        (Operator::Af, 8, Some(1)),
+        (Operator::Ag, 9, Some(1)),
+        (Operator::Ax, 10, Some(1)),
+        (Operator::Au, 11, Some(2)),
+        (Operator::Ef, 12, Some(1)),
+        (Operator::Eg, 13, Some(1)),
+        (Operator::Ex, 14, Some(1)),
+        (Operator::Eu, 15, Some(2)),
+    ];
+
+    for (operator, code, arity) in operators {
+        assert_eq!(operator.code(), code);
+        assert_eq!(Operator::from_code(code), Some(operator));
+        assert_eq!(operator.arity(), arity);
+    }
+
+    assert_eq!(Operator::from_code(-1), None);
+    assert_eq!(Operator::from_code(16), None);
+    assert_eq!(Operator::MAX_OPERATOR, 16);
+}
+
+#[test]
+fn polarity_view_and_support_codes_match_alliance_header() {
+    assert_eq!(Polarity::Negative.code(), 0);
+    assert_eq!(Polarity::Positive.code(), 1);
+    assert_eq!(Polarity::from_code(0), Some(Polarity::Negative));
+    assert_eq!(Polarity::from_code(1), Some(Polarity::Positive));
+    assert_eq!(Polarity::from_code(2), None);
+
+    assert_eq!(ViewMode::Infix.code(), 0);
+    assert_eq!(ViewMode::Prefix.code(), 1);
+    assert_eq!(ViewMode::Postfix.code(), 2);
+    assert_eq!(ViewMode::Vhdl.code(), 3);
+    assert_eq!(ViewMode::from_code(0), Some(ViewMode::Infix));
+    assert_eq!(ViewMode::from_code(1), Some(ViewMode::Prefix));
+    assert_eq!(ViewMode::from_code(2), Some(ViewMode::Postfix));
+    assert_eq!(ViewMode::from_code(3), Some(ViewMode::Vhdl));
+    assert_eq!(ViewMode::from_code(4), None);
+
+    assert_eq!(SupportType::Chain.code(), 0);
+    assert_eq!(SupportType::PType.code(), 1);
+    assert_eq!(SupportType::from_code(0), Some(SupportType::Chain));
+    assert_eq!(SupportType::from_code(1), Some(SupportType::PType));
+    assert_eq!(SupportType::from_code(2), None);
+}
+
+#[test]
+fn atom_constructors_preserve_names_and_alliance_special_atoms() {
+    let atom = Expression::atom("data[3]");
+    assert_eq!(atom, Expression::Atom("data[3]".into()));
+    assert_eq!(atom.operator(), None);
+    assert!(atom.operands().is_empty());
+    assert_eq!(Expression::zero(), Expression::Atom("'0'".into()));
+    assert_eq!(Expression::one(), Expression::Atom("'1'".into()));
+    assert_eq!(Expression::dont_care(), Expression::Atom("'d'".into()));
+    assert_eq!(Expression::tristate(), Expression::Atom("'z'".into()));
+}
+
+#[test]
+fn unary_and_binary_constructors_preserve_alliance_operand_order() {
+    let lhs = Expression::atom("lhs");
+    let rhs = Expression::atom("rhs");
+
+    let binary = Expression::binary(Operator::Or, lhs.clone(), rhs.clone()).unwrap();
+    assert_eq!(binary.operator(), Some(Operator::Or));
+    assert_eq!(binary.operands(), &[lhs.clone(), rhs.clone()]);
+
+    let temporal = Expression::binary(Operator::Au, lhs.clone(), rhs.clone()).unwrap();
+    assert_eq!(temporal.operands(), &[lhs.clone(), rhs.clone()]);
+
+    let unary = Expression::unary(Operator::Stable, lhs.clone()).unwrap();
+    assert_eq!(unary.operator(), Some(Operator::Stable));
+    assert_eq!(unary.operands(), &[lhs]);
+
+    assert_eq!(
+        Expression::binary(Operator::Not, Expression::zero(), Expression::one()),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Not,
+            expected: 1,
+            actual: 2,
+        })
+    );
+    assert_eq!(
+        Expression::unary(Operator::And, rhs),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::And,
+            expected: 2,
+            actual: 1,
+        })
+    );
+}
+
+#[test]
+fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
+    assert_eq!(Expression::one().logical_not(), Expression::zero());
+    assert_eq!(Expression::zero().logical_not(), Expression::one());
+    assert_eq!(
+        Expression::atom("signal").logical_not(),
+        Expression::unary(Operator::Not, Expression::atom("signal")).unwrap()
+    );
+}
+
+#[test]
+fn expression_metrics_match_alliance_recursive_query_semantics() {
+    let x = Expression::atom("x");
+    let y = Expression::atom("y");
+    let inner = Expression::binary(Operator::And, x.clone(), y.clone()).unwrap();
+    let expression = Expression::binary(Operator::Or, inner.clone(), x.clone()).unwrap();
+
+    assert_eq!(x.depth(), 0);
+    assert_eq!(x.length(), 1);
+    assert_eq!(x.atom_count(), 1);
+    assert_eq!(x.binary_operator_count(), 0);
+    assert_eq!(expression.depth(), 2);
+    assert_eq!(expression.length(), 2);
+    assert_eq!(expression.atom_count(), 3);
+    assert_eq!(expression.binary_operator_count(), 2);
+    assert_eq!(expression.atom_occurrences("x"), 2);
+    assert_eq!(expression.atom_occurrences("missing"), 0);
+    assert_eq!(expression.operand(0), Some(&inner));
+    assert_eq!(expression.operand(2), None);
+}
+
+#[test]
+fn expression_recursive_queries_find_nested_operators_and_atoms() {
+    let expression = Expression::binary(
+        Operator::Or,
+        Expression::binary(
+            Operator::And,
+            Expression::atom("left"),
+            Expression::atom("right"),
+        )
+        .unwrap(),
+        Expression::unary(Operator::Not, Expression::atom("flag")).unwrap(),
+    )
+    .unwrap();
+
+    assert!(expression.contains_operator(Operator::Or));
+    assert!(expression.contains_operator(Operator::And));
+    assert!(expression.contains_operator(Operator::Not));
+    assert!(!expression.contains_operator(Operator::Af));
+    assert!(expression.contains_atom("right"));
+    assert!(expression.contains_atom("flag"));
+    assert!(!expression.contains_atom("absent"));
+}

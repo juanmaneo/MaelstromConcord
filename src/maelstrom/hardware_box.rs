@@ -5,7 +5,7 @@ const EMPTY_MIN: Unit = 1;
 const EMPTY_MAX: Unit = -1;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Box {
+pub struct HardwareBox {
     x_min: Unit,
     y_min: Unit,
     x_max: Unit,
@@ -13,12 +13,12 @@ pub struct Box {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BoxError {
+pub enum HardwareBoxError {
     ArithmeticOverflow,
     EmptyBox,
 }
 
-impl Box {
+impl HardwareBox {
     pub const fn empty() -> Self {
         Self {
             x_min: EMPTY_MIN,
@@ -103,23 +103,23 @@ impl Box {
         Point::new(self.x_max, self.y_min)
     }
 
-    pub fn get_width(&self) -> Result<Unit, BoxError> {
+    pub fn get_width(&self) -> Result<Unit, HardwareBoxError> {
         self.x_max
             .checked_sub(self.x_min)
-            .ok_or(BoxError::ArithmeticOverflow)
+            .ok_or(HardwareBoxError::ArithmeticOverflow)
     }
 
-    pub fn get_half_width(&self) -> Result<Unit, BoxError> {
+    pub fn get_half_width(&self) -> Result<Unit, HardwareBoxError> {
         Ok(self.get_width()? / 2)
     }
 
-    pub fn get_height(&self) -> Result<Unit, BoxError> {
+    pub fn get_height(&self) -> Result<Unit, HardwareBoxError> {
         self.y_max
             .checked_sub(self.y_min)
-            .ok_or(BoxError::ArithmeticOverflow)
+            .ok_or(HardwareBoxError::ArithmeticOverflow)
     }
 
-    pub fn get_half_height(&self) -> Result<Unit, BoxError> {
+    pub fn get_half_height(&self) -> Result<Unit, HardwareBoxError> {
         Ok(self.get_height()? / 2)
     }
 
@@ -147,9 +147,9 @@ impl Box {
         )
     }
 
-    pub fn manhattan_distance_to_point(&self, point: &Point) -> Result<Unit, BoxError> {
+    pub fn manhattan_distance_to_point(&self, point: &Point) -> Result<Unit, HardwareBoxError> {
         if self.is_empty() {
-            return Err(BoxError::EmptyBox);
+            return Err(HardwareBoxError::EmptyBox);
         }
         let mut distance: i128 = 0;
         if point.get_x() < self.x_min {
@@ -162,12 +162,12 @@ impl Box {
         } else if point.get_y() > self.y_max {
             distance += i128::from(point.get_y()) - i128::from(self.y_max);
         }
-        Unit::try_from(distance).map_err(|_| BoxError::ArithmeticOverflow)
+        Unit::try_from(distance).map_err(|_| HardwareBoxError::ArithmeticOverflow)
     }
 
-    pub fn manhattan_distance_to_box(&self, other: &Self) -> Result<Unit, BoxError> {
+    pub fn manhattan_distance_to_box(&self, other: &Self) -> Result<Unit, HardwareBoxError> {
         if self.is_empty() || other.is_empty() {
-            return Err(BoxError::EmptyBox);
+            return Err(HardwareBoxError::EmptyBox);
         }
         let mut dx = i128::from(other.x_min) - i128::from(self.x_max);
         if dx < 0 {
@@ -183,7 +183,7 @@ impl Box {
                 dy = 0;
             }
         }
-        Unit::try_from(dx + dy).map_err(|_| BoxError::ArithmeticOverflow)
+        Unit::try_from(dx + dy).map_err(|_| HardwareBoxError::ArithmeticOverflow)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -243,11 +243,11 @@ impl Box {
         self
     }
 
-    pub fn inflate(&mut self, d: Unit) -> Result<&mut Self, BoxError> {
+    pub fn inflate(&mut self, d: Unit) -> Result<&mut Self, HardwareBoxError> {
         self.inflate_by(d, d, d, d)
     }
 
-    pub fn inflate_xy(&mut self, dx: Unit, dy: Unit) -> Result<&mut Self, BoxError> {
+    pub fn inflate_xy(&mut self, dx: Unit, dy: Unit) -> Result<&mut Self, HardwareBoxError> {
         self.inflate_by(dx, dy, dx, dy)
     }
 
@@ -257,26 +257,26 @@ impl Box {
         dy_min: Unit,
         dx_max: Unit,
         dy_max: Unit,
-    ) -> Result<&mut Self, BoxError> {
+    ) -> Result<&mut Self, HardwareBoxError> {
         if self.is_empty() {
             return Ok(self);
         }
         let x_min = self
             .x_min
             .checked_sub(dx_min)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         let y_min = self
             .y_min
             .checked_sub(dy_min)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         let x_max = self
             .x_max
             .checked_add(dx_max)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         let y_max = self
             .y_max
             .checked_add(dy_max)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         self.x_min = x_min;
         self.y_min = y_min;
         self.x_max = x_max;
@@ -284,7 +284,7 @@ impl Box {
         Ok(self)
     }
 
-    pub fn get_inflated(&self, d: Unit) -> Result<Self, BoxError> {
+    pub fn get_inflated(&self, d: Unit) -> Result<Self, HardwareBoxError> {
         let mut inflated = *self;
         inflated.inflate(d)?;
         Ok(inflated)
@@ -322,26 +322,26 @@ impl Box {
         self
     }
 
-    pub fn translate(&mut self, dx: Unit, dy: Unit) -> Result<&mut Self, BoxError> {
+    pub fn translate(&mut self, dx: Unit, dy: Unit) -> Result<&mut Self, HardwareBoxError> {
         if self.is_empty() {
             return Ok(self);
         }
         let x_min = self
             .x_min
             .checked_add(dx)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         let y_min = self
             .y_min
             .checked_add(dy)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         let x_max = self
             .x_max
             .checked_add(dx)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         let y_max = self
             .y_max
             .checked_add(dy)
-            .ok_or(BoxError::ArithmeticOverflow)?;
+            .ok_or(HardwareBoxError::ArithmeticOverflow)?;
         self.x_min = x_min;
         self.y_min = y_min;
         self.x_max = x_max;
@@ -350,13 +350,13 @@ impl Box {
     }
 }
 
-impl Default for Box {
+impl Default for HardwareBox {
     fn default() -> Self {
         Self::empty()
     }
 }
 
-impl PartialEq for Box {
+impl PartialEq for HardwareBox {
     fn eq(&self, other: &Self) -> bool {
         !self.is_empty()
             && !other.is_empty()
@@ -369,11 +369,11 @@ impl PartialEq for Box {
 
 #[cfg(test)]
 mod tests {
-    use super::{Box, BoxError};
+    use super::{HardwareBox, HardwareBoxError};
     use crate::maelstrom::Unit;
     use crate::maelstrom::point::Point;
 
-    fn coords(box_: &Box) -> (Unit, Unit, Unit, Unit) {
+    fn coords(box_: &HardwareBox) -> (Unit, Unit, Unit, Unit) {
         (
             box_.get_x_min(),
             box_.get_y_min(),
@@ -384,41 +384,47 @@ mod tests {
 
     #[test]
     fn constructors_normalize_and_default_to_empty() {
-        assert_eq!(coords(&Box::default()), (1, 1, -1, -1));
-        assert_eq!(coords(&Box::empty()), (1, 1, -1, -1));
+        assert_eq!(coords(&HardwareBox::default()), (1, 1, -1, -1));
+        assert_eq!(coords(&HardwareBox::empty()), (1, 1, -1, -1));
 
-        assert_eq!(coords(&Box::from_xy(3, -4)), (3, -4, 3, -4));
-        assert_eq!(coords(&Box::from_point(Point::new(3, -4))), (3, -4, 3, -4));
+        assert_eq!(coords(&HardwareBox::from_xy(3, -4)), (3, -4, 3, -4));
+        assert_eq!(
+            coords(&HardwareBox::from_point(Point::new(3, -4))),
+            (3, -4, 3, -4)
+        );
 
-        assert_eq!(coords(&Box::new(0, 0, 10, 20)), (0, 0, 10, 20));
-        assert_eq!(coords(&Box::new(10, 20, 0, 0)), (0, 0, 10, 20));
-        assert_eq!(coords(&Box::new(10, 0, 0, 20)), (0, 0, 10, 20));
-        assert_eq!(coords(&Box::new(0, 20, 10, 0)), (0, 0, 10, 20));
+        assert_eq!(coords(&HardwareBox::new(0, 0, 10, 20)), (0, 0, 10, 20));
+        assert_eq!(coords(&HardwareBox::new(10, 20, 0, 0)), (0, 0, 10, 20));
+        assert_eq!(coords(&HardwareBox::new(10, 0, 0, 20)), (0, 0, 10, 20));
+        assert_eq!(coords(&HardwareBox::new(0, 20, 10, 0)), (0, 0, 10, 20));
 
         assert_eq!(
-            coords(&Box::from_point_pair(Point::new(10, 0), Point::new(0, 20))),
+            coords(&HardwareBox::from_point_pair(
+                Point::new(10, 0),
+                Point::new(0, 20)
+            )),
             (0, 0, 10, 20)
         );
     }
 
     #[test]
     fn equality_matches_hurricane_empty_box_behavior() {
-        let box_ = Box::new(0, 0, 10, 20);
-        assert_eq!(box_, Box::new(0, 0, 10, 20));
-        assert_eq!(Box::new(10, 20, 0, 0), box_);
-        assert_ne!(box_, Box::new(1, 0, 10, 20));
-        assert_ne!(box_, Box::new(0, 1, 10, 20));
-        assert_ne!(box_, Box::new(0, 0, 11, 20));
-        assert_ne!(box_, Box::new(0, 0, 10, 21));
+        let box_ = HardwareBox::new(0, 0, 10, 20);
+        assert_eq!(box_, HardwareBox::new(0, 0, 10, 20));
+        assert_eq!(HardwareBox::new(10, 20, 0, 0), box_);
+        assert_ne!(box_, HardwareBox::new(1, 0, 10, 20));
+        assert_ne!(box_, HardwareBox::new(0, 1, 10, 20));
+        assert_ne!(box_, HardwareBox::new(0, 0, 11, 20));
+        assert_ne!(box_, HardwareBox::new(0, 0, 10, 21));
 
-        assert_ne!(Box::empty(), Box::empty());
-        assert_ne!(Box::empty(), box_);
-        assert_ne!(box_, Box::empty());
+        assert_ne!(HardwareBox::empty(), HardwareBox::empty());
+        assert_ne!(HardwareBox::empty(), box_);
+        assert_ne!(box_, HardwareBox::empty());
     }
 
     #[test]
     fn measurements_centers_and_corners_match_hurricane() {
-        let box_ = Box::new(0, 0, 10, 20);
+        let box_ = HardwareBox::new(0, 0, 10, 20);
         assert_eq!(box_.get_width(), Ok(10));
         assert_eq!(box_.get_half_width(), Ok(5));
         assert_eq!(box_.get_height(), Ok(20));
@@ -431,58 +437,58 @@ mod tests {
         assert_eq!(box_.get_corner_tr(), Point::new(10, 20));
         assert_eq!(box_.get_corner_br(), Point::new(10, 0));
 
-        let negative = Box::new(-3, -3, -2, -2);
+        let negative = HardwareBox::new(-3, -3, -2, -2);
         assert_eq!(negative.get_x_center(), -2);
         assert_eq!(negative.get_y_center(), -2);
 
         assert_eq!(
-            Box::new(Unit::MIN, 0, Unit::MAX, 0).get_width(),
-            Err(BoxError::ArithmeticOverflow)
+            HardwareBox::new(Unit::MIN, 0, Unit::MAX, 0).get_width(),
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(
-            Box::new(0, Unit::MIN, 0, Unit::MAX).get_height(),
-            Err(BoxError::ArithmeticOverflow)
+            HardwareBox::new(0, Unit::MIN, 0, Unit::MAX).get_height(),
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(
-            Box::new(Unit::MIN, 0, Unit::MAX, 0).get_half_width(),
-            Err(BoxError::ArithmeticOverflow)
+            HardwareBox::new(Unit::MIN, 0, Unit::MAX, 0).get_half_width(),
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(
-            Box::new(0, Unit::MIN, 0, Unit::MAX).get_half_height(),
-            Err(BoxError::ArithmeticOverflow)
+            HardwareBox::new(0, Unit::MIN, 0, Unit::MAX).get_half_height(),
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
     }
 
     #[test]
     fn predicates_match_hurricane() {
-        assert!(Box::empty().is_empty());
+        assert!(HardwareBox::empty().is_empty());
         assert!(
-            Box::new(0, 0, 10, 10)
+            HardwareBox::new(0, 0, 10, 10)
                 .inflate_by(-6, 0, -6, 0)
                 .unwrap()
                 .is_empty()
         );
         assert!(
-            Box::new(0, 0, 10, 10)
+            HardwareBox::new(0, 0, 10, 10)
                 .inflate_by(0, -6, 0, -6)
                 .unwrap()
                 .is_empty()
         );
-        assert!(!Box::new(0, 0, 10, 20).is_empty());
+        assert!(!HardwareBox::new(0, 0, 10, 20).is_empty());
 
-        assert!(Box::new(0, 0, 0, 5).is_flat());
-        assert!(Box::new(0, 0, 5, 0).is_flat());
-        assert!(!Box::new(0, 0, 5, 5).is_flat());
-        assert!(!Box::empty().is_flat());
+        assert!(HardwareBox::new(0, 0, 0, 5).is_flat());
+        assert!(HardwareBox::new(0, 0, 5, 0).is_flat());
+        assert!(!HardwareBox::new(0, 0, 5, 5).is_flat());
+        assert!(!HardwareBox::empty().is_flat());
 
-        assert!(Box::from_xy(3, -4).is_ponctual());
-        assert!(!Box::new(0, 0, 5, 5).is_ponctual());
-        assert!(!Box::empty().is_ponctual());
+        assert!(HardwareBox::from_xy(3, -4).is_ponctual());
+        assert!(!HardwareBox::new(0, 0, 5, 5).is_ponctual());
+        assert!(!HardwareBox::empty().is_ponctual());
     }
 
     #[test]
     fn contains_matches_hurricane() {
-        let box_ = Box::new(0, 0, 10, 10);
+        let box_ = HardwareBox::new(0, 0, 10, 10);
 
         assert!(box_.contains_xy(0, 0));
         assert!(box_.contains_xy(10, 10));
@@ -491,80 +497,84 @@ mod tests {
         assert!(!box_.contains_xy(5, -1));
         assert!(!box_.contains_xy(11, 5));
         assert!(!box_.contains_xy(5, 11));
-        assert!(!Box::empty().contains_xy(5, 5));
+        assert!(!HardwareBox::empty().contains_xy(5, 5));
 
         assert!(box_.contains_point(&Point::new(5, 5)));
         assert!(!box_.contains_point(&Point::new(11, 5)));
 
-        assert!(box_.contains_box(&Box::new(2, 2, 8, 8)));
-        assert!(!box_.contains_box(&Box::new(-2, 2, 8, 8)));
-        assert!(!box_.contains_box(&Box::new(2, 2, 12, 8)));
-        assert!(!box_.contains_box(&Box::new(2, -2, 8, 8)));
-        assert!(!box_.contains_box(&Box::new(2, 2, 8, 12)));
-        assert!(!box_.contains_box(&Box::empty()));
-        assert!(!Box::empty().contains_box(&box_));
+        assert!(box_.contains_box(&HardwareBox::new(2, 2, 8, 8)));
+        assert!(!box_.contains_box(&HardwareBox::new(-2, 2, 8, 8)));
+        assert!(!box_.contains_box(&HardwareBox::new(2, 2, 12, 8)));
+        assert!(!box_.contains_box(&HardwareBox::new(2, -2, 8, 8)));
+        assert!(!box_.contains_box(&HardwareBox::new(2, 2, 8, 12)));
+        assert!(!box_.contains_box(&HardwareBox::empty()));
+        assert!(!HardwareBox::empty().contains_box(&box_));
     }
 
     #[test]
     fn intersects_and_is_constrained_by_match_hurricane() {
-        let box_ = Box::new(0, 0, 10, 10);
+        let box_ = HardwareBox::new(0, 0, 10, 10);
 
-        assert!(box_.intersects(&Box::new(5, 5, 15, 15)));
-        assert!(!box_.intersects(&Box::new(11, 5, 15, 15)));
-        assert!(!box_.intersects(&Box::new(-5, 5, -1, 15)));
-        assert!(!box_.intersects(&Box::new(5, 11, 15, 15)));
-        assert!(!box_.intersects(&Box::new(5, -5, 15, -1)));
-        assert!(!box_.intersects(&Box::empty()));
-        assert!(!Box::empty().intersects(&box_));
+        assert!(box_.intersects(&HardwareBox::new(5, 5, 15, 15)));
+        assert!(!box_.intersects(&HardwareBox::new(11, 5, 15, 15)));
+        assert!(!box_.intersects(&HardwareBox::new(-5, 5, -1, 15)));
+        assert!(!box_.intersects(&HardwareBox::new(5, 11, 15, 15)));
+        assert!(!box_.intersects(&HardwareBox::new(5, -5, 15, -1)));
+        assert!(!box_.intersects(&HardwareBox::empty()));
+        assert!(!HardwareBox::empty().intersects(&box_));
 
-        assert!(box_.is_constrained_by(&Box::new(0, 5, 20, 15)));
-        assert!(box_.is_constrained_by(&Box::new(5, 0, 20, 15)));
-        assert!(box_.is_constrained_by(&Box::new(5, 5, 10, 15)));
-        assert!(box_.is_constrained_by(&Box::new(5, 5, 20, 10)));
-        assert!(!box_.is_constrained_by(&Box::new(1, 1, 2, 2)));
-        assert!(!box_.is_constrained_by(&Box::empty()));
-        assert!(!Box::empty().is_constrained_by(&box_));
+        assert!(box_.is_constrained_by(&HardwareBox::new(0, 5, 20, 15)));
+        assert!(box_.is_constrained_by(&HardwareBox::new(5, 0, 20, 15)));
+        assert!(box_.is_constrained_by(&HardwareBox::new(5, 5, 10, 15)));
+        assert!(box_.is_constrained_by(&HardwareBox::new(5, 5, 20, 10)));
+        assert!(!box_.is_constrained_by(&HardwareBox::new(1, 1, 2, 2)));
+        assert!(!box_.is_constrained_by(&HardwareBox::empty()));
+        assert!(!HardwareBox::empty().is_constrained_by(&box_));
     }
 
     #[test]
     fn unions_and_intersections_match_hurricane() {
         assert_eq!(
-            coords(&Box::empty().get_union(&Box::empty())),
+            coords(&HardwareBox::empty().get_union(&HardwareBox::empty())),
             (1, 1, -1, -1)
         );
 
         // Hurricane unions with an empty box keep the (1, 1) / (-1, -1) sentinels.
         assert_eq!(
-            coords(&Box::empty().get_union(&Box::new(5, 5, 6, 6))),
+            coords(&HardwareBox::empty().get_union(&HardwareBox::new(5, 5, 6, 6))),
             (1, 1, 6, 6)
         );
         assert_eq!(
-            coords(&Box::new(5, 5, 6, 6).get_union(&Box::empty())),
+            coords(&HardwareBox::new(5, 5, 6, 6).get_union(&HardwareBox::empty())),
             (1, 1, 6, 6)
         );
 
         assert_eq!(
-            coords(&Box::new(0, 0, 10, 10).get_union(&Box::new(5, 20, 15, 25))),
+            coords(&HardwareBox::new(0, 0, 10, 10).get_union(&HardwareBox::new(5, 20, 15, 25))),
             (0, 0, 15, 25)
         );
 
         assert_eq!(
-            coords(&Box::new(0, 0, 10, 10).get_intersection(&Box::new(5, 5, 15, 15))),
+            coords(
+                &HardwareBox::new(0, 0, 10, 10).get_intersection(&HardwareBox::new(5, 5, 15, 15))
+            ),
             (5, 5, 10, 10)
         );
         assert_eq!(
-            coords(&Box::new(0, 0, 10, 10).get_intersection(&Box::new(11, 5, 15, 15))),
+            coords(
+                &HardwareBox::new(0, 0, 10, 10).get_intersection(&HardwareBox::new(11, 5, 15, 15))
+            ),
             (1, 1, -1, -1)
         );
         assert_eq!(
-            coords(&Box::empty().get_intersection(&Box::new(5, 5, 15, 15))),
+            coords(&HardwareBox::empty().get_intersection(&HardwareBox::new(5, 5, 15, 15))),
             (1, 1, -1, -1)
         );
     }
 
     #[test]
     fn manhattan_distance_to_point_matches_hurricane() {
-        let box_ = Box::new(0, 0, 10, 10);
+        let box_ = HardwareBox::new(0, 0, 10, 10);
 
         assert_eq!(box_.manhattan_distance_to_point(&Point::new(5, 5)), Ok(0));
         assert_eq!(box_.manhattan_distance_to_point(&Point::new(-3, 5)), Ok(3));
@@ -574,58 +584,71 @@ mod tests {
         assert_eq!(box_.manhattan_distance_to_point(&Point::new(-3, 14)), Ok(7));
 
         assert_eq!(
-            Box::empty().manhattan_distance_to_point(&Point::new(5, 5)),
-            Err(BoxError::EmptyBox)
+            HardwareBox::empty().manhattan_distance_to_point(&Point::new(5, 5)),
+            Err(HardwareBoxError::EmptyBox)
         );
         assert_eq!(
-            Box::from_xy(0, 0).manhattan_distance_to_point(&Point::new(Unit::MIN, Unit::MIN)),
-            Err(BoxError::ArithmeticOverflow)
+            HardwareBox::from_xy(0, 0)
+                .manhattan_distance_to_point(&Point::new(Unit::MIN, Unit::MIN)),
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
     }
 
     #[test]
     fn manhattan_distance_to_box_matches_hurricane() {
-        let box_ = Box::new(0, 0, 1, 1);
+        let box_ = HardwareBox::new(0, 0, 1, 1);
 
-        assert_eq!(box_.manhattan_distance_to_box(&Box::new(3, 3, 4, 4)), Ok(4));
         assert_eq!(
-            box_.manhattan_distance_to_box(&Box::new(-3, -3, -2, -2)),
+            box_.manhattan_distance_to_box(&HardwareBox::new(3, 3, 4, 4)),
             Ok(4)
         );
-        assert_eq!(box_.manhattan_distance_to_box(&Box::new(3, 0, 4, 1)), Ok(2));
-        assert_eq!(box_.manhattan_distance_to_box(&Box::new(0, 3, 1, 4)), Ok(2));
-        assert_eq!(box_.manhattan_distance_to_box(&Box::new(0, 0, 1, 1)), Ok(0));
         assert_eq!(
-            box_.manhattan_distance_to_box(&Box::new(-1, -1, 0, 0)),
+            box_.manhattan_distance_to_box(&HardwareBox::new(-3, -3, -2, -2)),
+            Ok(4)
+        );
+        assert_eq!(
+            box_.manhattan_distance_to_box(&HardwareBox::new(3, 0, 4, 1)),
+            Ok(2)
+        );
+        assert_eq!(
+            box_.manhattan_distance_to_box(&HardwareBox::new(0, 3, 1, 4)),
+            Ok(2)
+        );
+        assert_eq!(
+            box_.manhattan_distance_to_box(&HardwareBox::new(0, 0, 1, 1)),
+            Ok(0)
+        );
+        assert_eq!(
+            box_.manhattan_distance_to_box(&HardwareBox::new(-1, -1, 0, 0)),
             Ok(0)
         );
 
         assert_eq!(
-            box_.manhattan_distance_to_box(&Box::empty()),
-            Err(BoxError::EmptyBox)
+            box_.manhattan_distance_to_box(&HardwareBox::empty()),
+            Err(HardwareBoxError::EmptyBox)
         );
         assert_eq!(
-            Box::empty().manhattan_distance_to_box(&box_),
-            Err(BoxError::EmptyBox)
+            HardwareBox::empty().manhattan_distance_to_box(&box_),
+            Err(HardwareBoxError::EmptyBox)
         );
         assert_eq!(
-            Box::from_xy(0, 0).manhattan_distance_to_box(&Box::new(
+            HardwareBox::from_xy(0, 0).manhattan_distance_to_box(&HardwareBox::new(
                 -(1 << 62),
                 -(1 << 62),
                 -(1 << 62),
                 -(1 << 62)
             )),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
     }
 
     #[test]
     fn make_empty_and_merging_match_hurricane() {
-        let mut box_ = Box::new(0, 0, 10, 10);
+        let mut box_ = HardwareBox::new(0, 0, 10, 10);
         box_.make_empty();
         assert_eq!(coords(&box_), (1, 1, -1, -1));
 
-        let mut merged = Box::empty();
+        let mut merged = HardwareBox::empty();
         merged.merge_xy(3, 4);
         assert_eq!(coords(&merged), (3, 4, 3, 4));
 
@@ -634,117 +657,123 @@ mod tests {
         merged.merge_xy(12, -1);
         assert_eq!(coords(&merged), (-5, -1, 12, 12));
 
-        let mut point_merged = Box::new(0, 0, 10, 10);
+        let mut point_merged = HardwareBox::new(0, 0, 10, 10);
         point_merged.merge_point(&Point::new(-5, 12));
         assert_eq!(coords(&point_merged), (-5, 0, 10, 12));
 
-        let mut coords_merged = Box::new(0, 0, 10, 10);
+        let mut coords_merged = HardwareBox::new(0, 0, 10, 10);
         coords_merged.merge_coords(-5, -5, 12, 12);
         assert_eq!(coords(&coords_merged), (-5, -5, 12, 12));
 
-        let mut box_merged = Box::new(0, 0, 10, 10);
-        box_merged.merge_box(&Box::new(5, 20, 15, 25));
+        let mut box_merged = HardwareBox::new(0, 0, 10, 10);
+        box_merged.merge_box(&HardwareBox::new(5, 20, 15, 25));
         assert_eq!(coords(&box_merged), (0, 0, 15, 25));
-        box_merged.merge_box(&Box::empty());
+        box_merged.merge_box(&HardwareBox::empty());
         assert_eq!(coords(&box_merged), (0, 0, 15, 25));
     }
 
     #[test]
     fn inflation_is_checked_and_atomic() {
-        let mut empty = Box::empty();
+        let mut empty = HardwareBox::empty();
         assert!(empty.inflate(5).is_ok());
         assert_eq!(coords(&empty), (1, 1, -1, -1));
 
-        let mut inflated = Box::new(5, 5, 10, 10);
-        assert_eq!(*inflated.inflate(5).unwrap(), Box::new(0, 0, 15, 15));
+        let mut inflated = HardwareBox::new(5, 5, 10, 10);
+        assert_eq!(
+            *inflated.inflate(5).unwrap(),
+            HardwareBox::new(0, 0, 15, 15)
+        );
 
-        let mut inflated_xy = Box::new(5, 5, 10, 10);
+        let mut inflated_xy = HardwareBox::new(5, 5, 10, 10);
         assert_eq!(
             *inflated_xy.inflate_xy(2, 4).unwrap(),
-            Box::new(3, 1, 12, 14)
+            HardwareBox::new(3, 1, 12, 14)
         );
 
-        let mut inflated_by = Box::new(5, 5, 10, 10);
+        let mut inflated_by = HardwareBox::new(5, 5, 10, 10);
         assert_eq!(
             *inflated_by.inflate_by(1, 2, 3, 4).unwrap(),
-            Box::new(4, 3, 13, 14)
+            HardwareBox::new(4, 3, 13, 14)
         );
 
-        let original = Box::new(0, 0, 10, 10);
-        assert_eq!(original.get_inflated(2), Ok(Box::new(-2, -2, 12, 12)));
-        assert_eq!(original, Box::new(0, 0, 10, 10));
+        let original = HardwareBox::new(0, 0, 10, 10);
+        assert_eq!(
+            original.get_inflated(2),
+            Ok(HardwareBox::new(-2, -2, 12, 12))
+        );
+        assert_eq!(original, HardwareBox::new(0, 0, 10, 10));
 
-        let mut x_min_overflow = Box::new(Unit::MIN, 0, 0, 0);
+        let mut x_min_overflow = HardwareBox::new(Unit::MIN, 0, 0, 0);
         assert_eq!(
             x_min_overflow.inflate_by(1, 0, 0, 0),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&x_min_overflow), (Unit::MIN, 0, 0, 0));
 
-        let mut y_min_overflow = Box::new(0, Unit::MIN, 0, 0);
+        let mut y_min_overflow = HardwareBox::new(0, Unit::MIN, 0, 0);
         assert_eq!(
             y_min_overflow.inflate_by(0, 1, 0, 0),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&y_min_overflow), (0, Unit::MIN, 0, 0));
 
-        let mut x_max_overflow = Box::new(0, 0, Unit::MAX, 0);
+        let mut x_max_overflow = HardwareBox::new(0, 0, Unit::MAX, 0);
         assert_eq!(
             x_max_overflow.inflate_by(0, 0, 1, 0),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&x_max_overflow), (0, 0, Unit::MAX, 0));
 
-        let mut y_max_overflow = Box::new(0, 0, 0, Unit::MAX);
+        let mut y_max_overflow = HardwareBox::new(0, 0, 0, Unit::MAX);
         assert_eq!(
             y_max_overflow.inflate_by(0, 0, 0, 1),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&y_max_overflow), (0, 0, 0, Unit::MAX));
 
         assert_eq!(
-            Box::new(0, 0, Unit::MAX, 0).get_inflated(1),
-            Err(BoxError::ArithmeticOverflow)
+            HardwareBox::new(0, 0, Unit::MAX, 0).get_inflated(1),
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
     }
 
     #[test]
     fn translations_are_checked_and_atomic() {
-        let mut empty = Box::empty();
+        let mut empty = HardwareBox::empty();
         assert!(empty.translate(5, 5).is_ok());
         assert_eq!(coords(&empty), (1, 1, -1, -1));
 
-        let mut translated = Box::new(0, 0, 10, 20);
+        let mut translated = HardwareBox::new(0, 0, 10, 20);
         assert_eq!(
             *translated.translate(5, -3).unwrap(),
-            Box::new(5, -3, 15, 17)
+            HardwareBox::new(5, -3, 15, 17)
         );
 
-        let mut x_min_overflow = Box::new(Unit::MIN, 0, 0, 0);
+        let mut x_min_overflow = HardwareBox::new(Unit::MIN, 0, 0, 0);
         assert_eq!(
             x_min_overflow.translate(-1, 0),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&x_min_overflow), (Unit::MIN, 0, 0, 0));
 
-        let mut y_min_overflow = Box::new(0, Unit::MIN, 0, 0);
+        let mut y_min_overflow = HardwareBox::new(0, Unit::MIN, 0, 0);
         assert_eq!(
             y_min_overflow.translate(0, -1),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&y_min_overflow), (0, Unit::MIN, 0, 0));
 
-        let mut x_max_overflow = Box::new(0, 0, Unit::MAX, 0);
+        let mut x_max_overflow = HardwareBox::new(0, 0, Unit::MAX, 0);
         assert_eq!(
             x_max_overflow.translate(1, 0),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&x_max_overflow), (0, 0, Unit::MAX, 0));
 
-        let mut y_max_overflow = Box::new(0, 0, 0, Unit::MAX);
+        let mut y_max_overflow = HardwareBox::new(0, 0, 0, Unit::MAX);
         assert_eq!(
             y_max_overflow.translate(0, 1),
-            Err(BoxError::ArithmeticOverflow)
+            Err(HardwareBoxError::ArithmeticOverflow)
         );
         assert_eq!(coords(&y_max_overflow), (0, 0, 0, Unit::MAX));
     }

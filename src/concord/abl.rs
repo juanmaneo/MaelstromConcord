@@ -1,0 +1,319 @@
+pub const UPSTREAM_HEADERS: &[&str] = &["abl.h"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Operator {
+    Or,
+    And,
+    Xor,
+    Not,
+    Nor,
+    Nand,
+    Nxor,
+    Stable,
+    Af,
+    Ag,
+    Ax,
+    Au,
+    Ef,
+    Eg,
+    Ex,
+    Eu,
+}
+
+impl Operator {
+    pub const MAX_OPERATOR: i64 = 16;
+
+    pub const fn from_code(code: i64) -> Option<Self> {
+        match code {
+            0 => Some(Self::Or),
+            1 => Some(Self::And),
+            2 => Some(Self::Xor),
+            3 => Some(Self::Not),
+            4 => Some(Self::Nor),
+            5 => Some(Self::Nand),
+            6 => Some(Self::Nxor),
+            7 => Some(Self::Stable),
+            8 => Some(Self::Af),
+            9 => Some(Self::Ag),
+            10 => Some(Self::Ax),
+            11 => Some(Self::Au),
+            12 => Some(Self::Ef),
+            13 => Some(Self::Eg),
+            14 => Some(Self::Ex),
+            15 => Some(Self::Eu),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> i64 {
+        match self {
+            Self::Or => 0,
+            Self::And => 1,
+            Self::Xor => 2,
+            Self::Not => 3,
+            Self::Nor => 4,
+            Self::Nand => 5,
+            Self::Nxor => 6,
+            Self::Stable => 7,
+            Self::Af => 8,
+            Self::Ag => 9,
+            Self::Ax => 10,
+            Self::Au => 11,
+            Self::Ef => 12,
+            Self::Eg => 13,
+            Self::Ex => 14,
+            Self::Eu => 15,
+        }
+    }
+
+    pub const fn arity(self) -> Option<usize> {
+        match self {
+            Self::Or
+            | Self::And
+            | Self::Xor
+            | Self::Nor
+            | Self::Nand
+            | Self::Nxor
+            | Self::Au
+            | Self::Eu => Some(2),
+            Self::Not
+            | Self::Stable
+            | Self::Af
+            | Self::Ag
+            | Self::Ax
+            | Self::Ef
+            | Self::Eg
+            | Self::Ex => Some(1),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Polarity {
+    Negative,
+    Positive,
+}
+
+impl Polarity {
+    pub const fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Negative),
+            1 => Some(Self::Positive),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Negative => 0,
+            Self::Positive => 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ViewMode {
+    Infix,
+    Prefix,
+    Postfix,
+    Vhdl,
+}
+
+impl ViewMode {
+    pub const fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Infix),
+            1 => Some(Self::Prefix),
+            2 => Some(Self::Postfix),
+            3 => Some(Self::Vhdl),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Infix => 0,
+            Self::Prefix => 1,
+            Self::Postfix => 2,
+            Self::Vhdl => 3,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SupportType {
+    Chain,
+    PType,
+}
+
+impl SupportType {
+    pub const fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Chain),
+            1 => Some(Self::PType),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Chain => 0,
+            Self::PType => 1,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Expression {
+    Atom(String),
+    Operation {
+        operator: Operator,
+        operands: Vec<Self>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExpressionError {
+    WrongArity {
+        operator: Operator,
+        expected: usize,
+        actual: usize,
+    },
+}
+
+impl Expression {
+    pub fn atom(atom: impl Into<String>) -> Self {
+        Self::Atom(atom.into())
+    }
+
+    pub fn zero() -> Self {
+        Self::atom("'0'")
+    }
+
+    pub fn one() -> Self {
+        Self::atom("'1'")
+    }
+
+    pub fn dont_care() -> Self {
+        Self::atom("'d'")
+    }
+
+    pub fn tristate() -> Self {
+        Self::atom("'z'")
+    }
+
+    pub fn unary(operator: Operator, operand: Self) -> Result<Self, ExpressionError> {
+        Self::operation(operator, vec![operand])
+    }
+
+    pub fn binary(operator: Operator, first: Self, second: Self) -> Result<Self, ExpressionError> {
+        Self::operation(operator, vec![first, second])
+    }
+
+    pub fn operation(operator: Operator, operands: Vec<Self>) -> Result<Self, ExpressionError> {
+        let expected = operator
+            .arity()
+            .expect("all ABL operators have a fixed arity");
+        if operands.len() != expected {
+            return Err(ExpressionError::WrongArity {
+                operator,
+                expected,
+                actual: operands.len(),
+            });
+        }
+        Ok(Self::Operation { operator, operands })
+    }
+
+    pub fn logical_not(self) -> Self {
+        match self {
+            Self::Atom(atom) if atom == "'0'" => Self::one(),
+            Self::Atom(atom) if atom == "'1'" => Self::zero(),
+            expression => {
+                Self::unary(Operator::Not, expression).expect("NOT is an ABL unary operator")
+            }
+        }
+    }
+
+    pub const fn operator(&self) -> Option<Operator> {
+        match self {
+            Self::Atom(_) => None,
+            Self::Operation { operator, .. } => Some(*operator),
+        }
+    }
+
+    pub fn operands(&self) -> &[Self] {
+        match self {
+            Self::Atom(_) => &[],
+            Self::Operation { operands, .. } => operands,
+        }
+    }
+
+    pub fn operand(&self, index: usize) -> Option<&Self> {
+        self.operands().get(index)
+    }
+
+    pub fn depth(&self) -> usize {
+        match self {
+            Self::Atom(_) => 0,
+            Self::Operation { operands, .. } => {
+                operands.iter().map(Self::depth).max().unwrap_or(0) + 1
+            }
+        }
+    }
+
+    pub fn length(&self) -> usize {
+        match self {
+            Self::Atom(_) => 1,
+            Self::Operation { operands, .. } => operands.len(),
+        }
+    }
+
+    pub fn atom_count(&self) -> usize {
+        match self {
+            Self::Atom(_) => 1,
+            Self::Operation { operands, .. } => operands.iter().map(Self::atom_count).sum(),
+        }
+    }
+
+    pub fn binary_operator_count(&self) -> usize {
+        match self {
+            Self::Atom(_) => 0,
+            Self::Operation { operands, .. } => {
+                operands.len().saturating_sub(1)
+                    + operands
+                        .iter()
+                        .map(Self::binary_operator_count)
+                        .sum::<usize>()
+            }
+        }
+    }
+
+    pub fn atom_occurrences(&self, atom: &str) -> usize {
+        match self {
+            Self::Atom(value) => usize::from(value == atom),
+            Self::Operation { operands, .. } => operands
+                .iter()
+                .map(|operand| operand.atom_occurrences(atom))
+                .sum(),
+        }
+    }
+
+    pub fn contains_operator(&self, operator: Operator) -> bool {
+        match self {
+            Self::Atom(_) => false,
+            Self::Operation {
+                operator: current,
+                operands,
+            } => {
+                *current == operator
+                    || operands
+                        .iter()
+                        .any(|operand| operand.contains_operator(operator))
+            }
+        }
+    }
+
+    pub fn contains_atom(&self, atom: &str) -> bool {
+        self.atom_occurrences(atom) > 0
+    }
+}
