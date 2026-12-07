@@ -19,10 +19,10 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 
 | Upstream declaration family | Source / behavior | Status |
 | --- | --- | --- |
-| `lofig_list`, `loins_list`, `locon_list`, `losig_list`, `lotrs_list` (`mlo.h:84-160`) | Logical figure, instance, connector, signal, and transistor records; C links these by pointers and stores global name/handle state. | `missing` |
-| `addlofig`, `addlomodel`, `addloins`, `addlotrs`, `addlocon`, `addlosig` (`mlo.h:277-283`) | Logical object creation and signal/connector association. | `missing` |
-| `dellofig`, `dellosig`, `delloins`, `dellotrs`, `dellocon` (`mlo.h:286-291`) | Logical object deletion and reference cleanup. | `missing` |
-| `getlofig`, `getlomodel`, `getloins`, `getlocon`, `getlosig`, `getlotrs` (`mlo.h:292-297`) | Name/index-based lookup. | `missing` |
+| `lofig_list`, `loins_list`, `locon_list`, `losig_list`, `lotrs_list` (`mlo.h:84-160`) | Logical figure, instance, connector, signal, and transistor records; C links these by pointers and stores global name/handle state. | `partial` — Concord models figures, instances, figure connectors and signals; transistors and analog object records remain missing. |
+| `addlofig`, `addlomodel`, `addloins`, `addlotrs`, `addlocon`, `addlosig` (`mlo.h:277-283`) | Logical object creation and signal/connector association. | `partial` — figure, instance, connector and signal creation implemented; temporary model and transistor constructors missing. |
+| `dellofig`, `dellosig`, `delloins`, `dellotrs`, `dellocon` (`mlo.h:286-291`) | Logical object deletion and reference cleanup. | `partial` — figure removal invalidates descendant handles; individual signal, instance, transistor and connector removal missing. |
+| `getlofig`, `getlomodel`, `getloins`, `getlocon`, `getlosig`, `getlotrs` (`mlo.h:292-297`) | Name/index-based lookup. | `partial` — figure, instance, connector and signal lookup implemented; model-list and transistor lookup missing. |
 | Logical user-list operations, signal/connector utilities and `mlu.h` model/figure helpers | C `USER` fields and associated operations are pointer-oriented and need explicit Concord handle semantics. | `missing` |
 
 ## Remaining MBK headers
@@ -38,4 +38,5 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 
 - Name interning is explicitly scoped per Concord `NameTable`; normalized ASCII case behavior preserves Alliance's case-insensitive name equality for ordinary MBK identifiers without introducing global mutable state.
 - Concord represents C pointer identity with owned string equality and C null/`-1` lookup outcomes with `Option`.
-- The next logical-model increment should establish a database-scoped `lofig`/`losig`/`locon`/`loins` core and handles before adding transistor/user-list and `mlu.h` utilities.
+- Logical object handles reject foreign/stale database IDs. Instances require signal-map count to match model connectors; positional mappings follow Alliance's connector-list prepend order (reverse of creation order).
+- The logical slice still lacks transistor/analog objects, independent object deletion, full model-chain behavior, `USER` lists, and the remaining `mlu.h` utilities.

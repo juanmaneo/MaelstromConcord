@@ -2,6 +2,9 @@ pub const UPSTREAM_HEADERS: &[&str] = &[
     "mlu.h", "mlo.h", "mpu.h", "mph.h", "mut.h", "rcn.h", "msl.h",
 ];
 
+/// Database-scoped MBK logical figures and netlist objects.
+pub mod logical;
+
 /// MBK name allocation and vector-name utilities.
 pub mod util;
 
