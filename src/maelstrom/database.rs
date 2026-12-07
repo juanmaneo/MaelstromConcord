@@ -5,6 +5,16 @@ use super::point::Point;
 use super::transformation::{Transformation, TransformationError};
 use super::{HardwareBox, Unit};
 
+mod component;
+mod pad;
+mod plug;
+mod segment;
+
+pub use component::{ComponentKind, HorizontalId, PadId, PlugId, SegmentId, VerticalId};
+use pad::Pad;
+use plug::Plug;
+use segment::Segment;
+
 static NEXT_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -229,6 +239,7 @@ impl PlacementStatus {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DatabaseError {
     Destroyed,
     InvalidLibrary,
@@ -245,6 +256,16 @@ pub enum DatabaseError {
     InvalidNet,
     InvalidComponent,
     InvalidContact,
+    InvalidSegment,
+    InvalidHorizontal,
+    InvalidVertical,
+    InvalidPad,
+    InvalidPlug,
+    IncompatibleAnchor,
+    IncompatiblePlugNet,
+    IncompatibleMasterNet,
+    PlugHasComponents,
+    NetHasConnectedPlugs,
     InvalidInstance,
     DuplicateInstance,
     CyclicHierarchy,
@@ -304,9 +325,9 @@ struct Net {
 }
 
 struct Component {
-    net: NetId,
-    layer: BasicLayerId,
-    contact: Contact,
+    net: Option<NetId>,
+    layer: Option<BasicLayerId>,
+    kind: ComponentKind,
 }
 
 struct Contact {
@@ -321,6 +342,7 @@ struct Instance {
     master_cell: CellId,
     transformation: Transformation,
     placement_status: PlacementStatus,
+    plugs: Vec<PlugId>,
 }
 
 /// An owned, safe model of Hurricane's DataBase/Library/Cell ownership hierarchy.
@@ -337,6 +359,10 @@ pub struct DataBase {
     basic_layers: Vec<Option<BasicLayer>>,
     nets: Vec<Option<Net>>,
     components: Vec<Option<Component>>,
+    contacts: HashMap<usize, Contact>,
+    segments: HashMap<usize, Segment>,
+    pads: HashMap<usize, Pad>,
+    plugs: HashMap<usize, Plug>,
     instances: Vec<Option<Instance>>,
     destroyed: bool,
 }
@@ -353,6 +379,10 @@ impl DataBase {
             basic_layers: Vec::new(),
             nets: Vec::new(),
             components: Vec::new(),
+            contacts: HashMap::new(),
+            segments: HashMap::new(),
+            pads: HashMap::new(),
+            plugs: HashMap::new(),
             instances: Vec::new(),
             destroyed: false,
         }
@@ -574,19 +604,33 @@ impl DataBase {
             database: self.id,
             index: self.instances.len(),
         };
+        let plug_records = self.prepare_instance_plugs(id, master_cell_id)?;
+        let plug_ids = plug_records
+            .iter()
+            .map(|(component, _)| PlugId::wrap(*component))
+            .collect();
         let cell = self
             .cells
             .get_mut(cell_id.index)
             .and_then(Option::as_mut)
-            .expect("validated destination cell remains present");
+            .ok_or(DatabaseError::InvalidCell)?;
         cell.instances.push(id);
         cell.instance_names.insert(name.clone(), id);
+        for (component, plug) in plug_records {
+            self.components.push(Some(Component {
+                net: None,
+                layer: None,
+                kind: ComponentKind::Plug,
+            }));
+            self.plugs.insert(component.index, plug);
+        }
         self.instances.push(Some(Instance {
             cell: cell_id,
             name,
             master_cell: master_cell_id,
             transformation,
             placement_status,
+            plugs: plug_ids,
         }));
         Ok(id)
     }
@@ -734,12 +778,7 @@ impl DataBase {
         if self.would_create_hierarchy_cycle(cell_id, master_cell_id)? {
             return Err(DatabaseError::CyclicHierarchy);
         }
-        self.instances
-            .get_mut(id.index)
-            .and_then(Option::as_mut)
-            .expect("validated instance remains present")
-            .master_cell = master_cell_id;
-        Ok(())
+        self.rebuild_instance_plugs(id, master_cell_id)
     }
 
     pub fn destroy_instance(&mut self, id: InstanceId) -> Result<(), DatabaseError> {
@@ -751,12 +790,13 @@ impl DataBase {
         if cell.instance_names.get(&name) != Some(&id) || !cell.instances.contains(&id) {
             return Err(DatabaseError::InvalidInstance);
         }
+        self.destroy_instance_plugs(id)?;
         {
             let cell = self
                 .cells
                 .get_mut(cell_id.index)
                 .and_then(Option::as_mut)
-                .expect("validated instance owner remains present");
+                .ok_or(DatabaseError::InvalidCell)?;
             cell.instances.retain(|candidate| *candidate != id);
             cell.instance_names.remove(&name);
         }
@@ -910,6 +950,14 @@ impl DataBase {
         Ok(self.cell(net.cell)?.net_aliases.get(name) == Some(&id))
     }
 
+    /// Returns the union of all component bounding boxes on a net, or an empty box when it has
+    /// no components.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`], [`DatabaseError::InvalidNet`],
+    /// [`DatabaseError::InvalidComponent`] for a corrupt component link, or
+    /// [`DatabaseError::ArithmeticOverflow`].
     pub fn get_net_bounding_box(&self, id: NetId) -> Result<HardwareBox, DatabaseError> {
         self.ensure_alive()?;
         let mut bounding_box = HardwareBox::empty();
@@ -924,22 +972,21 @@ impl DataBase {
         Ok(bounding_box)
     }
 
+    /// Returns a net's components in insertion order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`], [`DatabaseError::InvalidNet`] or
+    /// [`DatabaseError::InvalidComponent`] for a stale component or inconsistent membership link.
     pub fn get_net_components(&self, id: NetId) -> Result<Vec<ComponentId>, DatabaseError> {
         self.ensure_alive()?;
-        Ok(self.net(id)?.components.clone())
-    }
-
-    pub fn get_contacts(&self, id: NetId) -> Result<Vec<ContactId>, DatabaseError> {
-        self.ensure_alive()?;
-        Ok(self
-            .net(id)?
-            .components
-            .iter()
-            .map(|component| ContactId {
-                database: component.database,
-                index: component.index,
-            })
-            .collect())
+        let net = self.net(id)?;
+        for component_id in &net.components {
+            if self.component(*component_id)?.net != Some(id) {
+                return Err(DatabaseError::InvalidComponent);
+            }
+        }
+        Ok(net.components.clone())
     }
 
     pub fn create_contact(
@@ -951,63 +998,24 @@ impl DataBase {
         width: Unit,
         height: Unit,
     ) -> Result<ContactId, DatabaseError> {
-        self.ensure_alive()?;
-        let (nets, basic_layers, components) =
-            (&mut self.nets, &self.basic_layers, &mut self.components);
-        if net_id.database != self.id {
-            return Err(DatabaseError::InvalidNet);
-        }
-        let net = nets
-            .get_mut(net_id.index)
-            .and_then(Option::as_mut)
-            .ok_or(DatabaseError::InvalidNet)?;
-        if layer_id.database != self.id {
-            return Err(DatabaseError::InvalidBasicLayer);
-        }
-        basic_layers
-            .get(layer_id.index)
-            .and_then(Option::as_ref)
-            .ok_or(DatabaseError::InvalidBasicLayer)?;
-        if width < 0 || height < 0 {
-            return Err(DatabaseError::InvalidGeometry);
-        }
-
-        let id = ComponentId {
-            database: self.id,
-            index: components.len(),
-        };
-        net.components.push(id);
-        components.push(Some(Component {
-            net: net_id,
-            layer: layer_id,
-            contact: Contact {
+        let id = self.add_component(
+            net_id,
+            layer_id,
+            ComponentKind::Contact,
+            width >= 0 && height >= 0,
+        )?;
+        self.contacts.insert(
+            id.index,
+            Contact {
                 position: Point::new(x, y),
                 width,
                 height,
             },
-        }));
+        );
         Ok(ContactId {
             database: id.database,
             index: id.index,
         })
-    }
-
-    pub fn get_component_net(&self, id: ComponentId) -> Result<NetId, DatabaseError> {
-        self.ensure_alive()?;
-        Ok(self.component(id)?.net)
-    }
-
-    pub fn get_component_layer(&self, id: ComponentId) -> Result<BasicLayerId, DatabaseError> {
-        self.ensure_alive()?;
-        Ok(self.component(id)?.layer)
-    }
-
-    pub fn get_component_bounding_box(
-        &self,
-        id: ComponentId,
-    ) -> Result<HardwareBox, DatabaseError> {
-        self.ensure_alive()?;
-        self.component_bounding_box(id)
     }
 
     pub fn get_contact_position(&self, id: ContactId) -> Result<Point, DatabaseError> {
@@ -1053,13 +1061,7 @@ impl DataBase {
 
     pub fn destroy_contact(&mut self, id: ContactId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let component_id = id.component_id();
-        let net_id = self.component(component_id)?.net;
-        self.net_mut(net_id)?
-            .components
-            .retain(|candidate| *candidate != component_id);
-        self.components[id.index] = None;
-        Ok(())
+        self.destroy_component_tree(id.component_id())
     }
 
     pub fn is_net_deep(&self, id: NetId) -> Result<bool, DatabaseError> {
@@ -1183,17 +1185,7 @@ impl DataBase {
     }
 
     pub fn set_net_external(&mut self, id: NetId, is_external: bool) -> Result<(), DatabaseError> {
-        self.ensure_alive()?;
-        let net = self.net_mut(id)?;
-        if net.is_external != is_external {
-            if is_external {
-                net.position = Point::default();
-            } else {
-                net.direction = NetDirection::Undefined;
-            }
-            net.is_external = is_external;
-        }
-        Ok(())
+        self.set_net_external_with_plugs(id, is_external)
     }
 
     pub fn is_net_automatic(&self, id: NetId) -> Result<bool, DatabaseError> {
@@ -1339,7 +1331,7 @@ impl DataBase {
             }
             for component_id in &net.components {
                 let component = self.component(*component_id)?;
-                if component.net != net_id {
+                if component.net != Some(net_id) {
                     return Err(DatabaseError::InvalidComponent);
                 }
                 bounds.merge_box(&self.component_bounding_box(*component_id)?);
@@ -1410,17 +1402,49 @@ impl DataBase {
             let net = self.net(id)?;
             (net.cell, net.name.clone(), net.components.clone())
         };
+        let cell = self.cell(cell_id)?;
+        if cell.net_names.get(&name) != Some(&id) || !cell.nets.contains(&id) {
+            return Err(DatabaseError::InvalidNet);
+        }
+
+        let mut component_seeds = Vec::new();
+        let mut connected_plugs = Vec::new();
+        for component_id in components {
+            let component = self.component(component_id)?;
+            if component.net != Some(id) {
+                return Err(DatabaseError::InvalidComponent);
+            }
+            if component.kind == ComponentKind::Plug {
+                connected_plugs.push(component_id);
+            } else {
+                component_seeds.push(component_id);
+            }
+        }
+        let master_plugs = self.master_plug_components(id)?;
+        for plug_id in master_plugs {
+            if !component_seeds.contains(&plug_id) {
+                component_seeds.push(plug_id);
+            }
+        }
+
+        for plug_id in &connected_plugs {
+            self.components
+                .get_mut(plug_id.index)
+                .and_then(Option::as_mut)
+                .ok_or(DatabaseError::InvalidPlug)?
+                .net = None;
+        }
+        if !connected_plugs.is_empty() {
+            self.net_mut(id)?
+                .components
+                .retain(|component_id| !connected_plugs.contains(component_id));
+        }
+        self.destroy_components(&component_seeds);
+
         let cell = self.cell_mut(cell_id)?;
         cell.nets.retain(|candidate| *candidate != id);
         cell.net_names.remove(&name);
         cell.net_aliases.retain(|_, alias_net| *alias_net != id);
-        for component in components {
-            if component.database == self.id
-                && let Some(component) = self.components.get_mut(component.index)
-            {
-                *component = None;
-            }
-        }
         self.nets[id.index] = None;
         Ok(())
     }
@@ -1911,33 +1935,6 @@ impl DataBase {
             .get(id.index)
             .and_then(Option::as_ref)
             .ok_or(DatabaseError::InvalidComponent)
-    }
-
-    fn contact(&self, id: ContactId) -> Result<&Contact, DatabaseError> {
-        self.component(id.component_id())
-            .map(|component| &component.contact)
-            .map_err(|_| DatabaseError::InvalidContact)
-    }
-
-    fn contact_mut(&mut self, id: ContactId) -> Result<&mut Contact, DatabaseError> {
-        if id.database != self.id {
-            return Err(DatabaseError::InvalidContact);
-        }
-        self.components
-            .get_mut(id.index)
-            .and_then(Option::as_mut)
-            .map(|component| &mut component.contact)
-            .ok_or(DatabaseError::InvalidContact)
-    }
-
-    fn component_bounding_box(&self, id: ComponentId) -> Result<HardwareBox, DatabaseError> {
-        let contact = &self.component(id)?.contact;
-        let mut bounding_box =
-            HardwareBox::from_xy(contact.position.get_x(), contact.position.get_y());
-        bounding_box
-            .inflate_xy(contact.width / 2, contact.height / 2)
-            .map_err(|_| DatabaseError::ArithmeticOverflow)?;
-        Ok(bounding_box)
     }
 
     fn basic_layer(&self, id: BasicLayerId) -> Result<&BasicLayer, DatabaseError> {
@@ -3173,10 +3170,13 @@ mod tests {
             database.get_net_components(net),
             Ok(vec![first.component_id(), second.component_id()])
         );
-        assert_eq!(database.get_component_net(first.component_id()), Ok(net));
+        assert_eq!(
+            database.get_component_net(first.component_id()),
+            Ok(Some(net))
+        );
         assert_eq!(
             database.get_component_layer(first.component_id()),
-            Ok(layer)
+            Ok(Some(layer))
         );
         assert_eq!(database.get_contact_position(first), Ok(Point::new(10, 20)));
         assert_eq!(database.get_contact_width(first), Ok(8));
@@ -3437,21 +3437,6 @@ mod tests {
             .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
             .unwrap();
         let contact = database.create_contact(net, layer, 1, 2, 4, 6).unwrap();
-        database.nets[net.index]
-            .as_mut()
-            .unwrap()
-            .components
-            .extend([
-                ComponentId {
-                    database: u64::MAX,
-                    index: contact.component_id().index,
-                },
-                ComponentId {
-                    database: database.id,
-                    index: usize::MAX,
-                },
-            ]);
-
         assert_eq!(database.destroy_net(net), Ok(()));
         assert_eq!(
             database.get_component_net(contact.component_id()),
@@ -3476,17 +3461,17 @@ mod tests {
         let contact = database.create_contact(net, layer, 0, 0, 2, 2).unwrap();
         let component_index = contact.component_id().index;
 
-        database.components[component_index].as_mut().unwrap().net = NetId {
+        database.components[component_index].as_mut().unwrap().net = Some(NetId {
             database: database.id,
             index: usize::MAX,
-        };
+        });
         assert_eq!(
             database.destroy_contact(contact),
             Err(DatabaseError::InvalidNet)
         );
         assert!(database.components[component_index].is_some());
 
-        database.components[component_index].as_mut().unwrap().net = net;
+        database.components[component_index].as_mut().unwrap().net = Some(net);
         assert_eq!(database.destroy_contact(contact), Ok(()));
         assert!(database.components[component_index].is_none());
     }
@@ -4202,6 +4187,9 @@ mod tests {
             index: 99,
         };
         let broken_net_cell = database.create_cell(root, "broken-net").unwrap();
+        let nested_instance = database
+            .create_instance(bad_master_owner, "u_broken_net", broken_net_cell)
+            .unwrap();
         database
             .cell_mut(broken_net_cell)
             .unwrap()
@@ -4211,9 +4199,6 @@ mod tests {
             database.get_bounding_box(broken_net_cell),
             Err(DatabaseError::InvalidNet)
         );
-        let nested_instance = database
-            .create_instance(bad_master_owner, "u_broken_net", broken_net_cell)
-            .unwrap();
         assert_eq!(
             database.get_instance_bounding_box(nested_instance),
             Err(DatabaseError::InvalidNet)
@@ -4576,7 +4561,7 @@ mod tests {
         database.net_mut(net).unwrap().cell = original_cell;
         let component_index = contact.component_id().index;
         let original_net = database.components[component_index].as_ref().unwrap().net;
-        database.components[component_index].as_mut().unwrap().net = other_net;
+        database.components[component_index].as_mut().unwrap().net = Some(other_net);
         assert_eq!(
             database.get_bounding_box(owner),
             Err(DatabaseError::InvalidComponent)

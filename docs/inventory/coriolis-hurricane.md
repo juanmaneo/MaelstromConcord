@@ -71,8 +71,38 @@ Binding sources: `isobar/PyBasicLayer.cpp`, `isobar/PyMaterial.cpp`; Rust source
 
 `DataBase::get_basic_layers` returns valid technology-owned handles in insertion order, rejects foreign/stale technology handles, and propagates destruction errors. The upstream `Technology.getBasicLayers` takes a `Layer::Mask`; that filtering and the other layer subclasses are not included in this increment. BasicLayer GDSII metadata setters are ported with the upstream defaults (`0` layer/datatype and `"<not associated>"` real name); Rust getter methods expose the stored values for verification and API use. The active binding registers these setters and contains no explicit deprecation marker.
 
+## Component, Segment, Horizontal, Vertical, Pad, and Plug
+
+Binding sources: `isobar/Py{Component,Segment,Horizontal,Vertical,Pad,Plug}.cpp`; C++ sources: `hurricane/{Component,Segment,Horizontal,Vertical,Pad,Plug}.cpp`; Rust sources: `src/maelstrom/database/{component,segment,pad,plug}.rs` and `src/maelstrom/database.rs`.
+
+| Python/C++ declaration | Rust surface | Status | Deprecation / coverage notes |
+| --- | --- | --- | --- |
+| `Component.getBodyHook()` | — | missing | Hook objects and raw hook traversal are not modeled. |
+| `Component.getX()`, `getY()`, `getPosition()`, `getCenter()` | `get_component_x`, `get_component_y`, `get_component_position`, `get_component_center` | implemented | Position semantics preserve Hurricane's zero free-coordinate for segments. |
+| `Component.getNet()`, `getLayer()` | `get_component_net`, `get_component_layer` | partial | Net and layer associations are typed handles; the complete `Layer` hierarchy is not represented. |
+| `Component.getBoundingBox([basicLayer])`, `getContour()` | `get_component_bounding_box`, `get_component_bounding_box_on_layer`, `get_component_contour` | partial | The optional layer filter accepts `BasicLayerId`; other `Layer` subclasses are absent. |
+| `Component.getSlaveComponents()`, `getConnexComponents()` | `get_slave_components`, `get_connex_components` | implemented | Traversal uses the owned anchor graph rather than Hurricane Hook instances. |
+| `Component.destroy()` | subtype-specific `destroy_contact`, `destroy_segment`, `destroy_pad`, `destroy_plug` | partial | Destruction invalidates typed handles and removes anchored component trees; there is no generic public `destroy_component` entry point. |
+| `Segment.getSourceHook()`, `getTargetHook()`, `getOppositeHook()` | — | missing | Hook-level APIs are not represented. |
+| `Segment.getSource()`, `getTarget()`, `getOppositeAnchor()` | `get_segment_source`, `get_segment_target`, `get_segment_opposite_anchor` | implemented | Endpoints are optional component handles; an absent endpoint remains a free segment end. |
+| `Segment.getSourcePosition()`, `getTargetPosition()`, endpoint coordinate getters, `getWidth()`, `invert()` | `get_segment_*` accessors, `get_segment_length`, `set_segment_width`, `invert_segment` | implemented | Rust additionally exposes length and typed endpoint positions. |
+| `Segment.destroy()` | `destroy_segment` | implemented | Destruction also invalidates segments anchored on the destroyed segment. |
+| `Horizontal.create()`, `getY()`, `getDxSource()`, `getDxTarget()`, matching setters, `translate()` | `create_horizontal`, `create_horizontal_between`, `get/set_horizontal_*`, `translate_horizontal` | implemented | Horizontal geometry computes its x-span from endpoint anchor coordinates and source/target offsets. |
+| `Vertical.create()`, `getX()`, `getDySource()`, `getDyTarget()`, matching setters, `translate()` | `create_vertical`, `create_vertical_between`, `get/set_vertical_*`, `translate_vertical` | implemented | Vertical geometry computes its y-span from endpoint anchor coordinates and source/target offsets. |
+| `Pad.create()`, `getX()`, `getY()`, `getBoundingBox()`, `setBoundingBox()`, `translate()` | `create_pad`, component position accessors, `get/set_pad_bounding_box`, `translate_pad` | implemented | Pads retain an axis-aligned box and a basic-layer handle. |
+| `Plug.getInstance()`, `getMasterNet()`, `getNet()`, `isConnected()`, `setNet()` | `get_plug_instance`, `get_plug_master_net`, `get_plug_net`, `is_plug_connected`, `set_plug_net` | implemented | `create_instance` implicitly creates plugs for external master nets; net externalization and master replacement maintain those plugs. |
+| `Net.getComponents()` | `get_net_components` | partial | Enumerates represented components in net insertion order and validates membership links; `Pin` and `RoutingPad` are not modeled. |
+| `Net.getExternalComponents()` | — | missing | No distinct external-component query is represented. |
+| `Net.getPlugs()`, `getSegments()` | `get_plugs`, `get_segments` | partial | Enumerates represented typed components; pins and routing pads remain absent. |
+| C++ `Net::getBoundingBox()` | `get_net_bounding_box` | implemented | Aggregates the union of component boxes; the method is not registered in the active `PyNet_Methods` table. |
+| Segment bounding box extensions | `get_component_bounding_box` | partial | The upstream extension formula is used. Hurricane base `Layer` extension cap/width default to zero, and only `BasicLayer` is modeled, so richer layer-subclass extension settings are not available. |
+
+Destroying an owner net disconnects its connected plugs but retains them on their instances; destroying a master net destroys the corresponding slave plugs. Destroyed objects are removed from their owner's collections and their handles become invalid. The Rust database replaces upstream global registries and singleton access with database-scoped typed handles.
+
+## RoutingPad and Rubber omissions
+
+`isobar/PyRoutingPad.cpp` registers `RoutingPad.create`, occurrence and plug-occurrence accessors, position/source/target accessors, `translate`, `setExternalComponent`, `setOnBestComponent`, `restorePlugOccurrence`, and `destroy`. These remain unported because they depend on Hurricane `Occurrence`/`Path` and plug-occurrence machinery. `setPosition` is commented out under the `THIS_IS_DEPRECATED` guard and is intentionally skipped. `Rubber.cpp` has no corresponding active `PyRubber.cpp` binding in the pinned tree; Rubber and its Hook-dependent behavior remain unported.
+
 ## Remaining port scope
 
-The existing `database.rs` also contains partial Rust models for `Library`, `Cell`, `Instance`, `Net`, `Component`, `Contact`, and `BasicLayer`. Those do not yet constitute complete Hurricane Python surfaces. Layer subclasses (`Layer`, `RegularLayer`, `ContactLayer`, `ViaLayer`, `DiffusionLayer`, `TransistorLayer`), `Plug`, `Pin`, `Segment`/`Horizontal`/`Vertical`/`Pad`, `Occurrence`/`Path`, `Entity`/`Quark`/`Property`, configuration (`Cfg`), analog device declarations, and utilities (`Name`, `Warning`, `Error`) remain unported or only partially represented. GUI viewer rendering is out of scope; non-GUI model types remain to be inventoried.
-
-Source candidates for those declarations include `isobar/Py{Layer,RegularLayer,ContactLayer,ViaLayer,DiffusionLayer,TransistorLayer,Plug,Pin,Segment,Horizontal,Vertical,Pad,Occurrence,Path,Entity}.cpp`, the corresponding headers under `hurricane/hurricane/`, and the active Python bindings under `configuration/`, `analog/`, and `utilities/`. Their per-method status and deprecation evidence have not yet been audited here; do not treat the class-level summary above as declaration-complete coverage.
+Other existing database models include `Library`, `Cell`, `Instance`, `Net`, `Contact`, and `BasicLayer`; these still do not constitute complete Hurricane Python surfaces. Layer subclasses (`Layer`, `RegularLayer`, `ContactLayer`, `ViaLayer`, `DiffusionLayer`, `TransistorLayer`), `Pin`, `Occurrence`/`Path`, `Hook`, `Entity`/`Quark`/`Property`, configuration (`Cfg`), analog device declarations, and utilities (`Name`, `Warning`, `Error`) remain unported or only partially represented. GUI viewer rendering, Python runtime bindings, file I/O, and process-global singletons without safe database-scoped equivalents are out of scope.
