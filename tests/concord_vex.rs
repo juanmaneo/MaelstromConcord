@@ -1,5 +1,6 @@
 use maelstrom_concord::concord::vex::{
-    LogicLiteral, StandardFunction, VectorRange, VhdlType, integer_bit_width, interval_bit_width,
+    LogicLiteral, Operator as VexOperator, StandardFunction, VectorRange, VhdlType,
+    integer_bit_width, interval_bit_width,
 };
 
 const LITERALS: [LogicLiteral; 9] = [
@@ -404,4 +405,94 @@ fn binary_literal_results_match_alliance_truth_tables_for_all_pairs() {
             );
         }
     }
+}
+
+#[test]
+fn operator_codes_names_classifications_and_verilog_names_match_alliance() {
+    let operators: [(VexOperator, &str, u8, Option<&str>); 50] = [
+        (VexOperator::Concat, "&", 3, Some(",")),
+        (VexOperator::Not, "NOT", 0, Some("~")),
+        (VexOperator::Neg, "NEG", 0, Some("-")),
+        (VexOperator::Event, "EVENT", 0, None),
+        (VexOperator::Or, "OR", 3, Some("|")),
+        (VexOperator::And, "AND", 3, Some("&")),
+        (VexOperator::Xor, "XOR", 3, Some("^")),
+        (VexOperator::Nor, "NOR", 3, Some("#")),
+        (VexOperator::Nand, "NAND", 3, Some("#")),
+        (VexOperator::Nxor, "XNOR", 3, Some("#")),
+        (VexOperator::Equal, "=", 2, Some("==")),
+        (VexOperator::NotEqual, "/=", 2, Some("!=")),
+        (VexOperator::LessThan, "<", 2, Some("<")),
+        (VexOperator::LessEqual, "<=", 2, Some("<=")),
+        (VexOperator::GreaterThan, ">", 2, Some(">")),
+        (VexOperator::GreaterEqual, ">=", 2, Some(">=")),
+        (VexOperator::Add, "+", 3, Some("+")),
+        (VexOperator::Subtract, "-", 2, Some("-")),
+        (VexOperator::Multiply, "*", 3, Some("*")),
+        (VexOperator::Divide, "/", 2, Some("/")),
+        (VexOperator::Exponent, "**", 2, Some("**")),
+        (VexOperator::Modulo, "MOD", 2, Some("%")),
+        (VexOperator::Remainder, "REM", 2, Some("%")),
+        (VexOperator::To, "TO", 3, None),
+        (VexOperator::Downto, "DOWNTO", 3, None),
+        (VexOperator::Index, "INDEX", 2, None),
+        (VexOperator::Left, "LEFT", 0, None),
+        (VexOperator::Right, "RIGHT", 0, None),
+        (VexOperator::Low, "LOW", 0, None),
+        (VexOperator::High, "HIGH", 0, None),
+        (VexOperator::Length, "LENGTH", 0, None),
+        (VexOperator::Range, "RANGE", 0, None),
+        (VexOperator::ReverseRange, "REV_RANGE", 0, None),
+        (VexOperator::Driver, "DRIVER", 0, None),
+        (VexOperator::Ift, "IFT", 2, Some("IFT")),
+        (VexOperator::Array, "ARRAY", 4, None),
+        (VexOperator::IndexN, "INDEX_N", 3, None),
+        (VexOperator::Others, "OTHERS =>", 0, None),
+        (VexOperator::NumBit, "NUM_BIT", 2, None),
+        (VexOperator::Abs, "ABS", 0, None),
+        (VexOperator::Af, "AF", 0, None),
+        (VexOperator::Ag, "AG", 0, None),
+        (VexOperator::Ax, "AX", 0, None),
+        (VexOperator::Au, "AU", 2, None),
+        (VexOperator::Ef, "EF", 0, None),
+        (VexOperator::Eg, "EG", 0, None),
+        (VexOperator::Ex, "EX", 0, None),
+        (VexOperator::Eu, "EU", 2, None),
+        (VexOperator::Equiv, "<->", 2, None),
+        (VexOperator::Imply, "->", 2, None),
+    ];
+    let negative_operators = [
+        VexOperator::Not,
+        VexOperator::Nor,
+        VexOperator::Nand,
+        VexOperator::Nxor,
+    ];
+
+    assert_eq!(VexOperator::MAX_OPERATOR, 50);
+    for (code, (operator, name, operand_code, verilog_name)) in operators.into_iter().enumerate() {
+        let code = i64::try_from(code).expect("operator code fits in i64");
+        assert_eq!(operator.code(), code);
+        assert_eq!(VexOperator::from_code(code), Some(operator));
+        assert_eq!(operator.name(), name);
+        assert_eq!(VexOperator::from_name(name), Some(operator));
+        assert_eq!(operator.operand_class_code(), operand_code);
+        assert_eq!(operator.is_unary(), operand_code == 0);
+        assert_eq!(operator.is_non_unary(), operand_code != 0);
+        assert_eq!(operator.is_ternary(), operand_code == 3);
+        assert_eq!(
+            operator.is_negative(),
+            negative_operators.contains(&operator)
+        );
+        assert_eq!(
+            operator.is_positive(),
+            !negative_operators.contains(&operator)
+        );
+        assert_eq!(operator.verilog_name(), verilog_name);
+    }
+
+    assert_eq!(VexOperator::from_code(-1), None);
+    assert_eq!(VexOperator::from_code(50), None);
+    assert_eq!(VexOperator::from_code(i64::MIN), None);
+    assert_eq!(VexOperator::from_name("or"), None);
+    assert_eq!(VexOperator::from_name(""), None);
 }

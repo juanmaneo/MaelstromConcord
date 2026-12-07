@@ -137,10 +137,10 @@ here as that package is ported.
 
 ## VEX declaration status (audited family)
 
-Source boundary: Alliance v5.1.1 `alliance/src/vex/src/vex.h:310-379, 475, 595, 626, 630-631`,
-with names in `vexenv.c:178-245`, scalar mappings in `vexget.c:124-256`, classification tables in
-`vexis.c:230-340`, and standard-function lookup in `vexget.c:1065-1085`. Integer width behavior is
-from `vexget.c:177-237`. Deprecation status:
+Source boundary: Alliance v5.1.1 `alliance/src/vex/src/vex.h:250-379, 475, 595, 626, 630-631`,
+with operator names in `vexenv.c:68-118`, type/scalar mappings in `vexget.c:124-256`, classification
+tables in `vexis.c:68-223, 230-340, 349-435`, and standard-function lookup in
+`vexget.c:1065-1085`. Integer width behavior is from `vexget.c:177-237`. Deprecation status:
 unknown; no VEX-local deprecation marker was audited.
 
 | Declaration | Status | Rust representation / semantic note |
@@ -153,7 +153,10 @@ unknown; no VEX-local deprecation marker was audited.
 | `evalvexnotliteral`, `evalvexandliteral`, `evalvexorliteral`, `evalvexxorliteral` | partial | `LogicLiteral` evaluates all operations against Alliance's truth tables; these C output-parameter status codes are not duplicated. |
 | `getvexintnumbit`, `getvexintervalnumbit` | implemented | `integer_bit_width` and `interval_bit_width` preserve Alliance's 32-bit magnitude cap and signed interval sizing; the Rust interval implementation safely handles `i64::MIN`. |
 | `getvexvectorpos`, `getvexvectorindex`, `getvexvectormin`, `getvexvectormax` | implemented | `VectorRange` preserves declared ascending/descending bounds and maps indexes and storage positions, returning `None` outside the range. |
-| Remaining `vex.h` operator constants, expression construction, query, transform, and view APIs | not implemented | These families remain to be audited and ported. |
+| `VEX_CONCAT` through `VEX_IMPLY`, `VEX_MAX_OPERATOR` | implemented | `Operator` preserves all 50 codes and exact uppercase names, with bidirectional code/name lookup. |
+| `isvexunaryoper`, `isvexbinaryoper`, `isvexternaryoper`, `isvexpositiveoper`, `isvexnegativeoper` | implemented | `Operator` exposes unary/non-unary/ternary markers and polarity; `is_non_unary` preserves the C binary predicate's truthiness for variadic and ARRAY markers. |
+| `VEX_OPER_VERILOG_NAME`, `getvexoperverilogname` | implemented | `Operator::verilog_name` maps defined symbols and represents upstream null entries with `None`. |
+| Remaining VEX expression construction, query, transform, node mutation, and view APIs | not implemented | Allocation and mutation require a complete VEX expression-node model; traversal and view APIs depend on those nodes. |
 
 ## CTL normalization semantics
 

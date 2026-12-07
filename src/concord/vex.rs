@@ -753,3 +753,525 @@ impl VhdlType {
         )
     }
 }
+
+/// An Alliance VEX expression operator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Operator {
+    /// The concatenation operator (`&`).
+    Concat,
+    /// The logical negation operator (`NOT`).
+    Not,
+    /// The arithmetic negation operator (`NEG`).
+    Neg,
+    /// The event operator (`EVENT`).
+    Event,
+    /// The logical disjunction operator (`OR`).
+    Or,
+    /// The logical conjunction operator (`AND`).
+    And,
+    /// The exclusive disjunction operator (`XOR`).
+    Xor,
+    /// The negated disjunction operator (`NOR`).
+    Nor,
+    /// The negated conjunction operator (`NAND`).
+    Nand,
+    /// The negated exclusive disjunction operator (`XNOR`).
+    Nxor,
+    /// Equality comparison (`=`).
+    Equal,
+    /// Inequality comparison (`/=`).
+    NotEqual,
+    /// Less-than comparison (`<`).
+    LessThan,
+    /// Less-than-or-equal comparison (`<=`).
+    LessEqual,
+    /// Greater-than comparison (`>`).
+    GreaterThan,
+    /// Greater-than-or-equal comparison (`>=`).
+    GreaterEqual,
+    /// Addition (`+`).
+    Add,
+    /// Subtraction (`-`).
+    Subtract,
+    /// Multiplication (`*`).
+    Multiply,
+    /// Division (`/`).
+    Divide,
+    /// Exponentiation (`**`).
+    Exponent,
+    /// Modulo (`MOD`).
+    Modulo,
+    /// Remainder (`REM`).
+    Remainder,
+    /// Ascending range direction (`TO`).
+    To,
+    /// Descending range direction (`DOWNTO`).
+    Downto,
+    /// Vector or array indexing (`INDEX`).
+    Index,
+    /// Left-bound attribute (`LEFT`).
+    Left,
+    /// Right-bound attribute (`RIGHT`).
+    Right,
+    /// Low-bound attribute (`LOW`).
+    Low,
+    /// High-bound attribute (`HIGH`).
+    High,
+    /// Length attribute (`LENGTH`).
+    Length,
+    /// Range attribute (`RANGE`).
+    Range,
+    /// Reversed-range attribute (`REV_RANGE`).
+    ReverseRange,
+    /// Driver attribute (`DRIVER`).
+    Driver,
+    /// Conditional expression operator (`IFT`).
+    Ift,
+    /// Array construction operator (`ARRAY`).
+    Array,
+    /// N-dimensional index operator (`INDEX_N`).
+    IndexN,
+    /// `OTHERS =>` aggregate choice.
+    Others,
+    /// Bit-count operator (`NUM_BIT`).
+    NumBit,
+    /// Absolute-value operator (`ABS`).
+    Abs,
+    /// CTL all-futures operator (`AF`).
+    Af,
+    /// CTL all-globally operator (`AG`).
+    Ag,
+    /// CTL all-next operator (`AX`).
+    Ax,
+    /// CTL all-until operator (`AU`).
+    Au,
+    /// CTL exists-future operator (`EF`).
+    Ef,
+    /// CTL exists-globally operator (`EG`).
+    Eg,
+    /// CTL exists-next operator (`EX`).
+    Ex,
+    /// CTL exists-until operator (`EU`).
+    Eu,
+    /// Logical equivalence (`<->`).
+    Equiv,
+    /// Logical implication (`->`).
+    Imply,
+}
+
+impl Operator {
+    /// The number of operators declared by Alliance.
+    pub const MAX_OPERATOR: i64 = 50;
+
+    /// Converts an Alliance operator code to its typed value.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` for codes outside `0..MAX_OPERATOR`.
+    pub const fn from_code(code: i64) -> Option<Self> {
+        match code {
+            0 => Some(Self::Concat),
+            1 => Some(Self::Not),
+            2 => Some(Self::Neg),
+            3 => Some(Self::Event),
+            4 => Some(Self::Or),
+            5 => Some(Self::And),
+            6 => Some(Self::Xor),
+            7 => Some(Self::Nor),
+            8 => Some(Self::Nand),
+            9 => Some(Self::Nxor),
+            10 => Some(Self::Equal),
+            11 => Some(Self::NotEqual),
+            12 => Some(Self::LessThan),
+            13 => Some(Self::LessEqual),
+            14 => Some(Self::GreaterThan),
+            15 => Some(Self::GreaterEqual),
+            16 => Some(Self::Add),
+            17 => Some(Self::Subtract),
+            18 => Some(Self::Multiply),
+            19 => Some(Self::Divide),
+            20 => Some(Self::Exponent),
+            21 => Some(Self::Modulo),
+            22 => Some(Self::Remainder),
+            23 => Some(Self::To),
+            24 => Some(Self::Downto),
+            25 => Some(Self::Index),
+            26 => Some(Self::Left),
+            27 => Some(Self::Right),
+            28 => Some(Self::Low),
+            29 => Some(Self::High),
+            30 => Some(Self::Length),
+            31 => Some(Self::Range),
+            32 => Some(Self::ReverseRange),
+            33 => Some(Self::Driver),
+            34 => Some(Self::Ift),
+            35 => Some(Self::Array),
+            36 => Some(Self::IndexN),
+            37 => Some(Self::Others),
+            38 => Some(Self::NumBit),
+            39 => Some(Self::Abs),
+            40 => Some(Self::Af),
+            41 => Some(Self::Ag),
+            42 => Some(Self::Ax),
+            43 => Some(Self::Au),
+            44 => Some(Self::Ef),
+            45 => Some(Self::Eg),
+            46 => Some(Self::Ex),
+            47 => Some(Self::Eu),
+            48 => Some(Self::Equiv),
+            49 => Some(Self::Imply),
+            _ => None,
+        }
+    }
+
+    /// Returns this operator's Alliance numeric code.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible.
+    pub const fn code(self) -> i64 {
+        match self {
+            Self::Concat => 0,
+            Self::Not => 1,
+            Self::Neg => 2,
+            Self::Event => 3,
+            Self::Or => 4,
+            Self::And => 5,
+            Self::Xor => 6,
+            Self::Nor => 7,
+            Self::Nand => 8,
+            Self::Nxor => 9,
+            Self::Equal => 10,
+            Self::NotEqual => 11,
+            Self::LessThan => 12,
+            Self::LessEqual => 13,
+            Self::GreaterThan => 14,
+            Self::GreaterEqual => 15,
+            Self::Add => 16,
+            Self::Subtract => 17,
+            Self::Multiply => 18,
+            Self::Divide => 19,
+            Self::Exponent => 20,
+            Self::Modulo => 21,
+            Self::Remainder => 22,
+            Self::To => 23,
+            Self::Downto => 24,
+            Self::Index => 25,
+            Self::Left => 26,
+            Self::Right => 27,
+            Self::Low => 28,
+            Self::High => 29,
+            Self::Length => 30,
+            Self::Range => 31,
+            Self::ReverseRange => 32,
+            Self::Driver => 33,
+            Self::Ift => 34,
+            Self::Array => 35,
+            Self::IndexN => 36,
+            Self::Others => 37,
+            Self::NumBit => 38,
+            Self::Abs => 39,
+            Self::Af => 40,
+            Self::Ag => 41,
+            Self::Ax => 42,
+            Self::Au => 43,
+            Self::Ef => 44,
+            Self::Eg => 45,
+            Self::Ex => 46,
+            Self::Eu => 47,
+            Self::Equiv => 48,
+            Self::Imply => 49,
+        }
+    }
+
+    /// Returns Alliance's uppercase display name for this operator.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Concat => "&",
+            Self::Not => "NOT",
+            Self::Neg => "NEG",
+            Self::Event => "EVENT",
+            Self::Or => "OR",
+            Self::And => "AND",
+            Self::Xor => "XOR",
+            Self::Nor => "NOR",
+            Self::Nand => "NAND",
+            Self::Nxor => "XNOR",
+            Self::Equal => "=",
+            Self::NotEqual => "/=",
+            Self::LessThan => "<",
+            Self::LessEqual => "<=",
+            Self::GreaterThan => ">",
+            Self::GreaterEqual => ">=",
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::Exponent => "**",
+            Self::Modulo => "MOD",
+            Self::Remainder => "REM",
+            Self::To => "TO",
+            Self::Downto => "DOWNTO",
+            Self::Index => "INDEX",
+            Self::Left => "LEFT",
+            Self::Right => "RIGHT",
+            Self::Low => "LOW",
+            Self::High => "HIGH",
+            Self::Length => "LENGTH",
+            Self::Range => "RANGE",
+            Self::ReverseRange => "REV_RANGE",
+            Self::Driver => "DRIVER",
+            Self::Ift => "IFT",
+            Self::Array => "ARRAY",
+            Self::IndexN => "INDEX_N",
+            Self::Others => "OTHERS =>",
+            Self::NumBit => "NUM_BIT",
+            Self::Abs => "ABS",
+            Self::Af => "AF",
+            Self::Ag => "AG",
+            Self::Ax => "AX",
+            Self::Au => "AU",
+            Self::Ef => "EF",
+            Self::Eg => "EG",
+            Self::Ex => "EX",
+            Self::Eu => "EU",
+            Self::Equiv => "<->",
+            Self::Imply => "->",
+        }
+    }
+
+    /// Looks up an operator by its exact Alliance name.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` when `name` is not an exact operator name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "&" => Some(Self::Concat),
+            "NOT" => Some(Self::Not),
+            "NEG" => Some(Self::Neg),
+            "EVENT" => Some(Self::Event),
+            "OR" => Some(Self::Or),
+            "AND" => Some(Self::And),
+            "XOR" => Some(Self::Xor),
+            "NOR" => Some(Self::Nor),
+            "NAND" => Some(Self::Nand),
+            "XNOR" => Some(Self::Nxor),
+            "=" => Some(Self::Equal),
+            "/=" => Some(Self::NotEqual),
+            "<" => Some(Self::LessThan),
+            "<=" => Some(Self::LessEqual),
+            ">" => Some(Self::GreaterThan),
+            ">=" => Some(Self::GreaterEqual),
+            "+" => Some(Self::Add),
+            "-" => Some(Self::Subtract),
+            "*" => Some(Self::Multiply),
+            "/" => Some(Self::Divide),
+            "**" => Some(Self::Exponent),
+            "MOD" => Some(Self::Modulo),
+            "REM" => Some(Self::Remainder),
+            "TO" => Some(Self::To),
+            "DOWNTO" => Some(Self::Downto),
+            "INDEX" => Some(Self::Index),
+            "LEFT" => Some(Self::Left),
+            "RIGHT" => Some(Self::Right),
+            "LOW" => Some(Self::Low),
+            "HIGH" => Some(Self::High),
+            "LENGTH" => Some(Self::Length),
+            "RANGE" => Some(Self::Range),
+            "REV_RANGE" => Some(Self::ReverseRange),
+            "DRIVER" => Some(Self::Driver),
+            "IFT" => Some(Self::Ift),
+            "ARRAY" => Some(Self::Array),
+            "INDEX_N" => Some(Self::IndexN),
+            "OTHERS =>" => Some(Self::Others),
+            "NUM_BIT" => Some(Self::NumBit),
+            "ABS" => Some(Self::Abs),
+            "AF" => Some(Self::Af),
+            "AG" => Some(Self::Ag),
+            "AX" => Some(Self::Ax),
+            "AU" => Some(Self::Au),
+            "EF" => Some(Self::Ef),
+            "EG" => Some(Self::Eg),
+            "EX" => Some(Self::Ex),
+            "EU" => Some(Self::Eu),
+            "<->" => Some(Self::Equiv),
+            "->" => Some(Self::Imply),
+            _ => None,
+        }
+    }
+
+    /// Returns Alliance's encoded operator operand class.
+    ///
+    /// Zero denotes unary operators; two denotes binary operators; three is Alliance's
+    /// variadic/ternary marker; four is the ARRAY marker.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn operand_class_code(self) -> u8 {
+        match self {
+            Self::Not
+            | Self::Neg
+            | Self::Event
+            | Self::Left
+            | Self::Right
+            | Self::Low
+            | Self::High
+            | Self::Length
+            | Self::Range
+            | Self::ReverseRange
+            | Self::Driver
+            | Self::Others
+            | Self::Abs
+            | Self::Af
+            | Self::Ag
+            | Self::Ax
+            | Self::Ef
+            | Self::Eg
+            | Self::Ex => 0,
+            Self::Equal
+            | Self::NotEqual
+            | Self::LessThan
+            | Self::LessEqual
+            | Self::GreaterThan
+            | Self::GreaterEqual
+            | Self::Subtract
+            | Self::Divide
+            | Self::Exponent
+            | Self::Modulo
+            | Self::Remainder
+            | Self::Index
+            | Self::Ift
+            | Self::NumBit
+            | Self::Au
+            | Self::Eu
+            | Self::Equiv
+            | Self::Imply => 2,
+            Self::Concat
+            | Self::Or
+            | Self::And
+            | Self::Xor
+            | Self::Nor
+            | Self::Nand
+            | Self::Nxor
+            | Self::Add
+            | Self::Multiply
+            | Self::To
+            | Self::Downto
+            | Self::IndexN => 3,
+            Self::Array => 4,
+        }
+    }
+
+    /// Returns whether Alliance treats this operator as unary.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_unary(self) -> bool {
+        self.operand_class_code() == 0
+    }
+
+    /// Returns whether Alliance's binary-operator predicate considers this operator non-unary.
+    ///
+    /// Alliance returns a truthy arity marker for variadic and ARRAY operators as well as binary
+    /// operators, so this reports the C predicate's truth value rather than exact arity.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_non_unary(self) -> bool {
+        self.operand_class_code() != 0
+    }
+
+    /// Returns whether Alliance classifies this operator with its ternary marker.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_ternary(self) -> bool {
+        self.operand_class_code() == 3
+    }
+
+    /// Returns whether Alliance marks this operator as positive.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_positive(self) -> bool {
+        !self.is_negative()
+    }
+
+    /// Returns whether Alliance marks this operator as negative.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_negative(self) -> bool {
+        matches!(self, Self::Not | Self::Nor | Self::Nand | Self::Nxor)
+    }
+
+    /// Returns the Verilog spelling where Alliance defines one.
+    ///
+    /// A `None` result means Alliance's table contains a null entry.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn verilog_name(self) -> Option<&'static str> {
+        match self {
+            Self::Concat => Some(","),
+            Self::Not => Some("~"),
+            Self::Neg => Some("-"),
+            Self::Or => Some("|"),
+            Self::And => Some("&"),
+            Self::Xor => Some("^"),
+            Self::Nor | Self::Nand | Self::Nxor => Some("#"),
+            Self::Equal => Some("=="),
+            Self::NotEqual => Some("!="),
+            Self::LessThan => Some("<"),
+            Self::LessEqual => Some("<="),
+            Self::GreaterThan => Some(">"),
+            Self::GreaterEqual => Some(">="),
+            Self::Add => Some("+"),
+            Self::Subtract => Some("-"),
+            Self::Multiply => Some("*"),
+            Self::Divide => Some("/"),
+            Self::Exponent => Some("**"),
+            Self::Modulo | Self::Remainder => Some("%"),
+            Self::Ift => Some("IFT"),
+            Self::Event
+            | Self::To
+            | Self::Downto
+            | Self::Index
+            | Self::Left
+            | Self::Right
+            | Self::Low
+            | Self::High
+            | Self::Length
+            | Self::Range
+            | Self::ReverseRange
+            | Self::Driver
+            | Self::Array
+            | Self::IndexN
+            | Self::Others
+            | Self::NumBit
+            | Self::Abs
+            | Self::Af
+            | Self::Ag
+            | Self::Ax
+            | Self::Au
+            | Self::Ef
+            | Self::Eg
+            | Self::Ex
+            | Self::Eu
+            | Self::Equiv
+            | Self::Imply => None,
+        }
+    }
+}
