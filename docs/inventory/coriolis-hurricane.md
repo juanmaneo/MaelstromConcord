@@ -25,7 +25,7 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | Python declaration | Rust surface | Status | Deprecation |
 | --- | --- | --- | --- |
 | `create(name)` | `DataBase::create_technology` | partial (ownership entry point differs) | unknown |
-| `isMetal(layer)` | — | missing | unknown |
+| `isMetal(layer)` | `DataBase::is_metal(technology, basic_layer)` | partial (basic-layer materials only; other `Layer` subclasses are not ported) | unknown |
 | `getDataBase()` | — | missing | unknown |
 | `getName()` | `DataBase::get_technology_name` | implemented | unknown |
 | `getLayer(name)` | — | missing | unknown |

@@ -1576,6 +1576,24 @@ impl DataBase {
         Ok(self.technology(technology_id)?.basic_layers.clone())
     }
 
+    /// Reports whether a basic layer is metal in the given technology.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed,
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign, or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn is_metal(
+        &self,
+        technology_id: TechnologyId,
+        layer_id: BasicLayerId,
+    ) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        self.technology(technology_id)?;
+        let layer = self.basic_layer(layer_id)?;
+        Ok(layer.material == Material::Metal)
+    }
+
     pub fn get_basic_layer_name(&self, id: BasicLayerId) -> Result<&str, DatabaseError> {
         self.ensure_alive()?;
         Ok(&self.basic_layer(id)?.name)
