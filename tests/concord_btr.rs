@@ -21,6 +21,17 @@ fn variable_order_initializes_entries_to_zero() {
 }
 
 #[test]
+fn variable_order_reports_its_entry_count() {
+    let order = VariableOrder::try_new(3).expect("a three-entry ordering should allocate");
+
+    assert_eq!(
+        order.len(),
+        3,
+        "ordering length should match its number of entries"
+    );
+}
+
+#[test]
 fn variable_order_can_be_empty() {
     let order = VariableOrder::try_new(0).expect("an empty ordering should allocate");
 
