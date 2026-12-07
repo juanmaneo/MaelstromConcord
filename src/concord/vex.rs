@@ -1,5 +1,63 @@
 pub const UPSTREAM_HEADERS: &[&str] = &["vex.h"];
 
+/// Returns Alliance's bit count for a signed integer width operand.
+///
+/// Alliance reports zero for negative values, one for zero, and at most 32 bits for
+/// non-negative values.
+///
+/// # Errors
+///
+/// This calculation is infallible.
+pub const fn integer_bit_width(value: i64) -> u32 {
+    if value < 0 {
+        return 0;
+    }
+
+    if value == 0 {
+        return 1;
+    }
+
+    let mut remaining = value;
+    let mut bits = 0;
+    while remaining > 0 && bits < 32 {
+        remaining /= 2;
+        bits += 1;
+    }
+    bits
+}
+
+/// Returns the signed bit width needed to represent an inclusive interval.
+///
+/// The endpoints may be supplied in either order. As in Alliance, the result is capped
+/// at 32 magnitude bits, with one additional sign bit for intervals beginning below zero.
+///
+/// # Errors
+///
+/// This calculation is infallible.
+pub const fn interval_bit_width(left: i64, right: i64) -> u32 {
+    let (lower, upper) = if left <= right {
+        (left, right)
+    } else {
+        (right, left)
+    };
+
+    if lower == i64::MIN {
+        return 33;
+    }
+
+    let mut maximum = if lower >= 0 { upper } else { -lower };
+    if lower < 0 && upper > maximum {
+        maximum = upper;
+    }
+
+    let magnitude_bits = integer_bit_width(maximum);
+    if lower < 0 {
+        magnitude_bits + 1
+    } else {
+        magnitude_bits
+    }
+}
+
 const NOT_TABLE: &str = "ux10xx10x";
 const AND_TABLE: [&str; 9] = [
     "uu0uuu0uu",

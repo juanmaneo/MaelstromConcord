@@ -1,4 +1,6 @@
-use maelstrom_concord::concord::vex::{LogicLiteral, StandardFunction, VhdlType};
+use maelstrom_concord::concord::vex::{
+    LogicLiteral, StandardFunction, VhdlType, integer_bit_width, interval_bit_width,
+};
 
 const LITERALS: [LogicLiteral; 9] = [
     LogicLiteral::Uninitialized,
@@ -280,6 +282,28 @@ fn unary_literal_results_match_alliance_truth_table() {
     for (literal, expected) in LITERALS.into_iter().zip(expected) {
         assert_eq!(literal.logical_not().as_char(), expected);
     }
+}
+
+#[test]
+fn integer_bit_width_matches_alliance_limits() {
+    assert_eq!(integer_bit_width(-1), 0);
+    assert_eq!(integer_bit_width(0), 1);
+    assert_eq!(integer_bit_width(1), 1);
+    assert_eq!(integer_bit_width(2), 2);
+    assert_eq!(integer_bit_width(i64::from(u32::MAX)), 32);
+    assert_eq!(integer_bit_width(i64::MAX), 32);
+}
+
+#[test]
+fn interval_bit_width_handles_signed_and_reversed_ranges() {
+    assert_eq!(interval_bit_width(0, 0), 1);
+    assert_eq!(interval_bit_width(0, 7), 3);
+    assert_eq!(interval_bit_width(7, 0), 3);
+    assert_eq!(interval_bit_width(-1, 0), 2);
+    assert_eq!(interval_bit_width(-4, 3), 4);
+    assert_eq!(interval_bit_width(3, -4), 4);
+    assert_eq!(interval_bit_width(i64::MIN, 0), 33);
+    assert_eq!(interval_bit_width(0, i64::MAX), 32);
 }
 
 #[test]
