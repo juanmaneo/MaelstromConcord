@@ -4,9 +4,12 @@
 //! first), and the `BEH_HEADFIG` / `BEH_TIMEUNIT` / `BEH_TIMESTEP` globals
 //! become the owned [`BehLibrary`].
 
+pub mod attribute;
 pub mod cst;
+pub mod diagnostic;
 mod list;
 mod record;
+pub mod vhdl;
 
 pub use list::{BehList, BehRecord};
 pub use record::{
