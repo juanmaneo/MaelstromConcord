@@ -1,4 +1,4 @@
-use maelstrom_concord::concord::vex::LogicLiteral;
+use maelstrom_concord::concord::vex::{LogicLiteral, StandardFunction};
 
 const LITERALS: [LogicLiteral; 9] = [
     LogicLiteral::Uninitialized,
@@ -29,6 +29,61 @@ fn literal_ids_and_characters_match_alliance_constants() {
     assert_eq!(LogicLiteral::from_char('U'), None);
     assert_eq!(LogicLiteral::from_char('?'), None);
     assert_eq!(LogicLiteral::from_char('\0'), None);
+}
+
+#[test]
+fn standard_function_ids_and_names_match_alliance_constants() {
+    let functions = [
+        (StandardFunction::ToBit, "TO_BIT"),
+        (StandardFunction::ToBitVector, "TO_BITVECTOR"),
+        (StandardFunction::ToStdUlogic, "TO_STDULOGIC"),
+        (StandardFunction::ToStdLogicVector, "TO_STDLOGICVECTOR"),
+        (StandardFunction::ToStdUlogicVector, "TO_STDULOGICVECTOR"),
+        (StandardFunction::ToX01, "TO_X01"),
+        (StandardFunction::ToX01Z, "TO_X01Z"),
+        (StandardFunction::ToUx01, "TO_UX01"),
+        (StandardFunction::RisingEdge, "RISING_EDGE"),
+        (StandardFunction::FallingEdge, "FALLING_EDGE"),
+        (StandardFunction::IsX, "IS_X"),
+        (StandardFunction::Abs, "ABS"),
+        (StandardFunction::Shl, "SHL"),
+        (StandardFunction::Shr, "SHR"),
+        (StandardFunction::ConvInteger, "CONV_INTEGER"),
+        (StandardFunction::ConvUnsigned, "CONV_UNSIGNED"),
+        (StandardFunction::ConvSigned, "CONV_SIGNED"),
+        (
+            StandardFunction::ConvStdLogicVector,
+            "CONV_STD_LOGIC_VECTOR",
+        ),
+        (StandardFunction::Ext, "EXT"),
+        (StandardFunction::Sxt, "SXT"),
+        (StandardFunction::ShiftLeft, "SHIFT_LEFT"),
+        (StandardFunction::ShiftRight, "SHIFT_RIGHT"),
+        (StandardFunction::RotateLeft, "ROTATE_LEFT"),
+        (StandardFunction::RotateRight, "ROTATE_RIGHT"),
+        (StandardFunction::Resize, "RESIZE"),
+        (StandardFunction::ToInteger, "TO_INTEGER"),
+        (StandardFunction::ToUnsigned, "TO_UNSIGNED"),
+        (StandardFunction::ToSigned, "TO_SIGNED"),
+        (StandardFunction::StdLogicVector, "STD_LOGIC_VECTOR"),
+        (StandardFunction::StdUlogicVector, "STD_ULOGIC_VECTOR"),
+        (StandardFunction::Signed, "SIGNED"),
+        (StandardFunction::Unsigned, "UNSIGNED"),
+    ];
+
+    assert_eq!(StandardFunction::MAX_ID, 32);
+    for (identifier, (function, name)) in functions.into_iter().enumerate() {
+        let id = i32::try_from(identifier).expect("test identifier fits in i32");
+        assert_eq!(function.id(), id);
+        assert_eq!(function.name(), name);
+        assert_eq!(StandardFunction::from_id(id), Some(function));
+        assert_eq!(StandardFunction::from_name(name), Some(function));
+    }
+
+    assert_eq!(StandardFunction::from_id(-1), None);
+    assert_eq!(StandardFunction::from_id(32), None);
+    assert_eq!(StandardFunction::from_name("to_bit"), None);
+    assert_eq!(StandardFunction::from_name("UNKNOWN"), None);
 }
 
 #[test]
