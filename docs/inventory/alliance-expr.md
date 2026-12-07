@@ -108,10 +108,22 @@ deprecation marker was audited.
 | BDD apply, support, substitution, quantification, relational product, implication, intersection, fraction, satisfying assignments, cofactor, reduction, and don't-care simplification functions | not implemented | BDD algorithms are not represented by the current typed metadata surface. |
 | Heap, ABL conversion, garbage collection, variable reordering, explosion handling, circuit dump/restore, stable names, and global-log APIs | not implemented | Conversion, persistence, global mutable state, and dynamic reordering remain unported. |
 
+## BHL declaration status
+
+Source boundary: Alliance v5.1.1 `alliance/src/bhl/src/bhl.h:39-71`; name-list behavior is from
+`beh_namelist.c:47-127` and `beh_unamlist.c:49-90`. No deprecation markers appear in the public
+header; deprecation status is audited as none marked.
+
+| Declaration family | Status | Rust representation / semantic note |
+| --- | --- | --- |
+| `BEH_STA_REPLACE_OUT` through `BEH_STA_REPLACE_REG` | implemented | Typed `ReplacementFlags` constants preserve all six independent bit values. |
+| `beh_namelist`, `beh_unamlist` | implemented | `terminal_names` preserves traversal order and duplicates; `unique_terminal_names` deduplicates by string value while retaining first occurrence. Both omit `'0'`, `'1'`, and `'d'`; STABLE emits `name'delayed` before `name`. Malformed STABLE shapes return a typed error instead of relying on invalid C chain layout. |
+| `beh_chkbefig`, `beh_debug`, `beh_makbdd`, `beh_makgex`, `beh_makquad`, `beh_makderiv`, `beh_makvarlist`, `beh_freabl`, `beh_depend`, `beh_gettimeunit`, `beh_dly2sta`, `beh_sta2dly`, `beh_indexbdd` | not implemented | Figure validation, debugging, BDD/expression conversion, dependency and delay mutation, and figure-bound time-unit queries need behavioral-figure and subsystem types not yet represented. |
+
 ## Other assigned packages
 
-No declarations from `abv`, `btr`, or `bhl` have been audited yet; their status remains pending and
-will be recorded here as those packages are ported.
+No declarations from `abv` or `btr` have been audited yet; their status remains pending and will be
+recorded here as those packages are ported.
 
 ## VEX declaration status (audited family)
 
