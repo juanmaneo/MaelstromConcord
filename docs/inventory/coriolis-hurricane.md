@@ -63,13 +63,13 @@ Binding sources: `isobar/PyBasicLayer.cpp`, `isobar/PyMaterial.cpp`; Rust source
 | `getMaterial()` | `DataBase::get_basic_layer_material` | implemented | unknown |
 | `getBlockageLayer()` | — | missing | unknown |
 | `setBlockageLayer(layer)` | — | missing | unknown |
-| `setGds2Layer(code)` | — | missing | unknown |
-| `setGds2Datatype(code)` | — | missing | unknown |
-| `setRealName(name)` | — | missing | unknown |
+| `setGds2Layer(code)` | `DataBase::set_basic_layer_gds2_layer` | implemented | unknown |
+| `setGds2Datatype(code)` | `DataBase::set_basic_layer_gds2_datatype` | implemented | unknown |
+| `setRealName(name)` | `DataBase::set_basic_layer_real_name` | implemented | unknown |
 | `destroy()` | `DataBase::destroy_basic_layer` | implemented | unknown |
 | `Material(code)` | `Material::from_code`, `Material::code` | implemented | unknown |
 
-`DataBase::get_basic_layers` returns valid technology-owned handles in insertion order, rejects foreign/stale technology handles, and propagates destruction errors. The upstream `Technology.getBasicLayers` takes a `Layer::Mask`; that filtering and the other layer subclasses are not included in this increment.
+`DataBase::get_basic_layers` returns valid technology-owned handles in insertion order, rejects foreign/stale technology handles, and propagates destruction errors. The upstream `Technology.getBasicLayers` takes a `Layer::Mask`; that filtering and the other layer subclasses are not included in this increment. BasicLayer GDSII metadata setters are ported with the upstream defaults (`0` layer/datatype and `"<not associated>"` real name); Rust getter methods expose the stored values for verification and API use. The active binding registers these setters and contains no explicit deprecation marker.
 
 ## Remaining port scope
 

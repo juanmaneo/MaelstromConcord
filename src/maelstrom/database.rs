@@ -285,6 +285,9 @@ struct BasicLayer {
     material: Material,
     minimal_size: Unit,
     minimal_spacing: Unit,
+    gds2_layer: u32,
+    gds2_datatype: u32,
+    real_name: String,
 }
 
 struct Net {
@@ -1545,6 +1548,9 @@ impl DataBase {
             material,
             minimal_size,
             minimal_spacing,
+            gds2_layer: 0,
+            gds2_datatype: 0,
+            real_name: "<not associated>".to_owned(),
         }));
         Ok(id)
     }
@@ -1620,6 +1626,87 @@ impl DataBase {
     pub fn get_basic_layer_minimal_spacing(&self, id: BasicLayerId) -> Result<Unit, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.basic_layer(id)?.minimal_spacing)
+    }
+
+    /// Returns the GDSII layer number associated with a basic layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn get_basic_layer_gds2_layer(&self, id: BasicLayerId) -> Result<u32, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.gds2_layer)
+    }
+
+    /// Sets the GDSII layer number associated with a basic layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn set_basic_layer_gds2_layer(
+        &mut self,
+        id: BasicLayerId,
+        gds2_layer: u32,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.basic_layer_mut(id)?.gds2_layer = gds2_layer;
+        Ok(())
+    }
+
+    /// Returns the GDSII datatype associated with a basic layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn get_basic_layer_gds2_datatype(&self, id: BasicLayerId) -> Result<u32, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.gds2_datatype)
+    }
+
+    /// Sets the GDSII datatype associated with a basic layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn set_basic_layer_gds2_datatype(
+        &mut self,
+        id: BasicLayerId,
+        gds2_datatype: u32,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.basic_layer_mut(id)?.gds2_datatype = gds2_datatype;
+        Ok(())
+    }
+
+    /// Returns the external GDSII name associated with a basic layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn get_basic_layer_real_name(&self, id: BasicLayerId) -> Result<&str, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(&self.basic_layer(id)?.real_name)
+    }
+
+    /// Sets the external GDSII name associated with a basic layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidBasicLayer`] if the layer handle is stale or foreign.
+    pub fn set_basic_layer_real_name(
+        &mut self,
+        id: BasicLayerId,
+        real_name: &str,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        self.basic_layer_mut(id)?.real_name = real_name.to_owned();
+        Ok(())
     }
 
     pub fn set_basic_layer_name(
@@ -1860,6 +1947,16 @@ impl DataBase {
         self.basic_layers
             .get(id.index)
             .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidBasicLayer)
+    }
+
+    fn basic_layer_mut(&mut self, id: BasicLayerId) -> Result<&mut BasicLayer, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+        self.basic_layers
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
             .ok_or(DatabaseError::InvalidBasicLayer)
     }
 
