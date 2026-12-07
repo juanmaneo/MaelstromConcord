@@ -393,27 +393,22 @@ impl RdsTransform {
         let dx = rectangle.width;
         let dy = rectangle.height;
         let (new_x, new_y, new_width, new_height) = match self {
-            Self::Identity => (
-                x.checked_add(origin_x),
-                y.checked_add(origin_y),
-                Some(dx),
-                Some(dy),
-            ),
+            Self::Identity => (x.checked_add(origin_x), y.checked_add(origin_y), dx, dy),
             Self::MirrorX => (
                 origin_x
                     .checked_sub(x)
                     .and_then(|value| value.checked_sub(dx)),
                 y.checked_add(origin_y),
-                Some(dx),
-                Some(dy),
+                dx,
+                dy,
             ),
             Self::MirrorY => (
                 x.checked_add(origin_x),
                 origin_y
                     .checked_sub(y)
                     .and_then(|value| value.checked_sub(dy)),
-                Some(dx),
-                Some(dy),
+                dx,
+                dy,
             ),
             Self::MirrorXY => (
                 origin_x
@@ -422,31 +417,28 @@ impl RdsTransform {
                 origin_y
                     .checked_sub(y)
                     .and_then(|value| value.checked_sub(dy)),
-                Some(dx),
-                Some(dy),
+                dx,
+                dy,
             ),
             Self::RotatePositive => (
                 origin_x
                     .checked_sub(y)
                     .and_then(|value| value.checked_sub(dy)),
                 origin_y.checked_add(x),
-                Some(dy),
-                Some(dx),
+                dy,
+                dx,
             ),
             Self::RotateNegative => (
                 origin_x.checked_add(y),
                 origin_y
                     .checked_sub(x)
                     .and_then(|value| value.checked_sub(dx)),
-                Some(dy),
-                Some(dx),
+                dy,
+                dx,
             ),
-            Self::MirrorRotatePositive => (
-                origin_x.checked_add(y),
-                origin_y.checked_add(x),
-                Some(dy),
-                Some(dx),
-            ),
+            Self::MirrorRotatePositive => {
+                (origin_x.checked_add(y), origin_y.checked_add(x), dy, dx)
+            }
             Self::MirrorRotateNegative => (
                 origin_x
                     .checked_sub(y)
@@ -454,19 +446,17 @@ impl RdsTransform {
                 origin_y
                     .checked_sub(x)
                     .and_then(|value| value.checked_sub(dx)),
-                Some(dy),
-                Some(dx),
+                dy,
+                dx,
             ),
         };
         let transformed_x = new_x.ok_or(RdsError::CoordinateOverflow)?;
         let transformed_y = new_y.ok_or(RdsError::CoordinateOverflow)?;
-        let transformed_width = new_width.ok_or(RdsError::CoordinateOverflow)?;
-        let transformed_height = new_height.ok_or(RdsError::CoordinateOverflow)?;
         Ok(RdsRectangle {
             x: transformed_x,
             y: transformed_y,
-            width: transformed_width,
-            height: transformed_height,
+            width: new_width,
+            height: new_height,
             layer: rectangle.layer,
             flags: rectangle.flags,
             name: rectangle.name,
