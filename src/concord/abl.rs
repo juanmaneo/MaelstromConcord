@@ -1053,6 +1053,56 @@ impl Expression {
         }
     }
 
+    /// Formats the expression using an Alliance ABL view mode.
+    ///
+    /// View modes use uppercase operator names. VHDL mode converts atom names
+    /// with [`vhdl_name`] and renders negative binary operators as `NOT` of
+    /// their positive counterpart.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] when a unary operation does not
+    /// contain exactly one operand.
+    pub fn to_view(&self, mode: ViewMode) -> Result<String, ExpressionError> {
+        let mut output = ViewOutput::default();
+        output.write_expression(self, mode)?;
+        Ok(output.text)
+    }
+
+    /// Returns the VHDL-compatible identifier corresponding to an ABL atom name.
+    ///
+    /// VHDL reserved words are prefixed with `x_`; unsupported characters are
+    /// replaced with `x` as in Alliance's `vhdlablname`.
+    #[must_use]
+    pub fn vhdl_name(name: &str) -> String {
+        vhdl_name(name)
+    }
+
+    /// Splits a vector name at its first space and parses its decimal index.
+    ///
+    /// The index accepts the leading signed decimal portion, matching C's
+    /// `atoi` behavior for ordinary valid indices. An absent separator or an
+    /// out-of-range index returns `None`.
+    #[must_use]
+    pub fn vhdl_vector(name: &str) -> Option<(String, i64)> {
+        let (vector_name, index_text) = name.split_once(' ')?;
+        let trimmed_index = index_text.trim_start();
+        let index_bytes = trimmed_index.as_bytes();
+        let mut end = usize::from(matches!(index_bytes.first(), Some(b'+') | Some(b'-')));
+        let digit_start = end;
+        while index_bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+
+        let index = if end == digit_start {
+            0
+        } else {
+            trimmed_index[..end].parse::<i64>().ok()?
+        };
+
+        Some((vector_name.to_owned(), index))
+    }
+
     pub fn operand(&self, index: usize) -> Option<&Self> {
         self.operands().get(index)
     }
@@ -1255,5 +1305,272 @@ impl Expression {
         }
 
         false
+    }
+}
+
+#[derive(Default)]
+struct ViewOutput {
+    text: String,
+    line_length: usize,
+}
+
+impl ViewOutput {
+    fn write_token(&mut self, token: &str) {
+        if self.line_length + token.len() >= 50 {
+            self.text.push('\n');
+            self.line_length = 0;
+        }
+        self.text.push_str(token);
+        self.line_length += token.len();
+    }
+
+    fn write_expression(
+        &mut self,
+        expression: &Expression,
+        mode: ViewMode,
+    ) -> Result<(), ExpressionError> {
+        match expression {
+            Expression::Atom(atom) => {
+                if mode == ViewMode::Vhdl && !matches!(atom.as_str(), "'0'" | "'1'" | "'d'" | "'z'")
+                {
+                    let converted_name = vhdl_name(atom);
+                    self.write_token(&converted_name);
+                } else {
+                    self.write_token(atom);
+                }
+            }
+            Expression::Operation { operator, operands } => {
+                if operator.is_unary() && operands.len() != 1 {
+                    return Err(ExpressionError::WrongArity {
+                        operator: *operator,
+                        expected: 1,
+                        actual: operands.len(),
+                    });
+                }
+
+                match mode {
+                    ViewMode::Prefix => {
+                        self.write_token("(");
+                        self.write_token(operator.upper_name());
+                        for operand in operands {
+                            self.write_token(" ");
+                            self.write_expression(operand, mode)?;
+                        }
+                        self.write_token(")");
+                    }
+                    ViewMode::Postfix => {
+                        self.write_token("(");
+                        for operand in operands {
+                            self.write_expression(operand, mode)?;
+                            self.write_token(" ");
+                        }
+                        self.write_token(operator.upper_name());
+                        self.write_token(")");
+                    }
+                    ViewMode::Infix => {
+                        self.write_token("(");
+                        if operator.is_unary() {
+                            self.write_token(operator.upper_name());
+                            self.write_token(" ");
+                            if let Some(operand) = operands.first() {
+                                self.write_expression(operand, mode)?;
+                            }
+                        } else {
+                            for (index, operand) in operands.iter().enumerate() {
+                                if index > 0 {
+                                    self.write_token(" ");
+                                    self.write_token(operator.upper_name());
+                                    self.write_token(" ");
+                                }
+                                self.write_expression(operand, mode)?;
+                            }
+                        }
+                        self.write_token(")");
+                    }
+                    ViewMode::Vhdl => {
+                        if operator.is_unary() {
+                            if *operator == Operator::Stable {
+                                self.write_token("(");
+                                if let Some(operand) = operands.first() {
+                                    self.write_expression(operand, mode)?;
+                                }
+                                self.write_token("'");
+                                self.write_token(operator.upper_name());
+                            } else {
+                                self.write_token(operator.upper_name());
+                                self.write_token("(");
+                                if let Some(operand) = operands.first() {
+                                    self.write_expression(operand, mode)?;
+                                }
+                            }
+                        } else {
+                            let operation_name = if operator.polarity() == Polarity::Negative {
+                                self.write_token("NOT(");
+                                operator
+                                    .not_operator()
+                                    .ok_or(ExpressionError::UnsupportedPolarityOperator {
+                                        operator: *operator,
+                                    })?
+                                    .upper_name()
+                            } else {
+                                self.write_token("(");
+                                operator.upper_name()
+                            };
+                            for (index, operand) in operands.iter().enumerate() {
+                                if index > 0 {
+                                    self.write_token(" ");
+                                    self.write_token(operation_name);
+                                    self.write_token(" ");
+                                }
+                                self.write_expression(operand, mode)?;
+                            }
+                        }
+                        self.write_token(")");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Converts an ABL atom name to Alliance's VHDL identifier spelling.
+///
+/// Unsupported characters are replaced with `x`, one leading digit is
+/// prefixed with `x`, and VHDL reserved words receive an `x_` prefix.
+#[must_use]
+pub fn vhdl_name(name: &str) -> String {
+    let mut result = String::new();
+    let mut first_space_seen = false;
+    let mut previous_character_was_underscore = false;
+
+    for (index, character) in name.chars().enumerate() {
+        if character.is_ascii_alphabetic()
+            || (character == '_' && index > 0 && !previous_character_was_underscore)
+        {
+            result.push(character);
+        } else if character.is_ascii_digit() {
+            if index == 0 {
+                result.push('x');
+            }
+            result.push(character);
+        } else if character == ' ' && !first_space_seen {
+            result.push('(');
+            first_space_seen = true;
+        } else {
+            result.push('x');
+        }
+        previous_character_was_underscore = character == '_';
+    }
+
+    if result.ends_with('_') {
+        result.push('x');
+    }
+    if first_space_seen {
+        result.push(')');
+    }
+    if result.is_empty() {
+        result.push('x');
+    }
+
+    const VHDL_RESERVED_WORDS: &[&str] = &[
+        "abs",
+        "access",
+        "after",
+        "alias",
+        "all",
+        "and",
+        "architecture",
+        "array",
+        "assert",
+        "attribute",
+        "begin",
+        "bit",
+        "bit_vector",
+        "block",
+        "body",
+        "buffer",
+        "bus",
+        "case",
+        "component",
+        "configuration",
+        "constant",
+        "disconnect",
+        "downto",
+        "else",
+        "elsif",
+        "end",
+        "entity",
+        "error",
+        "exit",
+        "file",
+        "for",
+        "function",
+        "generate",
+        "generic",
+        "guarded",
+        "if",
+        "in",
+        "inout",
+        "is",
+        "label",
+        "library",
+        "linkage",
+        "loop",
+        "map",
+        "mod",
+        "mux_bit",
+        "mux_vector",
+        "nand",
+        "natural",
+        "new",
+        "next",
+        "nor",
+        "not",
+        "null",
+        "of",
+        "on",
+        "open",
+        "or",
+        "others",
+        "out",
+        "package",
+        "port",
+        "procedure",
+        "process",
+        "range",
+        "record",
+        "reg_bit",
+        "reg_vector",
+        "register",
+        "rem",
+        "report",
+        "return",
+        "select",
+        "severity",
+        "signal",
+        "stable",
+        "subtype",
+        "then",
+        "to",
+        "transport",
+        "type",
+        "units",
+        "until",
+        "use",
+        "variable",
+        "wait",
+        "warning",
+        "when",
+        "while",
+        "with",
+        "wor_bit",
+        "wor_vector",
+        "xor",
+    ];
+    if VHDL_RESERVED_WORDS.contains(&result.as_str()) {
+        format!("x_{result}")
+    } else {
+        result
     }
 }

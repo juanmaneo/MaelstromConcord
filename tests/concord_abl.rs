@@ -407,6 +407,114 @@ fn expression_infix_formatting_matches_operator_names() {
 }
 
 #[test]
+fn expression_views_match_alliance_prefix_postfix_infix_and_vhdl_forms() {
+    let left = Expression::atom("left");
+    let right = Expression::atom("right");
+    let disjunction = Expression::binary(Operator::Or, left.clone(), right.clone())
+        .expect("OR should accept two operands");
+
+    assert_eq!(
+        disjunction
+            .to_view(ViewMode::Prefix)
+            .expect("prefix view should format a binary expression"),
+        "(OR left right)"
+    );
+    assert_eq!(
+        disjunction
+            .to_view(ViewMode::Postfix)
+            .expect("postfix view should format a binary expression"),
+        "(left right OR)"
+    );
+    assert_eq!(
+        disjunction
+            .to_view(ViewMode::Infix)
+            .expect("infix view should format a binary expression"),
+        "(left OR right)"
+    );
+    assert_eq!(
+        disjunction
+            .to_view(ViewMode::Vhdl)
+            .expect("VHDL view should format a binary expression"),
+        "(left OR right)"
+    );
+
+    let negated_disjunction =
+        Expression::binary(Operator::Nor, left, right).expect("NOR should accept two operands");
+    assert_eq!(
+        negated_disjunction
+            .to_view(ViewMode::Vhdl)
+            .expect("VHDL view should map NOR to NOT of OR"),
+        "NOT(left OR right)"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Stable, Expression::atom("signal"))
+            .expect("STABLE should accept one operand")
+            .to_view(ViewMode::Vhdl)
+            .expect("VHDL view should use the STABLE attribute form"),
+        "(x_signal'STABLE)"
+    );
+}
+
+#[test]
+fn vhdl_identifier_and_vector_names_match_alliance_rules() {
+    assert_eq!(Expression::vhdl_name("data[3]"), "datax3x");
+    assert_eq!(Expression::vhdl_name("9-lives"), "x9xlives");
+    assert_eq!(Expression::vhdl_name("a__b_"), "a_xb_x");
+    assert_eq!(Expression::vhdl_name("or"), "x_or");
+    assert_eq!(Expression::vhdl_name(""), "x");
+    assert_eq!(
+        Expression::vhdl_vector("bus  -12 trailing"),
+        Some(("bus".into(), -12))
+    );
+    assert_eq!(
+        Expression::vhdl_vector("bus invalid"),
+        Some(("bus".into(), 0))
+    );
+    assert_eq!(Expression::vhdl_vector("bus"), None);
+    assert_eq!(Expression::vhdl_vector("bus 9223372036854775808"), None);
+
+    assert_eq!(
+        Expression::atom("or")
+            .to_view(ViewMode::Vhdl)
+            .expect("VHDL view should escape reserved atom names"),
+        "x_or"
+    );
+    assert_eq!(
+        Expression::zero()
+            .to_view(ViewMode::Vhdl)
+            .expect("VHDL view should preserve special literal spellings"),
+        "'0'"
+    );
+}
+
+#[test]
+fn view_formatting_wraps_long_output_and_reports_malformed_unary_operators() {
+    let long_atom = Expression::atom("a".repeat(48));
+    let wrapped = Expression::binary(Operator::Or, long_atom, Expression::atom("b"))
+        .expect("OR should accept two operands")
+        .to_view(ViewMode::Infix)
+        .expect("infix view should wrap long output");
+    assert!(
+        wrapped.contains('\n'),
+        "long views should wrap at Alliance's line limit"
+    );
+
+    assert_eq!(
+        Expression::Operation {
+            operator: Operator::Not,
+            operands: Vec::new(),
+        }
+        .to_view(ViewMode::Prefix),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Not,
+            expected: 1,
+            actual: 0,
+        }),
+        "malformed unary operations should return a typed arity error"
+    );
+}
+
+#[test]
 fn not_constructor_inverts_alliance_boolean_literals_and_wraps_other_atoms() {
     assert_eq!(Expression::one().logical_not(), Expression::zero());
     assert_eq!(Expression::zero().logical_not(), Expression::one());

@@ -1,0 +1,57 @@
+# Alliance expression slice inventory
+
+Source boundary: Alliance v5.1.1 `alliance/src/abl/src/abl.h:63-395`, installed by
+`abl/src/Makefile.am:3`. Relevant behavior is implemented in `ablcreate.c`, `ablget.c`,
+`ablis.c`, `ablmap.c`, `ablvhdl.c`, and `ablview.c`. Deprecation status is `unknown`: no
+ABL-local deprecation marker was checked, and absence of a marker would not establish current status.
+
+## ABL declaration status
+
+| Declaration | Status | Rust representation / semantic note |
+| --- | --- | --- |
+| `ABL_OR`, `ABL_AND`, `ABL_XOR`, `ABL_NOT`, `ABL_NOR`, `ABL_NAND`, `ABL_NXOR`, `ABL_STABLE`, `ABL_AF`, `ABL_AG`, `ABL_AX`, `ABL_AU`, `ABL_EF`, `ABL_EG`, `ABL_EX`, `ABL_EU`, `ABL_MAX_OPERATOR` | implemented | `Operator` maps codes, arities, names, negation partners, and polarity. |
+| `ABL_POLAR_NEGATIVE`, `ABL_POLAR_POSITIVE` | implemented | `Polarity` maps numeric codes. |
+| `ABL_VIEW_INFIX`, `ABL_VIEW_PREFIX`, `ABL_VIEW_POSTFIX`, `ABL_VIEW_VHDL` | implemented | `ViewMode` maps codes; `Expression::to_view` formats all four modes. |
+| `ABL_SUPPORT_CHAIN`, `ABL_SUPPORT_PTYPE` | implemented | `SupportType` maps codes; both modes return the same owned support vector. |
+| `ablexpr` | implemented | `Expression` is an owned atom/operation AST rather than a linked chain. |
+| `ABL_OPERATOR_NAME`, `ABL_OPERATOR_UPPER_NAME` | implemented | Values are available through `Operator::name` and `Operator::upper_name`; globals themselves are not reproduced. |
+| `ABL_ATOM_NAME_ZERO`, `ABL_ATOM_NAME_ONE`, `ABL_ATOM_NAME_DC`, `ABL_ATOM_NAME_TRISTATE` | implemented | Special literal constructors return owned strings. |
+| `ablenv`, `freeablexpr` | not applicable | Rust has no package initialization or manual deallocation entry point. |
+| `createablatom`, `createablatomone`, `createablatomzero`, `createablatomdc`, `createablatomtristate` | implemented | `Expression::atom`, `zero`, `one`, `dont_care`, and `tristate`. |
+| `createabloper`, `createablbinexpr`, `createablnotexpr`, `createablxorbinexpr`, `createablunaryexpr` | partial | `operation`, `binary`, `unary`, `logical_not`, and `xor_binary` cover useful expression construction; C's incomplete operator-node constructor is unnecessary in the validated AST. |
+| `optimablbinexpr`, `optimablnotexpr`, `optimablxorbinexpr`, `optimablunaryexpr` | implemented | Optimized binary, unary, NOT, and XOR constructors are available. |
+| `addablqexpr`, `addablhexpr` | not implemented | Linked-list queue/head mutation is not yet represented as a Rust operation. |
+| `dupablexpr`, `delablexpr` | not applicable | `Clone` and ordinary Rust ownership replace explicit deep-copy/free routines. |
+| `delablexprnum` | not implemented | No mutating indexed operand deletion API yet. |
+| `getabloperpolar`, `getablopernot`, `getablopername`, `getabloperuppername`, `getabloperbyname` | implemented | `Operator` methods provide equivalent typed lookups; invalid C codes/names map to `None`. |
+| `getablexprdepth`, `getablexprlength`, `getablexprnumatom`, `getablexprnumbinoper`, `getablexprnumocc` | implemented | Expression metrics and occurrence queries are available. |
+| `getablexprnum`, `getablexprmin`, `getablexprmax` | implemented | Indexed operand access returns `Option`; min/max selection uses a callback and keeps the first tie. |
+| `getablexprsupport`, `unionablexprsupport` | implemented | Support names are unique in depth-first order; special literals are excluded and existing support prefixes are preserved. |
+| `isablunaryoper`, `isablbinaryoper`, `isabloperinexpr`, `isablnameinexpr` | implemented | Typed operator classification and recursive containment predicates are available. |
+| `isablequalexpr`, `isablsimilarexpr`, `isablnotexpr` | implemented | Structural equality, similarity, and complement predicates are available. |
+| `vhdlablname`, `vhdlablvector` | implemented | `vhdl_name` converts identifiers and escapes reserved words; `vhdl_vector` parses a vector's leading signed decimal index. Rust uses owned strings and `Option` for absent/invalid vector data. |
+| `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr` | implemented | Direct operand mapping, map construction, any, and all preserve Alliance traversal/short-circuit behavior. |
+| `substablexpr`, `substdupablexpr` | implemented | Atom substitution returns an owned expression; no mutation or pointer identity is modeled. |
+| `polarablexpr`, `polardupablexpr` | implemented | Polarity conversion is typed and reports malformed/unsupported operations. |
+| `devdupablxorexpr`, `devablxorexpr` | implemented | XOR/NXOR expansion is available as an owned transformation. |
+| `simpablexpr`, `simpdupablexpr` | implemented | Boolean simplification is implemented with typed arity errors. |
+| `simpablctlexpr`, `normablctlexpr` | not implemented | CTL-specific simplification and normalization remain unported. |
+| `flatablexpr`, `unflatablexpr` | implemented | Flattening and right-associated unflattening are available as owned transformations. |
+| `strablexpr` | not implemented | The ABL expression parser remains unported. |
+| `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | partial | `Expression::to_view` returns owned text for all modes with Alliance's 50-character wrapping; file/stdout APIs are intentionally replaced by returned strings, and newline convenience variants are not separate methods. |
+
+### Formatting semantics
+
+Prefix/postfix/infix operator names are uppercase, matching `ablview.c`; the pre-existing
+`to_infix` remains its earlier lowercase/comma-separated representation for compatibility. VHDL view
+converts non-special atoms by value (C uses pointer identity for special literals), emits STABLE as
+an attribute, and expresses NOR/NAND/NXOR as `NOT` of OR/AND/XOR. Name conversion follows the
+ASCII transformation and reserved-word list in `ablvhdl.c`/`ablvhdl.h`; non-ASCII input behavior is
+not Oracle-tested. Source-derived behavior is tested in `tests/concord_abl.rs`, not Oracle-tested in
+this worktree.
+
+## Other assigned packages
+
+No declarations from `abe`, `abv`, `bdd`, `btr`, `bhl`, `aut`, or `vex` were audited or changed in
+this increment. Their declaration-level status remains pending and will be recorded here as those
+packages are ported.
