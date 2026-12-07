@@ -351,7 +351,7 @@ fn expression_substitution_like_alliance() {
     let c = Expression::atom("c");
     let expr = Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap();
     let replacement = Expression::binary(Operator::And, c.clone(), c.clone()).unwrap();
-    let substituted = expr.substitute("a", &replacement).unwrap();
+    let substituted = expr.substitute("a", &replacement);
     let expected = Expression::binary(
         Operator::Or,
         Expression::binary(Operator::And, c.clone(), c.clone()).unwrap(),
@@ -400,10 +400,32 @@ fn expression_flatten_like_alliance() {
 fn expression_infix_formatting_matches_operator_names() {
     let a = Expression::atom("a");
     let b = Expression::atom("b");
-    let expr = Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap();
-    assert_eq!(expr.to_infix(), "or (a , b)");
-    let unary = Expression::unary(Operator::Not, a.clone()).unwrap();
-    assert_eq!(unary.to_infix(), "not (a)");
+    let operator_names = [
+        (Operator::Or, "or"),
+        (Operator::And, "and"),
+        (Operator::Xor, "xor"),
+        (Operator::Not, "not"),
+        (Operator::Nor, "nor"),
+        (Operator::Nand, "nand"),
+        (Operator::Nxor, "nxor"),
+        (Operator::Stable, "stable"),
+        (Operator::Af, "af"),
+        (Operator::Ag, "ag"),
+        (Operator::Ax, "ax"),
+        (Operator::Au, "au"),
+        (Operator::Ef, "ef"),
+        (Operator::Eg, "eg"),
+        (Operator::Ex, "ex"),
+        (Operator::Eu, "eu"),
+    ];
+
+    for (operator, name) in operator_names {
+        let expression = Expression::Operation {
+            operator,
+            operands: vec![a.clone(), b.clone()],
+        };
+        assert_eq!(expression.to_infix(), format!("{name} (a , b)"));
+    }
 }
 
 #[test]
@@ -452,6 +474,29 @@ fn expression_views_match_alliance_prefix_postfix_infix_and_vhdl_forms() {
             .to_view(ViewMode::Vhdl)
             .expect("VHDL view should use the STABLE attribute form"),
         "(x_signal'STABLE)"
+    );
+
+    let negation = Expression::unary(Operator::Not, Expression::atom("signal"))
+        .expect("NOT should accept one operand");
+    for (mode, expected) in [
+        (ViewMode::Prefix, "(NOT signal)"),
+        (ViewMode::Postfix, "(signal NOT)"),
+        (ViewMode::Infix, "(NOT signal)"),
+        (ViewMode::Vhdl, "NOT(x_signal)"),
+    ] {
+        assert_eq!(
+            negation.to_view(mode),
+            Ok(expected.to_owned()),
+            "unary NOT should format in {mode:?} mode"
+        );
+    }
+
+    assert_eq!(
+        Expression::unary(Operator::Ag, Expression::atom("state"))
+            .expect("AG should accept one operand")
+            .to_view(ViewMode::Vhdl),
+        Ok("AG(state)".to_owned()),
+        "non-STABLE unary VHDL views should use function-call syntax"
     );
 }
 
@@ -522,6 +567,7 @@ fn vhdl_identifier_and_vector_names_match_alliance_rules() {
     assert_eq!(Expression::vhdl_name("9-lives"), "x9xlives");
     assert_eq!(Expression::vhdl_name("a__b_"), "a_xb_x");
     assert_eq!(Expression::vhdl_name("or"), "x_or");
+    assert_eq!(Expression::vhdl_name("bus 12"), "bus(12)");
     assert_eq!(Expression::vhdl_name(""), "x");
     assert_eq!(
         Expression::vhdl_vector("bus  -12 trailing"),
@@ -573,6 +619,31 @@ fn view_formatting_wraps_long_output_and_reports_malformed_unary_operators() {
         }),
         "malformed unary operations should return a typed arity error"
     );
+
+    let nested_malformed = Expression::Operation {
+        operator: Operator::Not,
+        operands: Vec::new(),
+    };
+    let parent = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![Expression::atom("a"), nested_malformed],
+    };
+    for mode in [
+        ViewMode::Prefix,
+        ViewMode::Postfix,
+        ViewMode::Infix,
+        ViewMode::Vhdl,
+    ] {
+        assert_eq!(
+            parent.to_view(mode),
+            Err(ExpressionError::WrongArity {
+                operator: Operator::Not,
+                expected: 1,
+                actual: 0,
+            }),
+            "nested unary formatting errors should propagate in {mode:?} mode"
+        );
+    }
 }
 
 #[test]
@@ -1031,6 +1102,46 @@ fn expression_polarization_handles_unary_operators_and_errors() {
         "unary polarization should propagate unsupported child operators"
     );
 
+    for (malformed, operator, expected, actual) in [
+        (
+            Expression::Operation {
+                operator: Operator::Stable,
+                operands: Vec::new(),
+            },
+            Operator::Stable,
+            1,
+            0,
+        ),
+        (
+            Expression::Operation {
+                operator: Operator::Au,
+                operands: vec![a.clone()],
+            },
+            Operator::Au,
+            2,
+            1,
+        ),
+        (
+            Expression::Operation {
+                operator: Operator::Or,
+                operands: vec![a.clone()],
+            },
+            Operator::Or,
+            2,
+            1,
+        ),
+    ] {
+        assert_eq!(
+            malformed.polarize(Polarity::Positive),
+            Err(ExpressionError::WrongArity {
+                operator,
+                expected,
+                actual,
+            }),
+            "malformed {operator:?} polarization should report its arity"
+        );
+    }
+
     let nested_temporal =
         Expression::binary(Operator::Or, temporal_binary, Expression::atom("c")).unwrap();
     assert_eq!(
@@ -1343,6 +1454,20 @@ fn expression_simplify_reports_malformed_arity() {
             actual: 0,
         }),
         "empty binary temporal operator reports its arity"
+    );
+
+    let malformed_nested = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![malformed_not],
+    };
+    assert_eq!(
+        malformed_nested.simplify(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Not,
+            expected: 1,
+            actual: 0,
+        }),
+        "recursive simplification propagates child arity failures"
     );
 }
 
@@ -1761,6 +1886,35 @@ fn expression_develop_xor_reports_insufficient_xor_operands() {
         }),
         "NXOR with no operands reports its arity"
     );
+
+    let malformed_operand = Expression::Operation {
+        operator: Operator::Xor,
+        operands: vec![Expression::atom("nested")],
+    };
+    for malformed in [
+        Expression::Operation {
+            operator: Operator::Xor,
+            operands: vec![malformed_operand.clone(), Expression::atom("b")],
+        },
+        Expression::Operation {
+            operator: Operator::Xor,
+            operands: vec![Expression::atom("a"), malformed_operand.clone()],
+        },
+        Expression::Operation {
+            operator: Operator::Or,
+            operands: vec![malformed_operand],
+        },
+    ] {
+        assert_eq!(
+            malformed.develop_xor(),
+            Err(ExpressionError::WrongArity {
+                operator: Operator::Xor,
+                expected: 2,
+                actual: 1,
+            }),
+            "nested malformed XOR errors should propagate through development"
+        );
+    }
 }
 
 #[test]

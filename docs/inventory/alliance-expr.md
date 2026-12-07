@@ -31,7 +31,7 @@ ABL-local deprecation marker was checked, and absence of a marker would not esta
 | `isablequalexpr`, `isablsimilarexpr`, `isablnotexpr` | implemented | Structural equality, similarity, and complement predicates are available. |
 | `vhdlablname`, `vhdlablvector` | implemented | `vhdl_name` converts identifiers and escapes reserved words; `vhdl_vector` parses a vector's leading signed decimal index. Rust uses owned strings and `Option` for absent/invalid vector data. |
 | `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr` | implemented | Direct operand mapping, map construction, any, and all preserve Alliance traversal/short-circuit behavior. |
-| `substablexpr`, `substdupablexpr` | implemented | Atom substitution returns an owned expression; no mutation or pointer identity is modeled. |
+| `substablexpr`, `substdupablexpr` | implemented | Infallible atom substitution returns an owned expression and preserves malformed operator arity as-is; no mutation or pointer identity is modeled. |
 | `polarablexpr`, `polardupablexpr` | implemented | Polarity conversion is typed and reports malformed/unsupported operations. |
 | `devdupablxorexpr`, `devablxorexpr` | implemented | XOR/NXOR expansion is available as an owned transformation. |
 | `simpablexpr`, `simpdupablexpr` | implemented | Boolean simplification is implemented with typed arity errors. |
