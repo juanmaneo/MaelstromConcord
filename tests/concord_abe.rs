@@ -40,6 +40,17 @@ fn new_behavior_records_initialize_every_field_to_zero() {
 }
 
 #[test]
+fn behavior_dictionary_narrows_short_fields_to_the_low_signed_sixteen_bits() {
+    let mut dictionary = BehaviorDictionary::new();
+
+    dictionary.add("figure", "signal", 0, 32_768);
+    dictionary.add("figure", "signal", 1, -32_769);
+
+    assert_eq!(dictionary.check("figure", "signal", 0), -32_768);
+    assert_eq!(dictionary.check("figure", "signal", 1), 32_767);
+}
+
+#[test]
 fn behavior_dictionary_overwrites_fields_and_treats_stored_zero_like_a_miss() {
     let mut dictionary = BehaviorDictionary::new();
 

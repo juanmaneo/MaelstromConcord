@@ -1,4 +1,4 @@
-use maelstrom_concord::concord::aut::HashTable;
+use maelstrom_concord::concord::aut::{HashTable, HashTable2};
 
 #[test]
 fn hash_table_add_search_and_duplicate_update_by_string_key() {
@@ -21,6 +21,59 @@ fn hash_table_add_search_and_duplicate_update_by_string_key() {
     let updated = table.add("clock", -7);
     assert_eq!(updated.value(), -7);
     assert_eq!(table.len(), 1);
+}
+
+#[test]
+fn two_key_hash_table_add_search_and_update_by_string_value() {
+    let mut table = HashTable2::new(3);
+    assert!(table.is_empty());
+
+    let inserted = table.add("module", "clock", 41);
+    assert_eq!(inserted.key1(), "module");
+    assert_eq!(inserted.key2(), "clock");
+    assert_eq!(inserted.value(), 41);
+    table.add("module", "reset", 42);
+    table.add("other-module", "clock", 43);
+
+    let equivalent_keys = format!("{}", "module");
+    let equivalent_context = format!("{}", "clock");
+    assert_eq!(
+        table
+            .search(&equivalent_keys, &equivalent_context)
+            .map(|element| (element.key1(), element.key2(), element.value())),
+        Some(("module", "clock", 41))
+    );
+    assert_eq!(table.search("module", "missing"), None);
+    assert_eq!(table.search("missing", "clock"), None);
+    assert_eq!(table.len(), 3);
+
+    assert_eq!(table.add("module", "clock", -1).value(), -1);
+    assert_eq!(table.len(), 3);
+}
+
+#[test]
+fn two_key_hash_table_delete_and_reset_remove_empty_key_buckets() {
+    let mut table = HashTable2::new(1);
+    table.add("module", "clock", 1);
+    table.add("module", "reset", 2);
+
+    assert!(table.delete("module", "clock"));
+    assert!(!table.delete("module", "clock"));
+    assert_eq!(table.len(), 1);
+    assert_eq!(
+        table.search("module", "reset").map(|entry| entry.value()),
+        Some(2)
+    );
+    assert!(table.delete("module", "reset"));
+    assert!(table.is_empty());
+    assert!(!table.delete("module", "missing"));
+
+    table.add("module", "clock", 3);
+    table.add("other", "reset", 4);
+    table.reset();
+    assert_eq!(table.len(), 0);
+    assert!(table.is_empty());
+    assert!(table.search("module", "clock").is_none());
 }
 
 #[test]

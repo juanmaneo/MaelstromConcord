@@ -18,6 +18,49 @@ const LITERALS: [LogicLiteral; 9] = [
 const LITERAL_CHARS: [char; 9] = ['u', 'x', '0', '1', 'z', 'w', 'l', 'h', '-'];
 
 #[test]
+fn vector_range_maps_ascending_and_descending_bounds() {
+    let descending = VectorRange::new(7, 0);
+    assert_eq!(descending.left(), 7);
+    assert_eq!(descending.right(), 0);
+    assert_eq!(descending.minimum(), 0);
+    assert_eq!(descending.maximum(), 7);
+    assert_eq!(descending.width(), 8);
+    assert_eq!(descending.position(7), Some(0));
+    assert_eq!(descending.position(0), Some(7));
+    assert_eq!(descending.position(8), None);
+    assert_eq!(descending.index_at(0), Some(7));
+    assert_eq!(descending.index_at(7), Some(0));
+    assert_eq!(descending.index_at(-1), None);
+    assert_eq!(descending.index_at(8), None);
+
+    let ascending = VectorRange::new(-2, 2);
+    assert_eq!(ascending.minimum(), -2);
+    assert_eq!(ascending.maximum(), 2);
+    assert_eq!(ascending.width(), 5);
+    assert_eq!(ascending.position(-2), Some(0));
+    assert_eq!(ascending.position(2), Some(4));
+    assert_eq!(ascending.position(3), None);
+    assert_eq!(ascending.index_at(0), Some(-2));
+    assert_eq!(ascending.index_at(4), Some(2));
+    assert_eq!(ascending.index_at(5), None);
+}
+
+#[test]
+fn vector_range_handles_single_entry_and_extreme_bounds() {
+    let single = VectorRange::new(-4, -4);
+    assert_eq!(single.width(), 1);
+    assert_eq!(single.position(-4), Some(0));
+    assert_eq!(single.index_at(0), Some(-4));
+    assert_eq!(single.position(-3), None);
+    assert_eq!(single.index_at(1), None);
+
+    let full_range = VectorRange::new(i16::MIN, i16::MAX);
+    assert_eq!(full_range.width(), 65_536);
+    assert_eq!(full_range.position(i16::MAX), Some(65_535));
+    assert_eq!(full_range.index_at(i16::MAX), Some(-1));
+}
+
+#[test]
 fn literal_ids_and_characters_match_alliance_constants() {
     for (id, literal) in LITERALS.into_iter().enumerate() {
         assert_eq!(literal.id(), id as i32);
@@ -35,12 +78,276 @@ fn literal_ids_and_characters_match_alliance_constants() {
 }
 
 #[test]
+fn standard_function_ids_and_names_match_alliance_constants() {
+    let functions = [
+        (StandardFunction::ToBit, "TO_BIT"),
+        (StandardFunction::ToBitVector, "TO_BITVECTOR"),
+        (StandardFunction::ToStdUlogic, "TO_STDULOGIC"),
+        (StandardFunction::ToStdLogicVector, "TO_STDLOGICVECTOR"),
+        (StandardFunction::ToStdUlogicVector, "TO_STDULOGICVECTOR"),
+        (StandardFunction::ToX01, "TO_X01"),
+        (StandardFunction::ToX01Z, "TO_X01Z"),
+        (StandardFunction::ToUx01, "TO_UX01"),
+        (StandardFunction::RisingEdge, "RISING_EDGE"),
+        (StandardFunction::FallingEdge, "FALLING_EDGE"),
+        (StandardFunction::IsX, "IS_X"),
+        (StandardFunction::Abs, "ABS"),
+        (StandardFunction::Shl, "SHL"),
+        (StandardFunction::Shr, "SHR"),
+        (StandardFunction::ConvInteger, "CONV_INTEGER"),
+        (StandardFunction::ConvUnsigned, "CONV_UNSIGNED"),
+        (StandardFunction::ConvSigned, "CONV_SIGNED"),
+        (
+            StandardFunction::ConvStdLogicVector,
+            "CONV_STD_LOGIC_VECTOR",
+        ),
+        (StandardFunction::Ext, "EXT"),
+        (StandardFunction::Sxt, "SXT"),
+        (StandardFunction::ShiftLeft, "SHIFT_LEFT"),
+        (StandardFunction::ShiftRight, "SHIFT_RIGHT"),
+        (StandardFunction::RotateLeft, "ROTATE_LEFT"),
+        (StandardFunction::RotateRight, "ROTATE_RIGHT"),
+        (StandardFunction::Resize, "RESIZE"),
+        (StandardFunction::ToInteger, "TO_INTEGER"),
+        (StandardFunction::ToUnsigned, "TO_UNSIGNED"),
+        (StandardFunction::ToSigned, "TO_SIGNED"),
+        (StandardFunction::StdLogicVector, "STD_LOGIC_VECTOR"),
+        (StandardFunction::StdUlogicVector, "STD_ULOGIC_VECTOR"),
+        (StandardFunction::Signed, "SIGNED"),
+        (StandardFunction::Unsigned, "UNSIGNED"),
+    ];
+
+    assert_eq!(StandardFunction::MAX_ID, 32);
+    for (identifier, (function, name)) in functions.into_iter().enumerate() {
+        let id = i32::try_from(identifier).expect("test identifier fits in i32");
+        assert_eq!(function.id(), id);
+        assert_eq!(function.name(), name);
+        assert_eq!(StandardFunction::from_id(id), Some(function));
+        assert_eq!(StandardFunction::from_name(name), Some(function));
+    }
+
+    assert_eq!(StandardFunction::from_id(-1), None);
+    assert_eq!(StandardFunction::from_id(32), None);
+    assert_eq!(StandardFunction::from_name("to_bit"), None);
+    assert_eq!(StandardFunction::from_name("UNKNOWN"), None);
+}
+
+#[test]
+fn vhdl_type_ids_names_and_classifications_match_alliance_tables() {
+    let types = [
+        (
+            0,
+            VhdlType::Severity,
+            "SEVERITY",
+            VhdlType::Severity,
+            false,
+            false,
+        ),
+        (
+            1,
+            VhdlType::Boolean,
+            "BOOLEAN",
+            VhdlType::Boolean,
+            false,
+            false,
+        ),
+        (
+            2,
+            VhdlType::Character,
+            "CHARACTER",
+            VhdlType::Character,
+            false,
+            false,
+        ),
+        (
+            3,
+            VhdlType::String,
+            "STRING",
+            VhdlType::Character,
+            true,
+            true,
+        ),
+        (4, VhdlType::Bit, "BIT", VhdlType::Bit, false, false),
+        (
+            5,
+            VhdlType::Integer,
+            "INTEGER",
+            VhdlType::Integer,
+            false,
+            true,
+        ),
+        (
+            6,
+            VhdlType::Natural,
+            "NATURAL",
+            VhdlType::Natural,
+            false,
+            true,
+        ),
+        (
+            7,
+            VhdlType::BitVector,
+            "BIT_VECTOR",
+            VhdlType::Bit,
+            true,
+            true,
+        ),
+        (
+            8,
+            VhdlType::StdUlogic,
+            "STD_ULOGIC",
+            VhdlType::StdUlogic,
+            false,
+            false,
+        ),
+        (
+            9,
+            VhdlType::StdLogic,
+            "STD_LOGIC",
+            VhdlType::StdLogic,
+            false,
+            false,
+        ),
+        (
+            10,
+            VhdlType::StdUlogicVector,
+            "STD_ULOGIC_VECTOR",
+            VhdlType::StdUlogic,
+            true,
+            true,
+        ),
+        (
+            11,
+            VhdlType::StdLogicVector,
+            "STD_LOGIC_VECTOR",
+            VhdlType::StdLogic,
+            true,
+            true,
+        ),
+        (12, VhdlType::X01, "X01", VhdlType::X01, false, false),
+        (13, VhdlType::X01Z, "X01Z", VhdlType::X01Z, false, false),
+        (14, VhdlType::Ux01, "UX01", VhdlType::Ux01, false, false),
+        (15, VhdlType::Ux01Z, "UX01Z", VhdlType::Ux01Z, false, false),
+        (
+            16,
+            VhdlType::Unsigned,
+            "UNSIGNED",
+            VhdlType::Unsigned,
+            true,
+            true,
+        ),
+        (17, VhdlType::Signed, "SIGNED", VhdlType::Signed, true, true),
+        (
+            18,
+            VhdlType::SmallInt,
+            "SMALL_INT",
+            VhdlType::SmallInt,
+            false,
+            false,
+        ),
+        (
+            19,
+            VhdlType::RegBit,
+            "REG_BIT",
+            VhdlType::RegBit,
+            false,
+            false,
+        ),
+        (
+            20,
+            VhdlType::RegVector,
+            "REG_VECTOR",
+            VhdlType::RegBit,
+            true,
+            true,
+        ),
+        (
+            21,
+            VhdlType::MuxBit,
+            "MUX_BIT",
+            VhdlType::MuxBit,
+            false,
+            false,
+        ),
+        (
+            22,
+            VhdlType::MuxVector,
+            "MUX_VECTOR",
+            VhdlType::MuxBit,
+            true,
+            true,
+        ),
+        (
+            23,
+            VhdlType::WorBit,
+            "WOR_BIT",
+            VhdlType::WorBit,
+            false,
+            false,
+        ),
+        (
+            24,
+            VhdlType::WorVector,
+            "WOR_VECTOR",
+            VhdlType::WorBit,
+            true,
+            true,
+        ),
+        (
+            25,
+            VhdlType::Enumerate,
+            "ENUMERATE",
+            VhdlType::Enumerate,
+            false,
+            true,
+        ),
+        (26, VhdlType::Array, "ARRAY", VhdlType::Array, true, true),
+    ];
+
+    assert_eq!(VhdlType::MAX_ID, 27);
+    for (id, vhdl_type, name, scalar_type, divisible, vector) in types {
+        assert_eq!(vhdl_type.id(), id);
+        assert_eq!(VhdlType::from_id(id), Some(vhdl_type));
+        assert_eq!(vhdl_type.name(), name);
+        assert_eq!(vhdl_type.scalar_type(), scalar_type);
+        assert_eq!(vhdl_type.is_divisible(), divisible);
+        assert_eq!(vhdl_type.is_vector(), vector);
+    }
+
+    assert_eq!(VhdlType::from_id(-1), None);
+    assert_eq!(VhdlType::from_id(27), None);
+    assert_eq!(VhdlType::from_id(i32::MAX), None);
+}
+
+#[test]
 fn unary_literal_results_match_alliance_truth_table() {
     let expected = ['u', 'x', '1', '0', 'x', 'x', '1', '0', 'x'];
 
     for (literal, expected) in LITERALS.into_iter().zip(expected) {
         assert_eq!(literal.logical_not().as_char(), expected);
     }
+}
+
+#[test]
+fn integer_bit_width_matches_alliance_limits() {
+    assert_eq!(integer_bit_width(-1), 0);
+    assert_eq!(integer_bit_width(0), 1);
+    assert_eq!(integer_bit_width(1), 1);
+    assert_eq!(integer_bit_width(2), 2);
+    assert_eq!(integer_bit_width(i64::from(u32::MAX)), 32);
+    assert_eq!(integer_bit_width(i64::MAX), 32);
+}
+
+#[test]
+fn interval_bit_width_handles_signed_and_reversed_ranges() {
+    assert_eq!(interval_bit_width(0, 0), 1);
+    assert_eq!(interval_bit_width(0, 7), 3);
+    assert_eq!(interval_bit_width(7, 0), 3);
+    assert_eq!(interval_bit_width(-1, 0), 2);
+    assert_eq!(interval_bit_width(-4, 3), 4);
+    assert_eq!(interval_bit_width(3, -4), 4);
+    assert_eq!(interval_bit_width(i64::MIN, 0), 33);
+    assert_eq!(interval_bit_width(0, i64::MAX), 32);
 }
 
 #[test]
