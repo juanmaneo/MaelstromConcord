@@ -842,6 +842,112 @@ impl Expression {
         }
     }
 
+    /// Applies common CTL temporal identities to an expression tree.
+    ///
+    /// This includes repeated temporal operators, `AG(EG(f))`, `EF(AF(f))`,
+    /// matching `AU` prefixes, `AND(AG(f), AG(g))`, and `OR(EF(f), EF(g))`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] for malformed unary or `AU` expressions.
+    pub fn simplify_ctl(&self) -> Result<Self, ExpressionError> {
+        let Self::Operation { operator, operands } = self else {
+            return Ok(self.clone());
+        };
+
+        if (operator.is_unary() || *operator == Operator::Au) && operands.len() != operator.arity()
+        {
+            return Err(ExpressionError::WrongArity {
+                operator: *operator,
+                expected: operator.arity(),
+                actual: operands.len(),
+            });
+        }
+
+        let simplified_operands = operands
+            .iter()
+            .map(Self::simplify_ctl)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        if matches!(
+            operator,
+            Operator::Af | Operator::Ag | Operator::Ef | Operator::Eg
+        ) && let Some(child_expression) = simplified_operands.first()
+            && let Self::Operation {
+                operator: child_operator,
+                operands: child_operands,
+            } = child_expression
+        {
+            if *child_operator == *operator {
+                return Ok(child_expression.clone());
+            }
+
+            let collapses_to_same_operator = (*operator == Operator::Ag
+                && *child_operator == Operator::Eg)
+                || (*operator == Operator::Ef && *child_operator == Operator::Af);
+            if collapses_to_same_operator
+                && let Some(grandchild_expression) = child_operands.first()
+            {
+                return Ok(Self::Operation {
+                    operator: *operator,
+                    operands: vec![grandchild_expression.clone()],
+                });
+            }
+        }
+
+        if *operator == Operator::Au
+            && let (Some(left_operand), Some(right_operand)) =
+                (simplified_operands.first(), simplified_operands.get(1))
+            && let Self::Operation {
+                operator: nested_operator,
+                operands: nested_operands,
+            } = right_operand
+            && *nested_operator == Operator::Au
+            && nested_operands.first() == Some(left_operand)
+        {
+            return Ok(right_operand.clone());
+        }
+
+        let common_temporal_operator = match operator {
+            Operator::And => Some(Operator::Ag),
+            Operator::Or => Some(Operator::Ef),
+            _ => None,
+        };
+        if let Some(temporal_operator) = common_temporal_operator
+            && simplified_operands.len() == 2
+            && let (Some(left_expression), Some(right_expression)) =
+                (simplified_operands.first(), simplified_operands.get(1))
+            && let (
+                Self::Operation {
+                    operator: left_operator,
+                    operands: left_operands,
+                },
+                Self::Operation {
+                    operator: right_operator,
+                    operands: right_operands,
+                },
+            ) = (left_expression, right_expression)
+            && *left_operator == temporal_operator
+            && *right_operator == temporal_operator
+            && let (Some(left_inner), Some(right_inner)) =
+                (left_operands.first(), right_operands.first())
+        {
+            let combined_operands = Self::Operation {
+                operator: *operator,
+                operands: vec![left_inner.clone(), right_inner.clone()],
+            };
+            return Ok(Self::Operation {
+                operator: temporal_operator,
+                operands: vec![combined_operands],
+            });
+        }
+
+        Ok(Self::Operation {
+            operator: *operator,
+            operands: simplified_operands,
+        })
+    }
+
     fn fold_or(operands: &[Self]) -> (Self, bool) {
         let mut kept = Vec::new();
         for operand in operands {

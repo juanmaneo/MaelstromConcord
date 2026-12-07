@@ -1432,6 +1432,116 @@ fn expression_normalize_ctl_recurses_and_preserves_other_operators() {
 }
 
 #[test]
+fn expression_simplify_ctl_applies_common_temporal_identities() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let ag_a = Expression::unary(Operator::Ag, a.clone()).unwrap();
+    let eg_a = Expression::unary(Operator::Eg, a.clone()).unwrap();
+    let ef_a = Expression::unary(Operator::Ef, a.clone()).unwrap();
+    let af_a = Expression::unary(Operator::Af, a.clone()).unwrap();
+
+    assert_eq!(
+        Expression::unary(Operator::Ag, ag_a.clone())
+            .unwrap()
+            .simplify_ctl(),
+        Ok(ag_a.clone()),
+        "AG(AG(f)) collapses to AG(f)"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Ag, eg_a)
+            .unwrap()
+            .simplify_ctl(),
+        Ok(ag_a.clone()),
+        "AG(EG(f)) collapses to AG(f)"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Ef, af_a)
+            .unwrap()
+            .simplify_ctl(),
+        Ok(ef_a.clone()),
+        "EF(AF(f)) collapses to EF(f)"
+    );
+
+    let combined_ag = Expression::binary(
+        Operator::And,
+        Expression::unary(Operator::Ag, a.clone()).unwrap(),
+        Expression::unary(Operator::Ag, b.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        combined_ag.simplify_ctl(),
+        Ok(Expression::unary(
+            Operator::Ag,
+            Expression::binary(Operator::And, a.clone(), b.clone()).unwrap(),
+        )
+        .unwrap()),
+        "AND(AG(f), AG(g)) becomes AG(AND(f, g))"
+    );
+
+    let combined_ef = Expression::binary(
+        Operator::Or,
+        Expression::unary(Operator::Ef, a.clone()).unwrap(),
+        Expression::unary(Operator::Ef, b.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        combined_ef.simplify_ctl(),
+        Ok(Expression::unary(
+            Operator::Ef,
+            Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap(),
+        )
+        .unwrap()),
+        "OR(EF(f), EF(g)) becomes EF(OR(f, g))"
+    );
+
+    let nested_until = Expression::binary(
+        Operator::Au,
+        a.clone(),
+        Expression::binary(Operator::Au, a.clone(), b.clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        nested_until.simplify_ctl(),
+        Ok(Expression::binary(Operator::Au, a, b).unwrap()),
+        "AU(f, AU(f, g)) collapses to AU(f, g)"
+    );
+}
+
+#[test]
+fn expression_simplify_ctl_reports_malformed_temporal_arity_recursively() {
+    let malformed = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![Expression::Operation {
+            operator: Operator::Ax,
+            operands: Vec::new(),
+        }],
+    };
+    assert_eq!(
+        malformed.simplify_ctl(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Ax,
+            expected: 1,
+            actual: 0,
+        }),
+        "malformed temporal children propagate their arity error"
+    );
+
+    let malformed_until = Expression::Operation {
+        operator: Operator::Au,
+        operands: vec![Expression::atom("a")],
+    };
+    assert_eq!(
+        malformed_until.simplify_ctl(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Au,
+            expected: 2,
+            actual: 1,
+        }),
+        "malformed AU reports its arity"
+    );
+}
+
+#[test]
 fn expression_normalize_ctl_reports_malformed_temporal_arity() {
     for (operator, operands, expected) in [
         (

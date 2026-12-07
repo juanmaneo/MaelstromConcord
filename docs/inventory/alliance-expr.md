@@ -36,7 +36,7 @@ ABL-local deprecation marker was checked, and absence of a marker would not esta
 | `devdupablxorexpr`, `devablxorexpr` | implemented | XOR/NXOR expansion is available as an owned transformation. |
 | `simpablexpr`, `simpdupablexpr` | implemented | Boolean simplification is implemented with typed arity errors. |
 | `normablctlexpr` | implemented | `Expression::normalize_ctl` expands AX, EF, AF, AG, and AU into Alliance's existential/Boolean normal form and recursively normalizes retained operators; malformed unary/AU arity returns `ExpressionError`. |
-| `simpablctlexpr` | not implemented | CTL-specific temporal-pattern simplification remains unported. |
+| `simpablctlexpr` | partial | `Expression::simplify_ctl` applies repeated temporal collapse, `AG(EG(f))`, `EF(AF(f))`, matching-prefix `AU`, `AND(AG(f), AG(g))`, and `OR(EF(f), EF(g))`; additional source patterns remain unported. |
 | `flatablexpr`, `unflatablexpr` | implemented | Flattening and right-associated unflattening are available as owned transformations. |
 | `strablexpr` | not implemented | The ABL expression parser remains unported. |
 | `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | partial | `Expression::to_view` returns owned text for all modes with Alliance's 50-character wrapping; file/stdout APIs are intentionally replaced by returned strings, and newline convenience variants are not separate methods. |
