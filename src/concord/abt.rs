@@ -233,7 +233,7 @@ impl<'figure> Resolver<'figure> {
         let auxiliaries = self.auxiliaries;
         let aux = auxiliaries
             .iter()
-            .find(|candidate| candidate.name == name)
+            .find(|candidate| candidate.name.as_ref() == name)
             .ok_or_else(|| AbtError::UnknownAtom {
                 name: name.to_owned(),
             })?;
@@ -246,7 +246,7 @@ impl<'figure> Resolver<'figure> {
             return Ok(known.clone());
         }
         let resolved = self.resolve_named(Some(&aux.name), aux.expression.as_ref())?;
-        self.expanded.insert(aux.name.clone(), resolved.clone());
+        self.expanded.insert(aux.name.to_string(), resolved.clone());
         Ok(resolved)
     }
 
@@ -339,12 +339,12 @@ pub fn remove_auxiliaries(figure: &mut BehFigure) -> Result<(), AbtError> {
     let mut remaining: Vec<&str> = figure
         .inputs
         .iter()
-        .map(|input| input.name.as_str())
+        .map(|input| input.name.as_ref())
         .collect();
     for aux in &figure.auxiliaries {
         // `remaining` and `staged.inputs` share the same order, so one
         // position serves both.
-        if let Some(position) = remaining.iter().position(|name| *name == aux.name) {
+        if let Some(position) = remaining.iter().position(|name| *name == aux.name.as_ref()) {
             remaining.remove(position);
             staged.inputs.delete(position);
         }
@@ -356,9 +356,9 @@ pub fn remove_auxiliaries(figure: &mut BehFigure) -> Result<(), AbtError> {
         expanded: HashMap::new(),
     };
     for aux in &figure.auxiliaries {
-        if !resolver.expanded.contains_key(aux.name.as_str()) {
+        if !resolver.expanded.contains_key(aux.name.as_ref()) {
             let resolved = resolver.resolve_named(Some(&aux.name), aux.expression.as_ref())?;
-            resolver.expanded.insert(aux.name.clone(), resolved);
+            resolver.expanded.insert(aux.name.to_string(), resolved);
         }
     }
     for delayed in staged.delayed.iter_mut() {

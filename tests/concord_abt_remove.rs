@@ -96,7 +96,7 @@ fn remove_auxiliaries_drops_the_input_named_like_an_auxiliary() {
     let names: Vec<String> = rewritten(figure)
         .inputs
         .iter()
-        .map(|input| input.name.clone())
+        .map(|input| input.name.to_string())
         .collect();
     assert_eq!(names, vec!["i".to_owned()], "beh_rmvberin per auxiliary");
 }

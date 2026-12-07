@@ -1,6 +1,6 @@
 use crate::concord::abl::Expression;
 use crate::concord::bdd::Index;
-use crate::concord::mbk::util::lowercase;
+use crate::concord::mbk::util::{InternedName, namealloc};
 
 use super::list::{BehList, BehRecord};
 use super::{ASSIGN_INERTIAL, TIME_PS};
@@ -9,8 +9,8 @@ use super::{ASSIGN_INERTIAL, TIME_PS};
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehPort {
-    /// Interned (lower-case) port name.
-    pub name: String,
+    /// Process-interned (lower-case) port name.
+    pub name: InternedName,
     /// Direction character (`beh_addbepor`'s `DIRECTION`).
     pub direction: char,
     /// Type character (`beh_addbepor`'s `TYPE`).
@@ -18,11 +18,11 @@ pub struct BehPort {
 }
 
 impl BehPort {
-    /// Creates a port; the name is interned like `namealloc` does.
+    /// Creates a port with a process-interned `namealloc` name.
     #[must_use]
     pub fn new(name: &str, direction: char, kind: char) -> Self {
         Self {
-            name: lowercase(name),
+            name: namealloc(name),
             direction,
             kind,
         }
@@ -101,8 +101,8 @@ impl BehNodeDriver {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehSignal {
-    /// Interned (lower-case) signal name.
-    pub name: String,
+    /// Process-interned (lower-case) signal name.
+    pub name: InternedName,
     /// Assigned expression.
     pub expression: Option<Expression>,
     /// Assigned BDD node.
@@ -119,11 +119,11 @@ pub type BehOutput = BehSignal;
 pub type BehAux = BehSignal;
 
 impl BehSignal {
-    /// Creates a signal; the name is interned like `namealloc` does.
+    /// Creates a signal with a process-interned `namealloc` name.
     #[must_use]
     pub fn new(name: &str, expression: Option<Expression>, node: Option<Index>) -> Self {
         Self {
-            name: lowercase(name),
+            name: namealloc(name),
             expression,
             node,
             time: 0,
@@ -142,8 +142,8 @@ impl BehRecord for BehSignal {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehBus {
-    /// Interned (lower-case) name.
-    pub name: String,
+    /// Process-interned (lower-case) name.
+    pub name: InternedName,
     /// Expression drivers.
     pub drivers: BehList<BehDriver>,
     /// BDD drivers.
@@ -156,7 +156,7 @@ pub struct BehBus {
 pub type BehBux = BehBus;
 
 impl BehBus {
-    /// Creates a bus; the name is interned like `namealloc` does.
+    /// Creates a bus with a process-interned `namealloc` name.
     #[must_use]
     pub fn new(
         name: &str,
@@ -165,7 +165,7 @@ impl BehBus {
         kind: char,
     ) -> Self {
         Self {
-            name: lowercase(name),
+            name: namealloc(name),
             drivers,
             node_drivers,
             kind,
@@ -183,8 +183,8 @@ impl BehRecord for BehBus {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehRegister {
-    /// Interned (lower-case) name.
-    pub name: String,
+    /// Process-interned (lower-case) name.
+    pub name: InternedName,
     /// Expression drivers.
     pub drivers: BehList<BehDriver>,
     /// BDD drivers.
@@ -192,7 +192,7 @@ pub struct BehRegister {
 }
 
 impl BehRegister {
-    /// Creates a register; the name is interned like `namealloc` does.
+    /// Creates a register with a process-interned `namealloc` name.
     #[must_use]
     pub fn new(
         name: &str,
@@ -200,7 +200,7 @@ impl BehRegister {
         node_drivers: BehList<BehNodeDriver>,
     ) -> Self {
         Self {
-            name: lowercase(name),
+            name: namealloc(name),
             drivers,
             node_drivers,
         }
@@ -217,8 +217,8 @@ impl BehRecord for BehRegister {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehMessage {
-    /// Interned (lower-case) label.
-    pub label: String,
+    /// Process-interned (lower-case) label.
+    pub label: InternedName,
     /// Message text, kept as given: upstream does not intern it.
     pub message: String,
     /// Assertion expression.
@@ -230,7 +230,7 @@ pub struct BehMessage {
 }
 
 impl BehMessage {
-    /// Creates a message; the label is interned like `namealloc` does.
+    /// Creates a message with a process-interned `namealloc` label.
     #[must_use]
     pub fn new(
         label: &str,
@@ -240,7 +240,7 @@ impl BehMessage {
         node: Option<Index>,
     ) -> Self {
         Self {
-            label: lowercase(label),
+            label: namealloc(label),
             message: message.to_owned(),
             expression,
             node,
@@ -261,8 +261,8 @@ impl BehRecord for BehMessage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehInput {
-    /// Interned (lower-case) input name.
-    pub name: String,
+    /// Process-interned (lower-case) input name.
+    pub name: InternedName,
     /// Outputs using this input (`OUT_REF`).
     pub output_refs: Vec<String>,
     /// Buses using this input (`BUS_REF`).
@@ -280,12 +280,11 @@ pub struct BehInput {
 }
 
 impl BehInput {
-    /// Creates an input without any reference; the name is interned like
-    /// `namealloc` does.
+    /// Creates an input without any reference and with a process-interned name.
     #[must_use]
     pub fn new(name: &str) -> Self {
         Self {
-            name: lowercase(name),
+            name: namealloc(name),
             output_refs: Vec::new(),
             bus_refs: Vec::new(),
             aux_refs: Vec::new(),
@@ -307,21 +306,21 @@ impl BehRecord for BehInput {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehGeneric {
-    /// Interned (lower-case) generic name.
-    pub name: String,
-    /// Interned (lower-case) type name.
-    pub type_name: String,
+    /// Process-interned (lower-case) generic name.
+    pub name: InternedName,
+    /// Process-interned (lower-case) type name.
+    pub type_name: InternedName,
     /// Opaque value bytes (`void *VALUE` upstream).
     pub value: Option<Vec<u8>>,
 }
 
 impl BehGeneric {
-    /// Creates a generic; name and type are interned like `namealloc` does.
+    /// Creates a generic with process-interned name and type.
     #[must_use]
     pub fn new(name: &str, type_name: &str, value: Option<Vec<u8>>) -> Self {
         Self {
-            name: lowercase(name),
-            type_name: lowercase(type_name),
+            name: namealloc(name),
+            type_name: namealloc(type_name),
             value,
         }
     }
@@ -428,8 +427,8 @@ impl BehQuad {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BehFigure {
-    /// Interned (lower-case) figure name.
-    pub name: String,
+    /// Process-interned (lower-case) figure name.
+    pub name: InternedName,
     /// Registers (`BEREG`).
     pub registers: BehList<BehRegister>,
     /// Assertion messages (`BEMSG`).
@@ -468,7 +467,7 @@ impl BehFigure {
     #[must_use]
     pub fn new(name: &str) -> Self {
         Self {
-            name: lowercase(name),
+            name: namealloc(name),
             registers: BehList::new(),
             messages: BehList::new(),
             inputs: BehList::new(),

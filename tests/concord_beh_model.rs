@@ -4,9 +4,10 @@ use maelstrom_concord::concord::beh::{
     self, BehBus, BehDerivative, BehDriver, BehFigure, BehGeneric, BehGex, BehInput, BehLibrary,
     BehList, BehMessage, BehNodeDriver, BehPort, BehQuad, BehRegister, BehSignal,
 };
+use std::sync::Arc;
 
 fn names(list: &BehList<BehPort>) -> Vec<&str> {
-    list.iter().map(|port| port.name.as_str()).collect()
+    list.iter().map(|port| port.name.as_ref()).collect()
 }
 
 fn port_list(names: &[&str]) -> BehList<BehPort> {
@@ -110,7 +111,7 @@ fn default_list_is_empty() {
 fn get_and_slice_expose_the_head_first_order() {
     let list = port_list(&["a", "b"]);
     assert_eq!(
-        list.get(1).map(|port| port.name.as_str()),
+        list.get(1).map(|port| port.name.as_ref()),
         Some("b"),
         "second record"
     );
@@ -146,7 +147,7 @@ fn append_puts_the_tail_after_the_head_list() {
 fn delete_returns_the_record_at_the_position() {
     let mut list = port_list(&["a", "b", "c"]);
     let removed = list.delete(1).expect("position 1 exists");
-    assert_eq!(removed.name, "b", "removed record");
+    assert_eq!(removed.name.as_ref(), "b", "removed record");
     assert_eq!(names(&list), ["a", "c"], "remaining records");
 }
 
@@ -222,7 +223,7 @@ fn message_keeps_text_but_interns_label() {
         Some(Index::ONE),
     );
     assert_eq!(
-        (message.label.as_str(), message.message.as_str()),
+        (message.label.as_ref(), message.message.as_str()),
         ("chk", "Mixed Case"),
         "label lowercased, text untouched"
     );
@@ -238,9 +239,37 @@ fn message_keeps_text_but_interns_label() {
 fn port_interns_its_name() {
     let port = BehPort::new("DataIn", 'I', 'B');
     assert_eq!(
-        (port.name.as_str(), port.direction, port.kind),
+        (port.name.as_ref(), port.direction, port.kind),
         ("datain", 'I', 'B'),
         "name interned, characters kept"
+    );
+}
+
+#[test]
+fn namealloc_shares_one_allocation_across_beh_record_kinds() {
+    let input = BehInput::new("VDD");
+    let signal = BehSignal::new("vdd", None, None);
+    let port = BehPort::new("VdD", 'I', 'B');
+    let bus = BehBus::new("vdd", BehList::new(), BehList::new(), 'W');
+    let register = BehRegister::new("VDD", BehList::new(), BehList::new());
+    let message = BehMessage::new("vdd", 'E', "text", None, None);
+    let figure = BehFigure::new("VdD");
+    let generic = BehGeneric::new("VDD", "vdd", None);
+    let names = [
+        &input.name,
+        &signal.name,
+        &port.name,
+        &bus.name,
+        &register.name,
+        &message.label,
+        &figure.name,
+        &generic.name,
+        &generic.type_name,
+    ];
+
+    assert!(
+        names[1..].iter().all(|name| Arc::ptr_eq(names[0], name)),
+        "case-normalized names across record kinds share one process allocation"
     );
 }
 
@@ -280,7 +309,7 @@ fn node_driver_defaults_to_inertial_zero_delay() {
 #[test]
 fn signal_interns_name_and_defaults_to_inertial() {
     let signal = BehSignal::new("Out1", Some(Expression::atom("a")), Some(Index::MIN));
-    assert_eq!(signal.name, "out1", "name interned");
+    assert_eq!(signal.name.as_ref(), "out1", "name interned");
     assert_eq!(
         (signal.time, signal.flag),
         (0, beh::ASSIGN_INERTIAL),
@@ -299,7 +328,7 @@ fn bus_interns_name_and_keeps_drivers() {
     let drivers: BehList<BehDriver> = [BehDriver::new(None, None, None)].into_iter().collect();
     let nodes: BehList<BehNodeDriver> = [BehNodeDriver::new(None, None)].into_iter().collect();
     let bus = BehBus::new("Bus0", drivers, nodes, 'M');
-    assert_eq!(bus.name, "bus0", "name interned");
+    assert_eq!(bus.name.as_ref(), "bus0", "name interned");
     assert_eq!(
         (bus.drivers.len(), bus.node_drivers.len(), bus.kind),
         (1, 1, 'M'),
@@ -318,7 +347,7 @@ fn buses_are_found_by_name() {
 fn register_interns_name_and_keeps_drivers() {
     let drivers: BehList<BehDriver> = [BehDriver::new(None, None, None)].into_iter().collect();
     let register = BehRegister::new("Reg0", drivers, BehList::new());
-    assert_eq!(register.name, "reg0", "name interned");
+    assert_eq!(register.name.as_ref(), "reg0", "name interned");
     assert_eq!(register.drivers.len(), 1, "drivers kept");
     assert!(register.node_drivers.is_empty(), "no node driver");
 }
@@ -333,7 +362,7 @@ fn registers_are_found_by_name() {
 #[test]
 fn input_starts_without_references() {
     let input = BehInput::new("In0");
-    assert_eq!(input.name, "in0", "name interned");
+    assert_eq!(input.name.as_ref(), "in0", "name interned");
     assert!(
         [
             &input.output_refs,
@@ -362,8 +391,8 @@ fn generic_interns_name_and_type() {
     let generic = BehGeneric::new("Width", "Integer", Some(vec![8]));
     assert_eq!(
         (
-            generic.name.as_str(),
-            generic.type_name.as_str(),
+            generic.name.as_ref(),
+            generic.type_name.as_ref(),
             generic.value.as_deref()
         ),
         ("width", "integer", Some([8].as_slice())),
@@ -458,7 +487,7 @@ fn quad_is_created_without_user_data() {
 #[test]
 fn new_figure_is_empty_with_default_time() {
     let figure = BehFigure::new("Top");
-    assert_eq!(figure.name, "top", "name interned");
+    assert_eq!(figure.name.as_ref(), "top", "name interned");
     assert_eq!(
         (figure.time_unit, figure.time_step),
         (beh::TIME_PS, 1),
@@ -492,7 +521,7 @@ fn library_adds_figures_at_the_head_with_its_time_settings() {
     library.time_step = 10;
     library.add_figure("Second");
     let head = library.figures.get(0).expect("a figure was added");
-    assert_eq!(head.name, "second", "newest figure first");
+    assert_eq!(head.name.as_ref(), "second", "newest figure first");
     assert_eq!(
         (head.time_unit, head.time_step),
         (beh::TIME_NS, 10),
@@ -512,7 +541,7 @@ fn library_figures_are_removed_by_name() {
     library.add_figure("Top");
     let removed = library.figures.remove_by_name("top");
     assert_eq!(
-        removed.map(|figure| figure.name),
+        removed.map(|figure| figure.name.to_string()),
         Some("top".to_owned()),
         "beh_rmvbefig"
     );
