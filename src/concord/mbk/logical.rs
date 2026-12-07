@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod chain;
 mod edit;
 mod element;
+mod flatten;
 mod user;
 
 pub use chain::{LogicalConnectorRef, LogicalSignalChains};
@@ -69,6 +70,12 @@ pub enum LogicalDirection {
     Tristate,
     /// Transceiver connector (`T`).
     Transceiver,
+    /// Second transceiver connector code (`P`).
+    Transceiver2,
+    /// Third transceiver connector code (`R`).
+    Transceiver3,
+    /// Fourth transceiver connector code (`L`).
+    Transceiver4,
 }
 
 impl LogicalDirection {
@@ -82,6 +89,9 @@ impl LogicalDirection {
             'B' => Some(Self::InOut),
             'Z' => Some(Self::Tristate),
             'T' => Some(Self::Transceiver),
+            'P' => Some(Self::Transceiver2),
+            'R' => Some(Self::Transceiver3),
+            'L' => Some(Self::Transceiver4),
             _ => None,
         }
     }
@@ -96,13 +106,24 @@ impl LogicalDirection {
             Self::InOut => 'B',
             Self::Tristate => 'Z',
             Self::Transceiver => 'T',
+            Self::Transceiver2 => 'P',
+            Self::Transceiver3 => 'R',
+            Self::Transceiver4 => 'L',
         }
     }
 
     /// Returns whether a connector with this direction can receive a value (`I`, `B`, `T`).
     #[must_use]
     pub const fn is_receiving(self) -> bool {
-        matches!(self, Self::Input | Self::InOut | Self::Transceiver)
+        matches!(
+            self,
+            Self::Input
+                | Self::InOut
+                | Self::Transceiver
+                | Self::Transceiver2
+                | Self::Transceiver3
+                | Self::Transceiver4
+        )
     }
 
     /// Returns whether a connector with this direction can drive a value (`O`, `B`, `Z`, `T`).
@@ -110,7 +131,13 @@ impl LogicalDirection {
     pub const fn is_driving(self) -> bool {
         matches!(
             self,
-            Self::Output | Self::InOut | Self::Tristate | Self::Transceiver
+            Self::Output
+                | Self::InOut
+                | Self::Tristate
+                | Self::Transceiver
+                | Self::Transceiver2
+                | Self::Transceiver3
+                | Self::Transceiver4
         )
     }
 }
@@ -166,6 +193,8 @@ pub enum LogicalError {
     RecursiveInstance,
     /// An instance's mapping count differs from its model's connector count.
     ConnectorCountMismatch,
+    /// An external model connector has no corresponding instance terminal during flattening.
+    ConnectorMismatch,
     /// A figure handle is foreign or stale.
     InvalidFigure,
     /// A signal handle is foreign or stale.
@@ -205,6 +234,7 @@ impl fmt::Display for LogicalError {
             Self::ConnectorCountMismatch => {
                 "instance mapping count differs from model connector count"
             }
+            Self::ConnectorMismatch => "flattened model connector has no instance terminal",
             Self::InvalidFigure => "logical figure handle is foreign or stale",
             Self::InvalidSignal => "logical signal handle is foreign or stale",
             Self::InvalidConnector => "logical connector handle is foreign or stale",
@@ -371,7 +401,7 @@ impl LogicalInstanceTerminal {
 }
 
 /// Logical instance record from `loins_list`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogicalInstance {
     name: String,
     model: LogicalFigureId,

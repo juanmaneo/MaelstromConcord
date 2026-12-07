@@ -84,20 +84,25 @@ fn logical_enum_codes_match_alliance_headers() {
     assert_eq!(try_signal_type('?'), Err(LogicalError::InvalidSignalType));
 
     let directions = [
-        (LogicalDirection::Input, 'I'),
-        (LogicalDirection::Output, 'O'),
-        (LogicalDirection::Unknown, 'X'),
-        (LogicalDirection::InOut, 'B'),
-        (LogicalDirection::Tristate, 'Z'),
-        (LogicalDirection::Transceiver, 'T'),
+        (LogicalDirection::Input, 'I', true, false),
+        (LogicalDirection::Output, 'O', false, true),
+        (LogicalDirection::Unknown, 'X', false, false),
+        (LogicalDirection::InOut, 'B', true, true),
+        (LogicalDirection::Tristate, 'Z', false, true),
+        (LogicalDirection::Transceiver, 'T', true, true),
+        (LogicalDirection::Transceiver2, 'P', true, true),
+        (LogicalDirection::Transceiver3, 'R', true, true),
+        (LogicalDirection::Transceiver4, 'L', true, true),
     ];
-    for (direction, code) in directions {
+    for (direction, code, receives, drives) in directions {
         assert_eq!(direction.code(), code);
         assert_eq!(LogicalDirection::from_code(code), Some(direction));
         assert_eq!(try_direction(code), Ok(direction));
+        assert_eq!(direction.is_receiving(), receives);
+        assert_eq!(direction.is_driving(), drives);
     }
-    assert_eq!(LogicalDirection::from_code('P'), None);
-    assert_eq!(try_direction('P'), Err(LogicalError::InvalidDirection));
+    assert_eq!(LogicalDirection::from_code('?'), None);
+    assert_eq!(try_direction('?'), Err(LogicalError::InvalidDirection));
 }
 
 #[test]

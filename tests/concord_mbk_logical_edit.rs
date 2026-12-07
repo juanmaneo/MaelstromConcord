@@ -77,6 +77,10 @@ fn new_error_variants_have_messages() {
             "logical passive element handle is foreign or stale",
         ),
         (
+            LogicalError::ConnectorMismatch,
+            "flattened model connector has no instance terminal",
+        ),
+        (
             LogicalError::InvalidPassiveType,
             "logical passive element type is unsupported for its kind",
         ),
