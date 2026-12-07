@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
+/// The upstream header providing Concord's AUT surface.
 pub const UPSTREAM_HEADERS: &[&str] = &["aut.h"];
 
+/// An owned key-value item from an AUT hash table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HashElement {
     key: String,
@@ -10,30 +12,53 @@ pub struct HashElement {
 }
 
 impl HashElement {
+    /// Returns the value-owned key.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
     pub fn key(&self) -> &str {
         &self.key
     }
 
+    /// Returns the stored signed value.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
     pub const fn value(&self) -> i64 {
         self.value
     }
 }
 
+/// An owned replacement for Alliance's single-key AUT hash table.
+///
+/// Rust string value equality replaces Alliance's interned-pointer key identity.
 #[derive(Debug, Default)]
 pub struct HashTable {
     elements: HashMap<String, HashElement>,
 }
 
 impl HashTable {
+    /// Creates a hash table with the requested initial capacity.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
     pub fn new(initial_capacity: usize) -> Self {
         Self {
             elements: HashMap::with_capacity(initial_capacity),
         }
     }
 
+    /// Inserts or updates an element and returns the stored entry.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
     pub fn add(&mut self, key: impl Into<String>, value: i64) -> &HashElement {
-        let key = key.into();
-        match self.elements.entry(key) {
+        let owned_key = key.into();
+        match self.elements.entry(owned_key) {
             Entry::Occupied(entry) => {
                 let element = entry.into_mut();
                 element.value = value;
@@ -46,22 +71,192 @@ impl HashTable {
         }
     }
 
+    /// Finds an element by string value.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible; missing keys are represented by `None`.
     pub fn search(&self, key: &str) -> Option<&HashElement> {
         self.elements.get(key)
     }
 
+    /// Removes an element and reports whether a key was present.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
     pub fn delete(&mut self, key: &str) -> bool {
         self.elements.remove(key).is_some()
     }
 
+    /// Removes every element while retaining the table for reuse.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
     pub fn reset(&mut self) {
         self.elements.clear();
     }
 
+    /// Returns the number of stored elements.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
     pub fn len(&self) -> usize {
         self.elements.len()
     }
 
+    /// Returns whether the table contains no elements.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub fn is_empty(&self) -> bool {
+        self.elements.is_empty()
+    }
+}
+
+/// An owned item from Alliance's two-key AUT hash table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HashElement2 {
+    key1: String,
+    key2: String,
+    value: i64,
+}
+
+impl HashElement2 {
+    /// Returns the first value-owned key.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub fn key1(&self) -> &str {
+        &self.key1
+    }
+
+    /// Returns the second value-owned key.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub fn key2(&self) -> &str {
+        &self.key2
+    }
+
+    /// Returns the stored signed value.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub const fn value(&self) -> i64 {
+        self.value
+    }
+}
+
+/// An owned replacement for Alliance's two-key AUT hash table.
+///
+/// Both keys use Rust string value equality instead of Alliance's interned-pointer identity.
+#[derive(Debug, Default)]
+pub struct HashTable2 {
+    elements: HashMap<String, HashMap<String, HashElement2>>,
+}
+
+impl HashTable2 {
+    /// Creates a two-key hash table with the requested initial capacity.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
+    pub fn new(initial_capacity: usize) -> Self {
+        Self {
+            elements: HashMap::with_capacity(initial_capacity),
+        }
+    }
+
+    /// Inserts or updates an element and returns the stored entry.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
+    pub fn add(
+        &mut self,
+        input_key1: impl Into<String>,
+        input_key2: impl Into<String>,
+        value: i64,
+    ) -> &HashElement2 {
+        let owned_key1 = input_key1.into();
+        let owned_key2 = input_key2.into();
+        let contexts = self.elements.entry(owned_key1.clone()).or_default();
+        match contexts.entry(owned_key2) {
+            Entry::Occupied(entry) => {
+                let element = entry.into_mut();
+                element.value = value;
+                element
+            }
+            Entry::Vacant(entry) => {
+                let key2_for_element = entry.key().clone();
+                entry.insert(HashElement2 {
+                    key1: owned_key1,
+                    key2: key2_for_element,
+                    value,
+                })
+            }
+        }
+    }
+
+    /// Finds an element by the value of both keys.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible; missing key pairs are represented by `None`.
+    pub fn search(&self, key1: &str, key2: &str) -> Option<&HashElement2> {
+        self.elements
+            .get(key1)
+            .and_then(|contexts| contexts.get(key2))
+    }
+
+    /// Removes an element and reports whether the key pair was present.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
+    pub fn delete(&mut self, key1: &str, key2: &str) -> bool {
+        let mut removed = false;
+        let mut remove_key1 = false;
+        if let Some(contexts) = self.elements.get_mut(key1) {
+            removed = contexts.remove(key2).is_some();
+            remove_key1 = contexts.is_empty();
+        }
+        if remove_key1 {
+            self.elements.remove(key1);
+        }
+        removed
+    }
+
+    /// Removes every element while retaining the table for reuse.
+    ///
+    /// # Errors
+    ///
+    /// This operation is infallible.
+    pub fn reset(&mut self) {
+        self.elements.clear();
+    }
+
+    /// Returns the number of stored key pairs.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub fn len(&self) -> usize {
+        self.elements.values().map(HashMap::len).sum()
+    }
+
+    /// Returns whether the table contains no key pairs.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
     pub fn is_empty(&self) -> bool {
         self.elements.is_empty()
     }

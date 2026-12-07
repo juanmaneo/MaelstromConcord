@@ -67,10 +67,28 @@ audited.
 | `beh_rmvbeaux`, `beh_rmvbebux`, `beh_rmvbebus`, `beh_rmvbefig`, `beh_rmvbegen`, `beh_rmvbemsg`, `beh_rmvbeout`, `beh_rmvbepor`, `beh_rmvbereg`, `beh_rmvberin`, `beh_rmvbepgm` | not implemented | Linked-list removal by name remains unported. |
 | `beh_error`, `beh_message`, `beh_toolbug` | not implemented | C global diagnostic reporting remains unported. |
 
+## AUT declaration status
+
+Source boundary: Alliance v5.1.1 `alliance/src/aut/src/aut.h:263-450`; two-key hash table operations
+are represented in the same Rust module as the single-key family. Deprecation status: unknown; no
+AUT-local deprecation marker was audited.
+
+| Declaration family | Status | Rust representation / semantic note |
+| --- | --- | --- |
+| `createauthtable`, `addauthelem`, `searchauthelem`, `delauthelem`, `resetauthtable`, `destroyauthtable` | partial | `HashTable` owns key/value elements with value equality and supports construction, add/update, lookup, deletion, reset, length, and `Drop`; explicit stretch, view, test, and statistics functions remain unported. |
+| `createauth2table`, `addauth2elem`, `searchauth2elem`, `delauth2elem`, `resetauth2table`, `destroyauth2table` | partial | `HashTable2` owns key-pair entries with value equality and supports construction, add/update, lookup, deletion, reset, length, and `Drop`; explicit stretch, view, and test functions remain unported. |
+| `allocauthelem`, `allocauthtable`, `allocauth2elem`, `allocauth2table`, `freeauthelem`, `freeauthtable`, `freeauth2elem`, `freeauth2table` | not implemented | Low-level table allocation APIs remain unported; table-owned Rust storage handles allocation for the implemented hash families. |
+| `getauthsize`, `getauthkey`, `getauthindex`, `getauth2size`, `getauth2key`, `getauth2index`, `setauthfunc`, `setauth2func`, `checkauthkey`, `checkauth2key` | not implemented | Custom hash sizing/index callbacks and key validation remain unported. |
+| `testauthtable`, `testauth2table`, `viewauthtable`, `viewauthelem`, `viewauth2table`, `viewauth2elem` | not implemented | Explicit invariant and display APIs remain unported. |
+| `createautgraph`, `searchautgraphnode`, `searchautgrapharc`, `addautgraphnode`, `addautgrapharc`, `delautgraphnode`, `delautgrapharc`, `destroyautgraph`, `viewautgraph` | not implemented | Graph and callback-based view APIs remain unported. |
+| `autalloc`, `autresize`, `autfree`, `autallocblock`, `autallocheap`, `autresizeblock`, `autfreeblock`, `autfreeheap` | not applicable | Rust's typed allocation and ownership replace the C raw-memory allocator facade. |
+| `autenv`, `autexit`, `HEAD_AUTDEBUG`, `AUT_DEBUG_ON`, `AUT_HASH_PRIME_NUMBER`, `AUT_HASH_MAX_SCAN`, `AUT_HASH_STRETCH_FACTOR`, `autdebug`, `addautdebug`, `delautdebug`, `allocautdebug`, `freeautdebug`, `autbegin`, `autend` | not implemented | Initialization, process exit, mutable globals, and debug-stack behavior remain unported. |
+| `sortautcompare`, `sortautarray`, `autbasename`, `autnamealloc` | not implemented | Sorting callbacks, path formatting, and global name interning remain unported. |
+
 ## Other assigned packages
 
-No declarations from `abv`, `bdd`, `btr`, `bhl`, or `aut` have been audited yet; their status remains
-pending and will be recorded here as those packages are ported.
+No declarations from `abv`, `bdd`, `btr`, or `bhl` have been audited yet; their status remains pending
+and will be recorded here as those packages are ported.
 
 ## VEX declaration status (audited family)
 
