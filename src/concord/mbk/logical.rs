@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::util::{InternedName, namealloc, with_canonical};
 
 mod chain;
 mod edit;
@@ -307,7 +310,7 @@ pub struct LogicalPassiveId {
 #[derive(Debug, PartialEq, Eq)]
 pub struct LogicalSignal {
     index: i64,
-    aliases: Vec<String>,
+    aliases: Vec<InternedName>,
     signal_type: LogicalSignalType,
     user: UserData,
 }
@@ -321,7 +324,7 @@ impl LogicalSignal {
 
     /// Returns the canonical aliases attached to this signal.
     #[must_use]
-    pub fn get_aliases(&self) -> &[String] {
+    pub fn get_aliases(&self) -> &[InternedName] {
         &self.aliases
     }
 
@@ -339,14 +342,14 @@ impl LogicalSignal {
             .map(|alias| (alias.chars().filter(|c| *c == separator).count(), alias))
             .filter(|(depth, _)| *depth < 1000)
             .min_by_key(|(depth, _)| *depth)
-            .map_or_else(|| self.index.to_string(), |(_, alias)| alias.clone())
+            .map_or_else(|| self.index.to_string(), |(_, alias)| alias.to_string())
     }
 }
 
 /// Logical figure connector record from `locon_list`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct LogicalConnector {
-    name: String,
+    name: InternedName,
     signal: Option<LogicalSignalId>,
     direction: LogicalDirection,
     user: UserData,
@@ -375,7 +378,7 @@ impl LogicalConnector {
 /// One ordered model-connector to containing-figure signal mapping.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogicalInstanceTerminal {
-    connector_name: String,
+    connector_name: InternedName,
     signal: LogicalSignalId,
     direction: LogicalDirection,
 }
@@ -403,9 +406,9 @@ impl LogicalInstanceTerminal {
 /// Logical instance record from `loins_list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogicalInstance {
-    name: String,
+    name: InternedName,
     model: LogicalFigureId,
-    model_name: String,
+    model_name: InternedName,
     terminals: Vec<LogicalInstanceTerminal>,
     user: UserData,
 }
@@ -440,7 +443,7 @@ impl LogicalInstance {
 #[derive(Debug, PartialEq)]
 pub struct LogicalFigure {
     id: LogicalFigureId,
-    name: String,
+    name: InternedName,
     mode: LogicalFigureMode,
     signals: Vec<Option<LogicalSignal>>,
     signal_indexes: HashMap<i64, usize>,
@@ -449,11 +452,11 @@ pub struct LogicalFigure {
     signal_blocks_allocated: bool,
     signal_size: usize,
     connectors: Vec<Option<LogicalConnector>>,
-    connector_names: HashMap<String, usize>,
+    connector_names: HashMap<InternedName, usize>,
     connector_order: Vec<usize>,
     instances: Vec<Option<LogicalInstance>>,
-    instance_names: HashMap<String, usize>,
-    model_names: Vec<String>,
+    instance_names: HashMap<InternedName, usize>,
+    model_names: Vec<InternedName>,
     transistors: Vec<Option<LogicalTransistor>>,
     passives: Vec<Option<LogicalPassive>>,
     user: UserData,
@@ -468,17 +471,17 @@ fn live_items<T>(items: &[Option<T>]) -> impl Iterator<Item = (usize, &T)> {
         .filter_map(|(slot, item)| item.as_ref().map(|live| (slot, live)))
 }
 
-fn canonical_name(name: &str) -> Result<String, LogicalError> {
+fn canonical_name(name: &str) -> Result<InternedName, LogicalError> {
     if name.is_empty() {
         return Err(LogicalError::EmptyName);
     }
-    Ok(name.to_ascii_lowercase())
+    Ok(namealloc(name))
 }
 
 fn checked_figure_name(
     name: &str,
-    registered: &HashMap<String, usize>,
-) -> Result<String, LogicalError> {
+    registered: &HashMap<InternedName, usize>,
+) -> Result<InternedName, LogicalError> {
     let canonical = canonical_name(name)?;
     if registered.contains_key(&canonical) {
         return Err(LogicalError::DuplicateFigure);
@@ -513,7 +516,7 @@ impl LogicalFigure {
 
     /// Returns the names of instantiated models, newest first (`MODELCHAIN`).
     #[must_use]
-    pub fn get_model_names(&self) -> &[String] {
+    pub fn get_model_names(&self) -> &[InternedName] {
         &self.model_names
     }
 
@@ -609,8 +612,8 @@ pub struct LogicalDatabase {
     id: u64,
     separator: char,
     figures: Vec<Option<LogicalFigure>>,
-    figure_names: HashMap<String, usize>,
-    model_figure_names: HashMap<String, usize>,
+    figure_names: HashMap<InternedName, usize>,
+    model_figure_names: HashMap<InternedName, usize>,
 }
 
 impl Default for LogicalDatabase {
@@ -643,14 +646,14 @@ impl LogicalDatabase {
         self.separator = separator;
     }
 
-    fn push_figure(&mut self, canonical: &str) -> LogicalFigureId {
+    fn push_figure(&mut self, canonical: InternedName) -> LogicalFigureId {
         let id = LogicalFigureId {
             database: self.id,
             index: self.figures.len(),
         };
         self.figures.push(Some(LogicalFigure {
             id,
-            name: canonical.to_owned(),
+            name: canonical,
             mode: LogicalFigureMode::All,
             signals: Vec::new(),
             signal_indexes: HashMap::new(),
@@ -676,7 +679,7 @@ impl LogicalDatabase {
     /// Returns [`LogicalError::EmptyName`] or [`LogicalError::DuplicateFigure`].
     pub fn create_figure(&mut self, name: &str) -> Result<LogicalFigureId, LogicalError> {
         let canonical = checked_figure_name(name, &self.figure_names)?;
-        let id = self.push_figure(&canonical);
+        let id = self.push_figure(Arc::clone(&canonical));
         self.figure_names.insert(canonical, id.index);
         Ok(id)
     }
@@ -684,12 +687,12 @@ impl LogicalDatabase {
     /// Looks up a logical figure by case-insensitive name.
     #[must_use]
     pub fn get_figure_by_name(&self, name: &str) -> Option<LogicalFigureId> {
-        self.figure_names
-            .get(&name.to_ascii_lowercase())
-            .map(|index| LogicalFigureId {
+        with_canonical(name, |canonical| self.figure_names.get(canonical)).map(|index| {
+            LogicalFigureId {
                 database: self.id,
                 index: *index,
-            })
+            }
+        })
     }
 
     /// Returns the figure associated with a handle.
@@ -711,8 +714,7 @@ impl LogicalDatabase {
     /// Instances of the figure keep its name, so they survive the deletion.
     #[must_use]
     pub fn delete_figure(&mut self, name: &str) -> bool {
-        self.figure_names
-            .remove(&name.to_ascii_lowercase())
+        with_canonical(name, |canonical| self.figure_names.remove(canonical))
             .and_then(|index| self.figures.get_mut(index))
             .map(Option::take)
             .is_some()
@@ -742,7 +744,7 @@ impl LogicalDatabase {
         }
         let names = aliases
             .iter()
-            .map(|alias| alias.to_ascii_lowercase())
+            .map(|alias| namealloc(alias))
             .collect::<Vec<_>>();
         let slot = figure_mut.signals.len();
         figure_mut.signals.push(Some(LogicalSignal {
@@ -802,7 +804,7 @@ impl LogicalDatabase {
         if name.is_empty() {
             return Err(LogicalError::EmptyName);
         }
-        let canonical = name.to_ascii_lowercase();
+        let canonical = namealloc(name);
         if let Some(signal_id) = signal {
             self.check_signal_in(figure_id, signal_id)?;
         }
@@ -812,7 +814,7 @@ impl LogicalDatabase {
         }
         let slot = figure_mut.connectors.len();
         figure_mut.connectors.push(Some(LogicalConnector {
-            name: canonical.clone(),
+            name: Arc::clone(&canonical),
             signal,
             direction,
             user: UserData::new(),
@@ -846,10 +848,10 @@ impl LogicalDatabase {
         name: &str,
     ) -> Result<Option<LogicalConnectorId>, LogicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .connector_names
-            .get(&name.to_ascii_lowercase())
-            .map(|slot| figure.connector_handle(*slot)))
+        Ok(
+            with_canonical(name, |canonical| figure.connector_names.get(canonical))
+                .map(|slot| figure.connector_handle(*slot)),
+        )
     }
 
     /// Adds an instance, pairing supplied signals with the model's connectors.
@@ -871,15 +873,15 @@ impl LogicalDatabase {
         if name.is_empty() {
             return Err(LogicalError::EmptyName);
         }
-        let canonical = name.to_ascii_lowercase();
+        let canonical = namealloc(name);
         let model = self.get_figure(model_id)?;
-        let model_name = model.name.clone();
+        let model_name = Arc::clone(&model.name);
         let model_connectors = model
             .connector_order
             .iter()
             .rev()
             .filter_map(|slot| model.connectors.get(*slot).and_then(Option::as_ref))
-            .map(|connector| (connector.name.clone(), connector.direction))
+            .map(|connector| (Arc::clone(&connector.name), connector.direction))
             .collect::<Vec<_>>();
         let figure_mut = self.get_figure_mut(figure_id)?;
         if figure_mut.name == model_name {
@@ -889,7 +891,7 @@ impl LogicalDatabase {
             return Err(LogicalError::ConnectorCountMismatch);
         }
         figure_mut.check_signals(signals.iter().copied())?;
-        if canonical != "*" && figure_mut.instance_names.contains_key(&canonical) {
+        if canonical.as_ref() != "*" && figure_mut.instance_names.contains_key(&canonical) {
             return Err(LogicalError::DuplicateInstance);
         }
         let terminals = model_connectors
@@ -904,11 +906,11 @@ impl LogicalDatabase {
             )
             .collect::<Vec<_>>();
         if !figure_mut.model_names.contains(&model_name) {
-            figure_mut.model_names.insert(0, model_name.clone());
+            figure_mut.model_names.insert(0, Arc::clone(&model_name));
         }
         let slot = figure_mut.instances.len();
         figure_mut.instances.push(Some(LogicalInstance {
-            name: canonical.clone(),
+            name: Arc::clone(&canonical),
             model: model_id,
             model_name,
             terminals,
@@ -928,10 +930,10 @@ impl LogicalDatabase {
         name: &str,
     ) -> Result<Option<LogicalInstanceId>, LogicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .instance_names
-            .get(&name.to_ascii_lowercase())
-            .map(|slot| figure.instance_handle(*slot)))
+        Ok(
+            with_canonical(name, |canonical| figure.instance_names.get(canonical))
+                .map(|slot| figure.instance_handle(*slot)),
+        )
     }
 
     /// Returns an instance associated with a handle.

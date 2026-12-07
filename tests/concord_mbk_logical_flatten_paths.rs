@@ -3,6 +3,7 @@ use maelstrom_concord::concord::mbk::logical::{
     LogicalPassiveParams, LogicalPassiveType, LogicalSignalId, LogicalSignalType,
     LogicalTransistorGeometry, LogicalTransistorSignals, LogicalTransistorType,
 };
+use maelstrom_concord::concord::mbk::util::namealloc;
 
 fn figure(database: &mut LogicalDatabase, name: &str) -> LogicalFigureId {
     database
@@ -47,7 +48,7 @@ fn flatten_recursive_lists_a_retained_model_once_when_two_instances_share_it() {
         .expect("the top should remain valid");
     assert_eq!(
         top_figure.get_model_names(),
-        &["kept".to_owned()],
+        &[namealloc("kept")],
         "a retained model shared by two instances should be listed once"
     );
     assert!(
@@ -339,7 +340,7 @@ fn flatten_keeps_model_name_while_another_instance_uses_the_model() {
             .get_figure(top)
             .expect("the top should remain valid")
             .get_model_names(),
-        &["model".to_owned()],
+        &[namealloc("model")],
         "the model should stay listed while the second instance still uses it"
     );
 

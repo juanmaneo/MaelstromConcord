@@ -2,6 +2,7 @@ use maelstrom_concord::concord::mbk::logical::{
     LogicalConnectorId, LogicalDatabase, LogicalDirection, LogicalError, LogicalFigureId,
     LogicalFigureMode, LogicalSignalId, LogicalSignalType, try_figure_mode,
 };
+use maelstrom_concord::concord::mbk::util::namealloc;
 
 fn database_with_figure(name: &str) -> (LogicalDatabase, LogicalFigureId) {
     let mut database = LogicalDatabase::new();
@@ -421,7 +422,7 @@ fn delete_instance_keeps_the_model_while_another_instance_uses_it() {
             .get_figure(figure)
             .expect("the figure should exist")
             .get_model_names(),
-        ["leaf"],
+        [namealloc("leaf")],
         "the model is still instantiated by u2"
     );
 }
@@ -445,7 +446,7 @@ fn delete_instance_drops_the_last_use_of_a_model() {
             .get_figure(figure)
             .expect("the figure should exist")
             .get_model_names(),
-        ["other"],
+        [namealloc("other")],
         "only the unused model should leave the list"
     );
 }
@@ -880,7 +881,10 @@ fn signal_aliases_can_be_added_and_removed() {
         database
             .get_signal(id)
             .expect("the signal should exist")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         ["extra", "s1"],
         "new aliases go first"
     );
@@ -900,7 +904,10 @@ fn signal_aliases_can_be_added_and_removed() {
         database
             .get_signal(id)
             .expect("the signal should exist")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         ["s1"]
     );
 }

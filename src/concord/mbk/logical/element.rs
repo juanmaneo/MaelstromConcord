@@ -4,6 +4,7 @@ use super::{
     LogicalDatabase, LogicalError, LogicalFigure, LogicalFigureId, LogicalPassiveId,
     LogicalSignalId, LogicalTransistorId, UserData, canonical_name,
 };
+use crate::concord::mbk::util::{InternedName, with_canonical};
 
 const TRANSISTOR_P_BIT: u8 = 1;
 const TRANSISTOR_FAST_BIT: u8 = 1 << 1;
@@ -167,7 +168,7 @@ impl LogicalTransistorTerminal {
 /// Logical transistor record (`lotrs_list`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogicalTransistor {
-    pub(super) name: String,
+    pub(super) name: InternedName,
     pub(super) transistor_type: LogicalTransistorType,
     pub(super) geometry: LogicalTransistorGeometry,
     pub(super) signals: LogicalTransistorSignals,
@@ -309,7 +310,7 @@ pub struct LogicalPassiveParams {
 /// Logical capacitor, resistor, or inductor record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogicalPassive {
-    pub(super) name: String,
+    pub(super) name: InternedName,
     pub(super) params: LogicalPassiveParams,
     pub(super) user: UserData,
 }
@@ -372,7 +373,7 @@ impl LogicalFigure {
             .iter()
             .enumerate()
             .rev()
-            .find(|(_, item)| item.as_ref().is_some_and(|item| item.name == name))
+            .find(|(_, item)| item.as_ref().is_some_and(|item| item.name.as_ref() == name))
             .map(|(slot, _)| slot)
     }
 
@@ -383,7 +384,7 @@ impl LogicalFigure {
             .rev()
             .find(|(_, item)| {
                 item.as_ref()
-                    .is_some_and(|item| item.params.kind == kind && item.name == name)
+                    .is_some_and(|item| item.params.kind == kind && item.name.as_ref() == name)
             })
             .map(|(slot, _)| slot)
     }
@@ -444,9 +445,10 @@ impl LogicalDatabase {
         name: &str,
     ) -> Result<Option<LogicalTransistorId>, LogicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .find_transistor(&name.to_ascii_lowercase())
-            .map(|slot| figure.transistor_handle(slot)))
+        Ok(
+            with_canonical(name, |canonical| figure.find_transistor(canonical))
+                .map(|slot| figure.transistor_handle(slot)),
+        )
     }
 
     /// Adds a capacitor, resistor, or inductor (`addlocap`, `addlores`, `addloself`);
@@ -504,9 +506,10 @@ impl LogicalDatabase {
         name: &str,
     ) -> Result<Option<LogicalPassiveId>, LogicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .find_passive(kind, &name.to_ascii_lowercase())
-            .map(|slot| figure.passive_handle(slot)))
+        Ok(
+            with_canonical(name, |canonical| figure.find_passive(kind, canonical))
+                .map(|slot| figure.passive_handle(slot)),
+        )
     }
 
     /// Changes the capacitance, resistance or inductance of an element.

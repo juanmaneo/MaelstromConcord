@@ -1,14 +1,60 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex, OnceLock};
 
-/// Stores canonical MBK names for one Concord context.
+/// An immutable, process-interned string suitable for storing an Alliance name.
+pub type InternedName = Arc<str>;
+
+static INTERNED_NAMES: OnceLock<Mutex<HashSet<InternedName>>> = OnceLock::new();
+
+/// Interns the exact spelling of `name`, returning the process-wide shared allocation.
 ///
-/// Alliance's name allocator is process-global and uses pointer identity. Concord
-/// scopes the table explicitly and exposes owned string values, so interned-name
-/// identity is represented by string equality instead.
+/// The pool intentionally keeps names alive for the process lifetime, matching Alliance's
+/// `namealloc` storage lifetime. Use [`namealloc`] for Alliance's lowercase canonicalization.
+#[must_use]
+pub fn intern_name(name: &str) -> InternedName {
+    let names = INTERNED_NAMES.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut names = names
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(interned) = names.get(name) {
+        return Arc::clone(interned);
+    }
+    let interned: InternedName = Arc::from(name);
+    names.insert(Arc::clone(&interned));
+    interned
+}
+
+/// Runs `f` on the ASCII-lowercase spelling of `name` without heap allocation for short names.
+///
+/// Names up to 64 bytes are lowercased in a stack buffer; longer names fall back to a heap
+/// copy. This is the allocation-free way to build a lookup key for canonical-name maps.
+pub fn with_canonical<R>(name: &str, f: impl FnOnce(&str) -> R) -> R {
+    const STACK_LIMIT: usize = 64;
+    if name.len() > STACK_LIMIT {
+        return f(&lowercase(name));
+    }
+    let mut buffer = [0_u8; STACK_LIMIT];
+    let canonical = &mut buffer[..name.len()];
+    canonical.copy_from_slice(name.as_bytes());
+    canonical.make_ascii_lowercase();
+    let canonical =
+        std::str::from_utf8(canonical).expect("ASCII lowercasing preserves UTF-8 validity");
+    f(canonical)
+}
+
+/// Implements Alliance `namealloc`: canonicalizes to ASCII lowercase and interns globally.
+///
+/// Short names are lowercased on the stack so that a lookup hit allocates nothing.
+#[must_use]
+pub fn namealloc(name: &str) -> InternedName {
+    with_canonical(name, intern_name)
+}
+
+/// Stores canonical MBK names for a Concord context, sharing their process-wide allocations.
 #[derive(Debug, Default)]
 pub struct NameTable {
-    names: HashSet<String>,
+    names: HashSet<InternedName>,
 }
 
 impl NameTable {
@@ -20,17 +66,16 @@ impl NameTable {
 
     /// Returns the canonical lowercase form of `name`, recording it in this table.
     #[must_use]
-    pub fn intern(&mut self, name: &str) -> String {
-        let canonical = lowercase(name);
-        self.names.insert(canonical.clone());
+    pub fn intern(&mut self, name: &str) -> InternedName {
+        let canonical = namealloc(name);
+        self.names.insert(Arc::clone(&canonical));
         canonical
     }
 
-    /// Finds the canonical name if it has already been interned.
+    /// Finds the canonical name if it has already been interned in this table.
     #[must_use]
-    pub fn find(&self, name: &str) -> Option<String> {
-        let canonical = lowercase(name);
-        self.names.get(&canonical).cloned()
+    pub fn find(&self, name: &str) -> Option<InternedName> {
+        with_canonical(name, |canonical| self.names.get(canonical).cloned())
     }
 
     /// Returns the number of distinct canonical names stored in this table.
@@ -76,13 +121,18 @@ pub fn find_in_segment(name: &str, needle: &str, separator: Option<char>) -> Opt
 
 /// Joins two MBK names with their configured separator and interns the result.
 #[must_use]
-pub fn concat_name(names: &mut NameTable, first: &str, second: &str, separator: char) -> String {
+pub fn concat_name(
+    names: &mut NameTable,
+    first: &str,
+    second: &str,
+    separator: char,
+) -> InternedName {
     names.intern(&format!("{first}{separator}{second}"))
 }
 
 /// Creates and interns an MBK vector name in the form `radical index`.
 #[must_use]
-pub fn vectorize(names: &mut NameTable, radical: &str, index: i64) -> String {
+pub fn vectorize(names: &mut NameTable, radical: &str, index: i64) -> InternedName {
     let vector_name = format!("{radical} {index}");
     names.intern(&vector_name)
 }

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::mem;
+use std::sync::Arc;
 
 use super::{
     LogicalConnector, LogicalConnectorId, LogicalDatabase, LogicalError, LogicalFigure,
@@ -7,26 +8,26 @@ use super::{
     LogicalSignalId, LogicalSignalType, LogicalTransistorId, canonical_name, checked_figure_name,
 };
 use super::{LogicalInstance, LogicalPassive, LogicalTransistor};
-use crate::concord::mbk::util::natural_cmp;
+use crate::concord::mbk::util::{InternedName, namealloc, natural_cmp, with_canonical};
 
 fn connector_name(connectors: &[Option<LogicalConnector>], slot: usize) -> &str {
     connectors
         .get(slot)
         .and_then(Option::as_ref)
-        .map_or("", |connector| connector.name.as_str())
+        .map_or("", |connector| connector.name.as_ref())
 }
 
 impl LogicalFigure {
     // Only the `*` instance name may repeat, so the name lookup must keep pointing at the
     // newest live instance (the one Alliance finds first) or be dropped.
-    fn reindex_instance_name(&mut self, name: &str) {
+    fn reindex_instance_name(&mut self, name: &InternedName) {
         let newest = self
             .instances
             .iter()
-            .rposition(|slot| slot.as_ref().is_some_and(|instance| instance.name == name));
+            .rposition(|slot| slot.as_ref().is_some_and(|instance| instance.name == *name));
         match newest {
             Some(slot) => {
-                self.instance_names.insert(name.to_owned(), slot);
+                self.instance_names.insert(Arc::clone(name), slot);
             }
             None => {
                 self.instance_names.remove(name);
@@ -157,7 +158,7 @@ impl LogicalDatabase {
     /// Returns [`LogicalError::EmptyName`] or [`LogicalError::DuplicateFigure`].
     pub fn create_model_figure(&mut self, name: &str) -> Result<LogicalFigureId, LogicalError> {
         let canonical = checked_figure_name(name, &self.model_figure_names)?;
-        let id = self.push_figure(&canonical);
+        let id = self.push_figure(Arc::clone(&canonical));
         self.model_figure_names.insert(canonical, id.index);
         Ok(id)
     }
@@ -165,12 +166,12 @@ impl LogicalDatabase {
     /// Looks up a model figure by case-insensitive name (`getlomodel`).
     #[must_use]
     pub fn get_model_figure(&self, name: &str) -> Option<LogicalFigureId> {
-        self.model_figure_names
-            .get(&name.to_ascii_lowercase())
-            .map(|index| LogicalFigureId {
+        with_canonical(name, |canonical| self.model_figure_names.get(canonical)).map(|index| {
+            LogicalFigureId {
                 database: self.id,
                 index: *index,
-            })
+            }
+        })
     }
 
     /// Releases every model figure and invalidates their handles (`freelomodel`).
@@ -223,7 +224,8 @@ impl LogicalDatabase {
         name: &str,
     ) -> Result<bool, LogicalError> {
         let figure = self.get_figure_mut(figure_id)?;
-        let Some(slot) = figure.connector_names.remove(&name.to_ascii_lowercase()) else {
+        let Some(slot) = with_canonical(name, |canonical| figure.connector_names.remove(canonical))
+        else {
             return Ok(false);
         };
         figure.connector_order.retain(|ordered| *ordered != slot);
@@ -246,18 +248,16 @@ impl LogicalDatabase {
         figure_id: LogicalFigureId,
         name: &str,
     ) -> Result<bool, LogicalError> {
-        let canonical = name.to_ascii_lowercase();
         let figure = self.get_figure_mut(figure_id)?;
-        let removed = figure
-            .instance_names
-            .get(&canonical)
-            .copied()
-            .and_then(|slot| figure.instances.get_mut(slot))
-            .and_then(Option::take);
+        let removed = with_canonical(name, |canonical| {
+            figure.instance_names.get(canonical).copied()
+        })
+        .and_then(|slot| figure.instances.get_mut(slot))
+        .and_then(Option::take);
         let Some(instance) = removed else {
             return Ok(false);
         };
-        figure.reindex_instance_name(&canonical);
+        figure.reindex_instance_name(&instance.name);
         if !figure
             .instances
             .iter()
@@ -329,7 +329,8 @@ impl LogicalDatabase {
         }
         let canonical = checked_figure_name(new_name, &self.figure_names)?;
         self.figure_names.remove(&figure.name);
-        self.figure_names.insert(canonical.clone(), figure_id.index);
+        self.figure_names
+            .insert(Arc::clone(&canonical), figure_id.index);
         figure.name = canonical;
         Ok(())
     }
@@ -357,7 +358,7 @@ impl LogicalDatabase {
         if figure.connector_names.contains_key(&canonical) {
             return Err(LogicalError::DuplicateConnector);
         }
-        let old = mem::replace(&mut connector.name, canonical.clone());
+        let old = mem::replace(&mut connector.name, Arc::clone(&canonical));
         figure.connector_names.remove(&old);
         figure.connector_names.insert(canonical, id.index);
         Ok(())
@@ -383,10 +384,10 @@ impl LogicalDatabase {
             .get_mut(id.index)
             .and_then(Option::as_mut)
             .ok_or(LogicalError::InvalidInstance)?;
-        if canonical != "*" && figure.instance_names.contains_key(&canonical) {
+        if canonical.as_ref() != "*" && figure.instance_names.contains_key(&canonical) {
             return Err(LogicalError::DuplicateInstance);
         }
-        let old = mem::replace(&mut instance.name, canonical.clone());
+        let old = mem::replace(&mut instance.name, Arc::clone(&canonical));
         figure.reindex_instance_name(&old);
         figure.reindex_instance_name(&canonical);
         Ok(())
@@ -418,8 +419,10 @@ impl LogicalDatabase {
         id: LogicalSignalId,
         name: &str,
     ) -> Result<(), LogicalError> {
-        let canonical = canonical_name(name)?;
-        self.signal_mut(id)?.aliases.insert(0, canonical);
+        if name.is_empty() {
+            return Err(LogicalError::EmptyName);
+        }
+        self.signal_mut(id)?.aliases.insert(0, namealloc(name));
         Ok(())
     }
 
@@ -436,7 +439,7 @@ impl LogicalDatabase {
         let aliases = &mut self.signal_mut(id)?.aliases;
         Ok(aliases
             .iter()
-            .position(|alias| *alias == canonical)
+            .position(|alias| alias.as_ref() == canonical)
             .map(|position| aliases.remove(position))
             .is_some())
     }

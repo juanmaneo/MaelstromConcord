@@ -9,7 +9,10 @@ pub mod logical;
 pub mod util;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use self::util::{InternedName, namealloc, with_canonical};
 
 static NEXT_PHYSICAL_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -578,7 +581,7 @@ impl AbutmentBox {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalConnector {
-    name: String,
+    name: InternedName,
     index: usize,
     orientation: PhysicalConnectorOrientation,
     x: PhysicalUnit,
@@ -621,7 +624,7 @@ impl PhysicalConnector {
 pub struct PhysicalSegment {
     layer: u8,
     width: PhysicalUnit,
-    name: Option<String>,
+    name: Option<InternedName>,
     direction: PhysicalSegmentDirection,
     x1: PhysicalUnit,
     y1: PhysicalUnit,
@@ -665,11 +668,11 @@ impl PhysicalSegment {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalFigure {
-    name: String,
+    name: InternedName,
     mode: PhysicalFigureMode,
     abutment_box: AbutmentBox,
     instances: Vec<Option<PhysicalInstance>>,
-    instance_names: HashMap<String, usize>,
+    instance_names: HashMap<InternedName, usize>,
     references: Vec<Option<PhysicalReference>>,
     vias: Vec<Option<PhysicalVia>>,
     segments: Vec<Option<PhysicalSegment>>,
@@ -692,8 +695,8 @@ impl PhysicalFigure {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalInstance {
-    model_name: String,
-    name: String,
+    model_name: InternedName,
+    name: InternedName,
     transformation: PhysicalTransformation,
     x: PhysicalUnit,
     y: PhysicalUnit,
@@ -723,8 +726,8 @@ impl PhysicalInstance {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalReference {
-    type_name: String,
-    name: String,
+    type_name: InternedName,
+    name: InternedName,
     x: PhysicalUnit,
     y: PhysicalUnit,
 }
@@ -750,7 +753,7 @@ impl PhysicalReference {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalVia {
     via_type: PhysicalViaType,
-    name: Option<String>,
+    name: Option<InternedName>,
     x: PhysicalUnit,
     y: PhysicalUnit,
     dx: PhysicalUnit,
@@ -804,7 +807,7 @@ pub enum PhysicalError {
 pub struct PhysicalDatabase {
     id: u64,
     figures: Vec<Option<PhysicalFigure>>,
-    figure_names: HashMap<String, usize>,
+    figure_names: HashMap<InternedName, usize>,
 }
 
 impl Default for PhysicalDatabase {
@@ -824,19 +827,20 @@ impl PhysicalDatabase {
 
     pub fn create_figure(
         &mut self,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<PhysicalFigureId, PhysicalError> {
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(PhysicalError::EmptyName);
         }
+        let name = namealloc(name);
         if self.figure_names.contains_key(&name) {
             return Err(PhysicalError::DuplicateFigure);
         }
 
         let index = self.figures.len();
         self.figures.push(Some(PhysicalFigure {
-            name: name.clone(),
+            name: Arc::clone(&name),
             mode: PhysicalFigureMode::All,
             abutment_box: AbutmentBox::default(),
             instances: Vec::new(),
@@ -856,14 +860,14 @@ impl PhysicalDatabase {
     pub fn create_instance(
         &mut self,
         figure_id: PhysicalFigureId,
-        model_name: impl Into<String>,
-        name: impl Into<String>,
+        model_name: impl AsRef<str>,
+        name: impl AsRef<str>,
         transformation: PhysicalTransformation,
         x: PhysicalUnit,
         y: PhysicalUnit,
     ) -> Result<PhysicalInstanceId, PhysicalError> {
-        let model_name = model_name.into();
-        let name = name.into();
+        let model_name = namealloc(model_name.as_ref());
+        let name = namealloc(name.as_ref());
         let figure = self.get_figure_mut(figure_id)?;
         if figure.name == model_name {
             return Err(PhysicalError::RecursiveInstance);
@@ -875,7 +879,7 @@ impl PhysicalDatabase {
         let index = figure.instances.len();
         figure.instances.push(Some(PhysicalInstance {
             model_name,
-            name: name.clone(),
+            name: Arc::clone(&name),
             transformation,
             x,
             y,
@@ -894,14 +898,15 @@ impl PhysicalDatabase {
         name: &str,
     ) -> Result<Option<PhysicalInstanceId>, PhysicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .instance_names
-            .get(name)
-            .map(|index| PhysicalInstanceId {
-                database: self.id,
-                figure_index: figure_id.index,
-                index: *index,
-            }))
+        Ok(
+            with_canonical(name, |name| figure.instance_names.get(name).copied()).map(|index| {
+                PhysicalInstanceId {
+                    database: self.id,
+                    figure_index: figure_id.index,
+                    index,
+                }
+            }),
+        )
     }
 
     pub fn get_instance(&self, id: PhysicalInstanceId) -> Result<&PhysicalInstance, PhysicalError> {
@@ -922,7 +927,7 @@ impl PhysicalDatabase {
         name: &str,
     ) -> Result<bool, PhysicalError> {
         let figure = self.get_figure_mut(figure_id)?;
-        if let Some(index) = figure.instance_names.remove(name) {
+        if let Some(index) = with_canonical(name, |name| figure.instance_names.remove(name)) {
             figure.instances[index] = None;
             Ok(true)
         } else {
@@ -937,7 +942,7 @@ impl PhysicalDatabase {
     pub fn create_connector(
         &mut self,
         figure_id: PhysicalFigureId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
         orientation: PhysicalConnectorOrientation,
         x: PhysicalUnit,
         y: PhysicalUnit,
@@ -948,11 +953,11 @@ impl PhysicalDatabase {
             return Err(PhysicalError::InvalidLayer);
         }
 
-        let name = name.into();
+        let name = namealloc(name.as_ref());
         let figure = self.get_figure_mut(figure_id)?;
         let index = figure.connectors.len();
         figure.connectors.push(Some(PhysicalConnector {
-            name: name.clone(),
+            name: Arc::clone(&name),
             index: 0,
             orientation,
             x,
@@ -975,22 +980,24 @@ impl PhysicalDatabase {
         connector_index: usize,
     ) -> Result<Option<PhysicalConnectorId>, PhysicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .connectors
-            .iter()
-            .enumerate()
-            .find_map(|(index, connector)| {
-                connector
-                    .as_ref()
-                    .filter(|connector| {
-                        connector.name == name && connector.index == connector_index
-                    })
-                    .map(|_| PhysicalConnectorId {
-                        database: self.id,
-                        figure_index: figure_id.index,
-                        index,
-                    })
-            }))
+        Ok(with_canonical(name, |name| {
+            figure
+                .connectors
+                .iter()
+                .enumerate()
+                .find_map(|(index, connector)| {
+                    connector
+                        .as_ref()
+                        .filter(|connector| {
+                            connector.name.as_ref() == name && connector.index == connector_index
+                        })
+                        .map(|_| PhysicalConnectorId {
+                            database: self.id,
+                            figure_index: figure_id.index,
+                            index,
+                        })
+                })
+        }))
     }
 
     pub fn get_connector(
@@ -1034,7 +1041,7 @@ impl PhysicalDatabase {
             .filter_map(|(index, connector)| {
                 connector
                     .as_ref()
-                    .filter(|connector| connector.name == name)
+                    .filter(|connector| connector.name.as_ref() == name)
                     .map(|_| index)
             })
             .collect();
@@ -1071,15 +1078,13 @@ impl PhysicalDatabase {
         y1: PhysicalUnit,
         x2: PhysicalUnit,
         y2: PhysicalUnit,
-        name: Option<String>,
+        name: Option<&str>,
     ) -> Result<PhysicalSegmentId, PhysicalError> {
         if layer > 42 {
             return Err(PhysicalError::InvalidLayer);
         }
         if (34..=42).contains(&layer)
-            && name
-                .as_deref()
-                .is_none_or(|segment_name| segment_name.is_empty() || segment_name == "*")
+            && name.is_none_or(|segment_name| segment_name.is_empty() || segment_name == "*")
         {
             return Err(PhysicalError::MissingConnectorName);
         }
@@ -1100,6 +1105,7 @@ impl PhysicalDatabase {
             return Err(PhysicalError::InvalidSegmentGeometry);
         };
 
+        let name = name.map(namealloc);
         let figure = self.get_figure_mut(figure_id)?;
         let index = figure.segments.len();
         figure.segments.push(Some(PhysicalSegment {
@@ -1156,8 +1162,9 @@ impl PhysicalDatabase {
         y: PhysicalUnit,
         dx: PhysicalUnit,
         dy: PhysicalUnit,
-        name: Option<String>,
+        name: Option<&str>,
     ) -> Result<PhysicalViaId, PhysicalError> {
+        let name = name.map(namealloc);
         let figure = self.get_figure_mut(figure_id)?;
         let index = figure.vias.len();
         figure.vias.push(Some(PhysicalVia {
@@ -1203,16 +1210,18 @@ impl PhysicalDatabase {
     pub fn create_reference(
         &mut self,
         figure_id: PhysicalFigureId,
-        type_name: impl Into<String>,
-        name: impl Into<String>,
+        type_name: impl AsRef<str>,
+        name: impl AsRef<str>,
         x: PhysicalUnit,
         y: PhysicalUnit,
     ) -> Result<PhysicalReferenceId, PhysicalError> {
+        let name = namealloc(name.as_ref());
+        let type_name = namealloc(type_name.as_ref());
         let figure = self.get_figure_mut(figure_id)?;
         let index = figure.references.len();
         figure.references.push(Some(PhysicalReference {
-            type_name: type_name.into(),
-            name: name.into(),
+            type_name,
+            name,
             x,
             y,
         }));
@@ -1229,21 +1238,23 @@ impl PhysicalDatabase {
         name: &str,
     ) -> Result<Option<PhysicalReferenceId>, PhysicalError> {
         let figure = self.get_figure(figure_id)?;
-        Ok(figure
-            .references
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(index, reference)| {
-                reference
-                    .as_ref()
-                    .filter(|reference| reference.name == name)
-                    .map(|_| PhysicalReferenceId {
-                        database: self.id,
-                        figure_index: figure_id.index,
-                        index,
-                    })
-            }))
+        Ok(with_canonical(name, |name| {
+            figure
+                .references
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(index, reference)| {
+                    reference
+                        .as_ref()
+                        .filter(|reference| reference.name.as_ref() == name)
+                        .map(|_| PhysicalReferenceId {
+                            database: self.id,
+                            figure_index: figure_id.index,
+                            index,
+                        })
+                })
+        }))
     }
 
     pub fn get_reference(
@@ -1275,9 +1286,11 @@ impl PhysicalDatabase {
     }
 
     pub fn get_figure_by_name(&self, name: &str) -> Option<PhysicalFigureId> {
-        self.figure_names.get(name).map(|index| PhysicalFigureId {
-            database: self.id,
-            index: *index,
+        with_canonical(name, |name| self.figure_names.get(name).copied()).map(|index| {
+            PhysicalFigureId {
+                database: self.id,
+                index,
+            }
         })
     }
 
@@ -1324,7 +1337,7 @@ impl PhysicalDatabase {
     }
 
     pub fn delete_figure(&mut self, id: PhysicalFigureId) -> Result<(), PhysicalError> {
-        let name = self.get_figure(id)?.name.clone();
+        let name = Arc::clone(&self.get_figure(id)?.name);
         self.figures[id.index] = None;
         self.figure_names.remove(&name);
         Ok(())
@@ -1997,7 +2010,7 @@ mod tests {
                 34,
                 -56,
                 78,
-                Some("contact".to_owned()),
+                Some("contact"),
             )
             .unwrap();
         let via = database.get_via(named).unwrap();
@@ -2020,7 +2033,7 @@ mod tests {
                 0,
                 0,
                 0,
-                Some("contact".to_owned()),
+                Some("contact"),
             )
             .unwrap();
         assert_ne!(other, named);
@@ -2040,7 +2053,7 @@ mod tests {
         let figure = database.create_figure("top").unwrap();
 
         let right = database
-            .create_segment(figure, 14, -8, -4, 7, 9, 7, Some("right".to_owned()))
+            .create_segment(figure, 14, -8, -4, 7, 9, 7, Some("right"))
             .unwrap();
         let right_segment = database.get_segment(right).unwrap();
         assert_eq!(
@@ -2069,7 +2082,7 @@ mod tests {
         assert_eq!(left_segment.get_name(), None);
 
         let up = database
-            .create_segment(figure, 33, 4, 5, -9, 5, 11, Some("vertical".to_owned()))
+            .create_segment(figure, 33, 4, 5, -9, 5, 11, Some("vertical"))
             .unwrap();
         let up_segment = database.get_segment(up).unwrap();
         assert_eq!(up_segment.get_direction(), PhysicalSegmentDirection::Up);
@@ -2138,16 +2151,16 @@ mod tests {
                 Err(PhysicalError::MissingConnectorName)
             );
             assert_eq!(
-                database.create_segment(figure, layer, 1, 0, 0, 1, 0, Some(String::new())),
+                database.create_segment(figure, layer, 1, 0, 0, 1, 0, Some("")),
                 Err(PhysicalError::MissingConnectorName)
             );
             assert_eq!(
-                database.create_segment(figure, layer, 1, 0, 0, 1, 0, Some("*".to_owned())),
+                database.create_segment(figure, layer, 1, 0, 0, 1, 0, Some("*")),
                 Err(PhysicalError::MissingConnectorName)
             );
             assert!(
                 database
-                    .create_segment(figure, layer, 1, 0, 0, 1, 0, Some("net".to_owned()))
+                    .create_segment(figure, layer, 1, 0, 0, 1, 0, Some("net"))
                     .is_ok()
             );
         }
@@ -2438,5 +2451,185 @@ mod tests {
             first_database.delete_via(via),
             Err(PhysicalError::InvalidVia)
         );
+    }
+
+    #[test]
+    fn physical_names_are_namealloc_canonical_and_lookups_ignore_ascii_case() {
+        let mut database = PhysicalDatabase::new();
+        let figure = database.create_figure("Core").unwrap();
+        assert_eq!(database.get_figure(figure).unwrap().get_name(), "core");
+        assert_eq!(database.get_figure_by_name("CORE"), Some(figure));
+        assert_eq!(
+            database.create_figure("cORE"),
+            Err(PhysicalError::DuplicateFigure)
+        );
+
+        let instance = database
+            .create_instance(
+                figure,
+                "NAND2",
+                "U0",
+                PhysicalTransformation::Identity,
+                0,
+                0,
+            )
+            .unwrap();
+        let record = database.get_instance(instance).unwrap();
+        assert_eq!(record.get_name(), "u0");
+        assert_eq!(record.get_model_name(), "nand2");
+        assert_eq!(
+            database.get_instance_by_name(figure, "u0"),
+            Ok(Some(instance))
+        );
+        assert_eq!(
+            database.get_instance_by_name(figure, "U0"),
+            Ok(Some(instance))
+        );
+        assert_eq!(
+            database.create_instance(figure, "inv", "u0", PhysicalTransformation::Identity, 0, 0),
+            Err(PhysicalError::DuplicateInstance)
+        );
+        assert_eq!(
+            database.create_instance(figure, "CORE", "u1", PhysicalTransformation::Identity, 0, 0),
+            Err(PhysicalError::RecursiveInstance)
+        );
+
+        let connector = database
+            .create_connector(
+                figure,
+                "VDD",
+                super::PhysicalConnectorOrientation::North,
+                0,
+                0,
+                3,
+                1,
+            )
+            .unwrap();
+        assert_eq!(database.get_connector(connector).unwrap().get_name(), "vdd");
+        assert_eq!(
+            database.get_connector_by_name_index(figure, "Vdd", 0),
+            Ok(Some(connector))
+        );
+
+        let reference = database
+            .create_reference(figure, "REF_REF", "Origin", 1, 2)
+            .unwrap();
+        let record = database.get_reference(reference).unwrap();
+        assert_eq!(record.get_type_name(), "ref_ref");
+        assert_eq!(record.get_name(), "origin");
+        assert_eq!(
+            database.get_reference_by_name(figure, "ORIGIN"),
+            Ok(Some(reference))
+        );
+
+        let segment = database
+            .create_segment(figure, 14, 1, 0, 0, 4, 0, Some("Net"))
+            .unwrap();
+        assert_eq!(
+            database.get_segment(segment).unwrap().get_name(),
+            Some("net")
+        );
+        let via = database
+            .create_via(figure, PhysicalViaType::Poly, 0, 0, 1, 1, Some("Contact"))
+            .unwrap();
+        assert_eq!(database.get_via(via).unwrap().get_name(), Some("contact"));
+
+        assert_eq!(database.delete_instance(figure, "U0"), Ok(true));
+        assert_eq!(database.get_instance_by_name(figure, "u0"), Ok(None));
+        database.delete_figure(figure).unwrap();
+        assert_eq!(database.get_figure_by_name("core"), None);
+        assert!(database.create_figure("CORE").is_ok());
+    }
+
+    #[test]
+    fn repeated_physical_names_share_one_allocation_like_alliance_namealloc() {
+        use std::sync::Arc;
+
+        let mut database = PhysicalDatabase::new();
+        let first = database.create_figure("first").unwrap();
+        let second = database.create_figure("second").unwrap();
+
+        for (figure, label) in [(first, "a"), (second, "b")] {
+            for index in 0..8 {
+                database
+                    .create_instance(
+                        figure,
+                        "NAND2",
+                        format!("{label}{index}"),
+                        PhysicalTransformation::Identity,
+                        index,
+                        0,
+                    )
+                    .unwrap();
+                database
+                    .create_connector(
+                        figure,
+                        "VDD",
+                        super::PhysicalConnectorOrientation::North,
+                        index,
+                        0,
+                        3,
+                        1,
+                    )
+                    .unwrap();
+                database
+                    .create_reference(figure, "ref_ref", "VSS", index, 0)
+                    .unwrap();
+                database
+                    .create_segment(figure, 14, 1, 0, index, 4, index, Some("VDD"))
+                    .unwrap();
+                database
+                    .create_via(figure, PhysicalViaType::Poly, 0, 0, 1, 1, Some("VDD"))
+                    .unwrap();
+            }
+        }
+
+        let anchor = super::namealloc("vdd");
+        let mut model_names = 0;
+        let mut connector_names = 0;
+        let mut reference_names = 0;
+        let mut segment_names = 0;
+        let mut via_names = 0;
+        for figure in database.figures.iter().flatten() {
+            for instance in figure.instances.iter().flatten() {
+                assert!(Arc::ptr_eq(
+                    &instance.model_name,
+                    &super::namealloc("nand2")
+                ));
+                model_names += 1;
+            }
+            for connector in figure.connectors.iter().flatten() {
+                assert!(Arc::ptr_eq(&connector.name, &anchor));
+                connector_names += 1;
+            }
+            for reference in figure.references.iter().flatten() {
+                assert!(Arc::ptr_eq(&reference.name, &super::namealloc("vss")));
+                assert!(Arc::ptr_eq(
+                    &reference.type_name,
+                    &super::namealloc("ref_ref")
+                ));
+                reference_names += 1;
+            }
+            for segment in figure.segments.iter().flatten() {
+                assert!(Arc::ptr_eq(segment.name.as_ref().unwrap(), &anchor));
+                segment_names += 1;
+            }
+            for via in figure.vias.iter().flatten() {
+                assert!(Arc::ptr_eq(via.name.as_ref().unwrap(), &anchor));
+                via_names += 1;
+            }
+        }
+        assert_eq!(
+            (
+                model_names,
+                connector_names,
+                reference_names,
+                segment_names,
+                via_names
+            ),
+            (16, 16, 16, 16, 16)
+        );
+        // 16 connectors, 16 segments and 16 vias all hold the single pooled "vdd".
+        assert!(Arc::strong_count(&anchor) >= 48);
     }
 }

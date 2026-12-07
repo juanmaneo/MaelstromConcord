@@ -46,7 +46,7 @@ Pinned upstream: Alliance VLSI 5.1.1, `alliance/src/mbk/src/`. The installed log
 
 ## Semantic and scope notes
 
-- MBK identifiers are canonicalized to lowercase for case-insensitive lookup, matching `namealloc`-based name behavior while returning owned strings rather than interned C pointers.
+- MBK identifiers are canonicalized to lowercase for case-insensitive lookup, matching `namealloc`-based name behavior. Signal aliases, net names, figure, instance, model, connector, and transistor/passive names are stored as shared `Arc<str>` (`InternedName`) allocations from `mbk::util::namealloc`, so repeated names such as `VDD` are allocated once per process. Name-keyed maps (`figure_names`, `connector_names`, `instance_names`) hold the same `Arc`s as the records, `create_instance` and flattening reuse the model's allocations instead of copying them, and lookups (`get_*_by_name`, `delete_*`) lowercase into a stack buffer (`util::with_canonical`) so they allocate nothing. Like Alliance's `NAME_HASHTABLE`, the pool is never freed. Sharing is covered by `tests/concord_mbk_logical_interning.rs`.
 - Owned database and object handles replace `HEAD_LOFIG`, linked-list pointer identity, and process-global model catalogs. File-backed `getlofig`/loader behavior is therefore not implied by in-memory lookup.
 - Typed ptype values intentionally exclude arbitrary pointers; only data with a safe owned representation is retained.
 - All supported declarations were checked for deprecation markers. The only explicit marker found in these headers is the `addcapa disparait` comment; no formal deprecated annotations were present.

@@ -4,6 +4,7 @@ use maelstrom_concord::concord::mbk::logical::{
     LogicalPassiveType, LogicalSignalId, LogicalSignalType, LogicalTransistorGeometry,
     LogicalTransistorSignals, LogicalTransistorTerminal, LogicalTransistorType, LogicalUserValue,
 };
+use maelstrom_concord::concord::mbk::util::namealloc;
 
 fn signal(
     database: &mut LogicalDatabase,
@@ -50,7 +51,10 @@ fn flatten_internal_signals_prefixes_names_and_allocates_after_existing_indexes(
         database
             .get_signal(flattened_id)
             .expect("the signal should exist")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         &["u1.net".to_owned()],
         "concat should prefix internal aliases with the instance name"
     );
@@ -100,7 +104,10 @@ fn flatten_internal_signals_without_concat_preserves_names_and_starts_at_one() {
         database
             .get_signal(result_id)
             .expect("the signal should exist")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         &["plain".to_owned()],
         "non-concatenating flatten should preserve the model alias"
     );
@@ -183,7 +190,10 @@ fn flatten_internal_signal_ignores_connector_mappings() {
         database
             .get_signal(flattened)
             .expect("the flattened signal should exist")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         &["u1.internal".to_owned()],
         "internal signal aliases should be copied independently of connectors"
     );
@@ -263,7 +273,10 @@ fn flatten_external_signal_merges_aliases_and_rewrites_all_parent_references() {
         database
             .get_signal(survivor)
             .expect("the survivor should remain")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         &[
             "u1.bus_alias".to_owned(),
             "u1.bus".to_owned(),
@@ -362,7 +375,10 @@ fn flatten_model_signals_mapped_to_one_parent_signal_merge_in_model_traversal_or
         database
             .get_signal(shared)
             .expect("the common signal should survive")
-            .get_aliases(),
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         &["first".to_owned(), "second".to_owned(), "shared".to_owned()],
         "repeated parent mappings should merge aliases in newest-model-signal order"
     );
@@ -600,7 +616,7 @@ fn flatten_copies_child_instances_transistors_and_passives_with_remapped_signals
             .get_figure(top)
             .expect("the top should exist")
             .get_model_names(),
-        &["leaf".to_owned()],
+        &[namealloc("leaf")],
         "the removed block model should be replaced by its copied child's model"
     );
 }
@@ -645,7 +661,7 @@ fn flatten_all_and_recursive_keep_models_rebuild_the_model_list() {
     let top_record = database.get_figure(top).expect("the top should exist");
     assert_eq!(
         top_record.get_model_names(),
-        &["retained".to_owned()],
+        &[namealloc("retained")],
         "recursive flatten should rebuild model names from retained instances"
     );
     assert_eq!(

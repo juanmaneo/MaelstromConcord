@@ -1,4 +1,5 @@
 use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 
 use super::{
     LogicalDatabase, LogicalError, LogicalFigure, LogicalFigureId, LogicalInstance,
@@ -7,29 +8,30 @@ use super::{
 };
 use super::{LogicalPassiveParams, LogicalTransistorSignals};
 use crate::concord::mbk::logical::user::UserData;
+use crate::concord::mbk::util::{InternedName, namealloc, with_canonical};
 
 struct SignalSnapshot {
     handle: LogicalSignalId,
-    aliases: Vec<String>,
+    aliases: Vec<InternedName>,
     signal_type: LogicalSignalType,
-    connector_names: Vec<String>,
+    connector_names: Vec<InternedName>,
 }
 
 #[derive(Clone)]
 struct ParentSignalSnapshot {
     handle: LogicalSignalId,
-    aliases: Vec<String>,
+    aliases: Vec<InternedName>,
     signal_type: LogicalSignalType,
 }
 
 struct ParentTerminalSnapshot {
-    connector_name: String,
+    connector_name: InternedName,
     signal: ParentSignalSnapshot,
 }
 
 struct ResolvedSignal {
     handle: LogicalSignalId,
-    aliases: Vec<String>,
+    aliases: Vec<InternedName>,
     connections: SignalConnections,
 }
 
@@ -94,10 +96,10 @@ impl LogicalDatabase {
         instance_name: &str,
         concat: bool,
     ) -> Result<(), LogicalError> {
-        let (slot, instance) = self
-            .get_figure(figure_id)?
-            .live_instance(&instance_name.to_ascii_lowercase())
-            .ok_or(LogicalError::InvalidInstance)?;
+        let figure = self.get_figure(figure_id)?;
+        let (slot, instance) =
+            with_canonical(instance_name, |canonical| figure.live_instance(canonical))
+                .ok_or(LogicalError::InvalidInstance)?;
         self.flatten_selected(figure_id, slot, instance, concat)
     }
 
@@ -205,7 +207,7 @@ impl LogicalDatabase {
                                         .filter(|connector| {
                                             connector.signal == Some(model.signal_handle(*slot))
                                         })
-                                        .map(|connector| connector.name.clone())
+                                        .map(|connector| Arc::clone(&connector.name))
                                 })
                                 .collect(),
                         })
@@ -219,7 +221,7 @@ impl LogicalDatabase {
         let mut resolved_signals = resolve_model_signals(&snapshot.signals, &parent_terminals)?;
         if !concat {
             for child in &snapshot.instances {
-                if child.name != "*"
+                if child.name.as_ref() != "*"
                     && live_items(&parent_mut.instances).any(|(slot, existing)| {
                         slot != instance_slot && existing.name == child.name
                     })
@@ -456,18 +458,24 @@ struct SignalMappings {
     parent: LogicalSignalId,
 }
 
-fn flatten_name(instance: &str, name: &str, separator: char, concat: bool) -> String {
+// Model names are already canonical, so without concatenation the shared allocation is reused.
+fn flatten_name(
+    instance: &str,
+    name: &InternedName,
+    separator: char,
+    concat: bool,
+) -> InternedName {
     if concat {
-        format!("{instance}{separator}{name}").to_ascii_lowercase()
+        namealloc(&format!("{instance}{separator}{name}"))
     } else {
-        name.to_owned()
+        Arc::clone(name)
     }
 }
 
 fn add_signal(
     figure: &mut LogicalFigure,
     next_index: &mut Option<i64>,
-    aliases: Vec<String>,
+    aliases: Vec<InternedName>,
     signal_type: LogicalSignalType,
 ) -> Result<LogicalSignalId, LogicalError> {
     let index = (*next_index).ok_or(LogicalError::InvalidSignalIndex)?;

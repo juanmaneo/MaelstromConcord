@@ -136,7 +136,11 @@ fn logical_figures_signals_and_connectors_keep_scoped_handles() {
         .expect("signal handle should resolve");
     assert_eq!(signal.get_index(), 7);
     assert_eq!(
-        signal.get_aliases(),
+        signal
+            .get_aliases()
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>(),
         &["data".to_owned(), "data_alias".to_owned()]
     );
     assert_eq!(signal.get_type(), LogicalSignalType::External);
