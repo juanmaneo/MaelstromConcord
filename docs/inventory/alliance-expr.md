@@ -59,17 +59,20 @@ status remains pending and will be recorded here as those packages are ported.
 
 ## VEX declaration status (audited family)
 
-Source boundary: Alliance v5.1.1 `alliance/src/vex/src/vex.h:346-379, 630-631`, with names in
-`vexenv.c:209-245` and lookup behavior in `vexget.c:1065-1085`. Deprecation status: unknown; no
-VEX-local deprecation marker was audited.
+Source boundary: Alliance v5.1.1 `alliance/src/vex/src/vex.h:310-379, 475, 595, 626, 630-631`,
+with names in `vexenv.c:178-245`, scalar mappings in `vexget.c:124-256`, classification tables in
+`vexis.c:230-340`, and standard-function lookup in `vexget.c:1065-1085`. Deprecation status:
+unknown; no VEX-local deprecation marker was audited.
 
 | Declaration | Status | Rust representation / semantic note |
 | --- | --- | --- |
 | `VEX_STD_TO_BIT` through `VEX_STD_UNSIGNED`, `VEX_MAX_STD_FUNC` | implemented | `StandardFunction` maps all 32 IDs and exact uppercase names. |
+| `VEX_TYPE_SEVERITY` through `VEX_TYPE_ARRAY`, `VEX_MAX_TYPE` | implemented | `VhdlType` maps all 27 IDs/names, scalar element types, and Alliance vector/divisibility classifications. |
+| `VEX_TYPE_NAME`, `getvextypescalar`, `isvextypedivisible`, `isvextypevector` | implemented | Typed `VhdlType` methods replace mutable globals and `-1` invalid-code results with `Option` conversion. |
 | `VEX_STD_FUNC_NAME`, `VEX_STD_FUNC_UPPER_NAME`, `getvexstdfuncid` | implemented | `StandardFunction::name` and case-sensitive `from_name` provide static owned-free names and `Option` lookup. |
 | `VEX_LITERAL_BY_ID`, `VEX_MAX_ID`, `getvexliteralid` | implemented | `LogicLiteral::from_id`, `id`, `from_char`, and `as_char` model lookup without mutable C globals. |
 | `evalvexnotliteral`, `evalvexandliteral`, `evalvexorliteral`, `evalvexxorliteral` | partial | `LogicLiteral` evaluates all operations against Alliance's truth tables; these C output-parameter status codes are not duplicated. |
-| Remaining `vex.h` operator/type constants, expression construction, query, transform, and view APIs | not implemented | These families remain to be audited and ported. |
+| Remaining `vex.h` operator constants, expression construction, query, transform, and view APIs | not implemented | These families remain to be audited and ported. |
 
 ## CTL normalization semantics
 

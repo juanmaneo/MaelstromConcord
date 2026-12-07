@@ -353,3 +353,242 @@ impl StandardFunction {
         None
     }
 }
+
+/// A VHDL-compatible type code from Alliance's VEX API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VhdlType {
+    /// Severity type.
+    Severity,
+    /// Boolean type.
+    Boolean,
+    /// Character type.
+    Character,
+    /// String type.
+    String,
+    /// Bit type.
+    Bit,
+    /// Integer type.
+    Integer,
+    /// Natural type.
+    Natural,
+    /// Bit-vector type.
+    BitVector,
+    /// Unresolved standard logic scalar.
+    StdUlogic,
+    /// Standard logic scalar.
+    StdLogic,
+    /// Unresolved standard logic vector.
+    StdUlogicVector,
+    /// Standard logic vector.
+    StdLogicVector,
+    /// `X01` logic scalar.
+    X01,
+    /// `X01Z` logic scalar.
+    X01Z,
+    /// `UX01` logic scalar.
+    Ux01,
+    /// `UX01Z` logic scalar.
+    Ux01Z,
+    /// Unsigned vector type.
+    Unsigned,
+    /// Signed vector type.
+    Signed,
+    /// Small integer type.
+    SmallInt,
+    /// Register bit type.
+    RegBit,
+    /// Register vector type.
+    RegVector,
+    /// Mux bit type.
+    MuxBit,
+    /// Mux vector type.
+    MuxVector,
+    /// Wired-OR bit type.
+    WorBit,
+    /// Wired-OR vector type.
+    WorVector,
+    /// Enumerated type.
+    Enumerate,
+    /// Array type.
+    Array,
+}
+
+impl VhdlType {
+    /// The number of VHDL type identifiers defined by Alliance.
+    pub const MAX_ID: i32 = 27;
+
+    /// Returns the VHDL type for an Alliance identifier.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible; invalid identifiers are represented by `None`.
+    pub const fn from_id(id: i32) -> Option<Self> {
+        match id {
+            0 => Some(Self::Severity),
+            1 => Some(Self::Boolean),
+            2 => Some(Self::Character),
+            3 => Some(Self::String),
+            4 => Some(Self::Bit),
+            5 => Some(Self::Integer),
+            6 => Some(Self::Natural),
+            7 => Some(Self::BitVector),
+            8 => Some(Self::StdUlogic),
+            9 => Some(Self::StdLogic),
+            10 => Some(Self::StdUlogicVector),
+            11 => Some(Self::StdLogicVector),
+            12 => Some(Self::X01),
+            13 => Some(Self::X01Z),
+            14 => Some(Self::Ux01),
+            15 => Some(Self::Ux01Z),
+            16 => Some(Self::Unsigned),
+            17 => Some(Self::Signed),
+            18 => Some(Self::SmallInt),
+            19 => Some(Self::RegBit),
+            20 => Some(Self::RegVector),
+            21 => Some(Self::MuxBit),
+            22 => Some(Self::MuxVector),
+            23 => Some(Self::WorBit),
+            24 => Some(Self::WorVector),
+            25 => Some(Self::Enumerate),
+            26 => Some(Self::Array),
+            _ => None,
+        }
+    }
+
+    /// Returns the Alliance identifier of this VHDL type.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible.
+    pub const fn id(self) -> i32 {
+        match self {
+            Self::Severity => 0,
+            Self::Boolean => 1,
+            Self::Character => 2,
+            Self::String => 3,
+            Self::Bit => 4,
+            Self::Integer => 5,
+            Self::Natural => 6,
+            Self::BitVector => 7,
+            Self::StdUlogic => 8,
+            Self::StdLogic => 9,
+            Self::StdUlogicVector => 10,
+            Self::StdLogicVector => 11,
+            Self::X01 => 12,
+            Self::X01Z => 13,
+            Self::Ux01 => 14,
+            Self::Ux01Z => 15,
+            Self::Unsigned => 16,
+            Self::Signed => 17,
+            Self::SmallInt => 18,
+            Self::RegBit => 19,
+            Self::RegVector => 20,
+            Self::MuxBit => 21,
+            Self::MuxVector => 22,
+            Self::WorBit => 23,
+            Self::WorVector => 24,
+            Self::Enumerate => 25,
+            Self::Array => 26,
+        }
+    }
+
+    /// Returns the uppercase Alliance VHDL type name.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Severity => "SEVERITY",
+            Self::Boolean => "BOOLEAN",
+            Self::Character => "CHARACTER",
+            Self::String => "STRING",
+            Self::Bit => "BIT",
+            Self::Integer => "INTEGER",
+            Self::Natural => "NATURAL",
+            Self::BitVector => "BIT_VECTOR",
+            Self::StdUlogic => "STD_ULOGIC",
+            Self::StdLogic => "STD_LOGIC",
+            Self::StdUlogicVector => "STD_ULOGIC_VECTOR",
+            Self::StdLogicVector => "STD_LOGIC_VECTOR",
+            Self::X01 => "X01",
+            Self::X01Z => "X01Z",
+            Self::Ux01 => "UX01",
+            Self::Ux01Z => "UX01Z",
+            Self::Unsigned => "UNSIGNED",
+            Self::Signed => "SIGNED",
+            Self::SmallInt => "SMALL_INT",
+            Self::RegBit => "REG_BIT",
+            Self::RegVector => "REG_VECTOR",
+            Self::MuxBit => "MUX_BIT",
+            Self::MuxVector => "MUX_VECTOR",
+            Self::WorBit => "WOR_BIT",
+            Self::WorVector => "WOR_VECTOR",
+            Self::Enumerate => "ENUMERATE",
+            Self::Array => "ARRAY",
+        }
+    }
+
+    /// Returns the scalar element type used by Alliance for this type.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn scalar_type(self) -> Self {
+        match self {
+            Self::String => Self::Character,
+            Self::BitVector => Self::Bit,
+            Self::StdUlogicVector => Self::StdUlogic,
+            Self::StdLogicVector => Self::StdLogic,
+            Self::RegVector => Self::RegBit,
+            Self::MuxVector => Self::MuxBit,
+            Self::WorVector => Self::WorBit,
+            _ => self,
+        }
+    }
+
+    /// Returns whether Alliance classifies this type as a vector.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_vector(self) -> bool {
+        matches!(
+            self,
+            Self::String
+                | Self::Integer
+                | Self::Natural
+                | Self::BitVector
+                | Self::StdUlogicVector
+                | Self::StdLogicVector
+                | Self::Unsigned
+                | Self::Signed
+                | Self::RegVector
+                | Self::MuxVector
+                | Self::WorVector
+                | Self::Enumerate
+                | Self::Array
+        )
+    }
+
+    /// Returns whether Alliance classifies this type as divisible into indexed elements.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn is_divisible(self) -> bool {
+        matches!(
+            self,
+            Self::String
+                | Self::BitVector
+                | Self::StdUlogicVector
+                | Self::StdLogicVector
+                | Self::Unsigned
+                | Self::Signed
+                | Self::RegVector
+                | Self::MuxVector
+                | Self::WorVector
+                | Self::Array
+        )
+    }
+}

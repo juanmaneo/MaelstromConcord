@@ -1,4 +1,4 @@
-use maelstrom_concord::concord::vex::{LogicLiteral, StandardFunction};
+use maelstrom_concord::concord::vex::{LogicLiteral, StandardFunction, VhdlType};
 
 const LITERALS: [LogicLiteral; 9] = [
     LogicLiteral::Uninitialized,
@@ -84,6 +84,193 @@ fn standard_function_ids_and_names_match_alliance_constants() {
     assert_eq!(StandardFunction::from_id(32), None);
     assert_eq!(StandardFunction::from_name("to_bit"), None);
     assert_eq!(StandardFunction::from_name("UNKNOWN"), None);
+}
+
+#[test]
+fn vhdl_type_ids_names_and_classifications_match_alliance_tables() {
+    let types = [
+        (
+            0,
+            VhdlType::Severity,
+            "SEVERITY",
+            VhdlType::Severity,
+            false,
+            false,
+        ),
+        (
+            1,
+            VhdlType::Boolean,
+            "BOOLEAN",
+            VhdlType::Boolean,
+            false,
+            false,
+        ),
+        (
+            2,
+            VhdlType::Character,
+            "CHARACTER",
+            VhdlType::Character,
+            false,
+            false,
+        ),
+        (
+            3,
+            VhdlType::String,
+            "STRING",
+            VhdlType::Character,
+            true,
+            true,
+        ),
+        (4, VhdlType::Bit, "BIT", VhdlType::Bit, false, false),
+        (
+            5,
+            VhdlType::Integer,
+            "INTEGER",
+            VhdlType::Integer,
+            false,
+            true,
+        ),
+        (
+            6,
+            VhdlType::Natural,
+            "NATURAL",
+            VhdlType::Natural,
+            false,
+            true,
+        ),
+        (
+            7,
+            VhdlType::BitVector,
+            "BIT_VECTOR",
+            VhdlType::Bit,
+            true,
+            true,
+        ),
+        (
+            8,
+            VhdlType::StdUlogic,
+            "STD_ULOGIC",
+            VhdlType::StdUlogic,
+            false,
+            false,
+        ),
+        (
+            9,
+            VhdlType::StdLogic,
+            "STD_LOGIC",
+            VhdlType::StdLogic,
+            false,
+            false,
+        ),
+        (
+            10,
+            VhdlType::StdUlogicVector,
+            "STD_ULOGIC_VECTOR",
+            VhdlType::StdUlogic,
+            true,
+            true,
+        ),
+        (
+            11,
+            VhdlType::StdLogicVector,
+            "STD_LOGIC_VECTOR",
+            VhdlType::StdLogic,
+            true,
+            true,
+        ),
+        (12, VhdlType::X01, "X01", VhdlType::X01, false, false),
+        (13, VhdlType::X01Z, "X01Z", VhdlType::X01Z, false, false),
+        (14, VhdlType::Ux01, "UX01", VhdlType::Ux01, false, false),
+        (15, VhdlType::Ux01Z, "UX01Z", VhdlType::Ux01Z, false, false),
+        (
+            16,
+            VhdlType::Unsigned,
+            "UNSIGNED",
+            VhdlType::Unsigned,
+            true,
+            true,
+        ),
+        (17, VhdlType::Signed, "SIGNED", VhdlType::Signed, true, true),
+        (
+            18,
+            VhdlType::SmallInt,
+            "SMALL_INT",
+            VhdlType::SmallInt,
+            false,
+            false,
+        ),
+        (
+            19,
+            VhdlType::RegBit,
+            "REG_BIT",
+            VhdlType::RegBit,
+            false,
+            false,
+        ),
+        (
+            20,
+            VhdlType::RegVector,
+            "REG_VECTOR",
+            VhdlType::RegBit,
+            true,
+            true,
+        ),
+        (
+            21,
+            VhdlType::MuxBit,
+            "MUX_BIT",
+            VhdlType::MuxBit,
+            false,
+            false,
+        ),
+        (
+            22,
+            VhdlType::MuxVector,
+            "MUX_VECTOR",
+            VhdlType::MuxBit,
+            true,
+            true,
+        ),
+        (
+            23,
+            VhdlType::WorBit,
+            "WOR_BIT",
+            VhdlType::WorBit,
+            false,
+            false,
+        ),
+        (
+            24,
+            VhdlType::WorVector,
+            "WOR_VECTOR",
+            VhdlType::WorBit,
+            true,
+            true,
+        ),
+        (
+            25,
+            VhdlType::Enumerate,
+            "ENUMERATE",
+            VhdlType::Enumerate,
+            false,
+            true,
+        ),
+        (26, VhdlType::Array, "ARRAY", VhdlType::Array, true, true),
+    ];
+
+    assert_eq!(VhdlType::MAX_ID, 27);
+    for (id, vhdl_type, name, scalar_type, divisible, vector) in types {
+        assert_eq!(vhdl_type.id(), id);
+        assert_eq!(VhdlType::from_id(id), Some(vhdl_type));
+        assert_eq!(vhdl_type.name(), name);
+        assert_eq!(vhdl_type.scalar_type(), scalar_type);
+        assert_eq!(vhdl_type.is_divisible(), divisible);
+        assert_eq!(vhdl_type.is_vector(), vector);
+    }
+
+    assert_eq!(VhdlType::from_id(-1), None);
+    assert_eq!(VhdlType::from_id(27), None);
+    assert_eq!(VhdlType::from_id(i32::MAX), None);
 }
 
 #[test]
