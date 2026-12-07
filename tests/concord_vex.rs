@@ -1,6 +1,6 @@
 use maelstrom_concord::concord::vex::{
-    LogicLiteral, Operator as VexOperator, StandardFunction, VectorRange, VhdlType,
-    integer_bit_width, interval_bit_width,
+    LogicLiteral, NodeFlags, NodeKind, NodeProperty, Operator as VexOperator, StandardFunction,
+    VectorRange, VhdlType, ViewLanguage, integer_bit_width, interval_bit_width,
 };
 
 const LITERALS: [LogicLiteral; 9] = [
@@ -495,4 +495,132 @@ fn operator_codes_names_classifications_and_verilog_names_match_alliance() {
     assert_eq!(VexOperator::from_code(i64::MIN), None);
     assert_eq!(VexOperator::from_name("or"), None);
     assert_eq!(VexOperator::from_name(""), None);
+}
+
+#[test]
+fn view_language_codes_match_alliance_constants() {
+    for (code, language) in [(0, ViewLanguage::Vhdl), (1, ViewLanguage::Verilog)] {
+        assert_eq!(ViewLanguage::from_code(code), Some(language));
+        assert_eq!(language.code(), code);
+    }
+
+    assert_eq!(ViewLanguage::from_code(-1), None);
+    assert_eq!(ViewLanguage::from_code(2), None);
+    assert_eq!(ViewLanguage::from_code(i32::MAX), None);
+}
+
+#[test]
+fn node_kind_codes_match_alliance_type_masks() {
+    for (code, kind) in [
+        (0x1000, NodeKind::Atom),
+        (0x2000, NodeKind::Operator),
+        (0x4000, NodeKind::Function),
+    ] {
+        assert_eq!(NodeKind::from_code(code), Some(kind));
+        assert_eq!(kind.code(), code);
+        assert_eq!(NodeFlags::from_raw(code).kind(), Some(kind));
+    }
+
+    assert_eq!(NodeKind::from_code(0), None);
+    assert_eq!(NodeKind::from_code(0x3000), None);
+    assert_eq!(NodeKind::from_code(0x8000), None);
+    assert_eq!(NodeFlags::from_raw(0).kind(), None);
+    assert_eq!(NodeFlags::from_raw(0x3000).kind(), None);
+}
+
+#[test]
+fn node_property_masks_toggle_independently_and_preserve_raw_bits() {
+    let properties = [
+        (NodeProperty::Tag, 0x8000),
+        (NodeProperty::AtomLiteral, 0x0100),
+        (NodeProperty::Signed, 0x0200),
+        (NodeProperty::Bit, 0x0400),
+        (NodeProperty::Down, 0x0800),
+        (NodeProperty::VariableWidth, 0x0080),
+        (NodeProperty::User1, 0x0020),
+        (NodeProperty::User2, 0x0040),
+    ];
+
+    for (property, mask) in properties {
+        let mut flags = NodeFlags::from_raw(0x5a5a & !mask);
+        assert!(!flags.has(property));
+        flags.set(property, true);
+        assert!(flags.has(property));
+        assert_eq!(flags.raw(), (0x5a5a & !mask) | mask);
+        flags.set(property, false);
+        assert!(!flags.has(property));
+        assert_eq!(flags.raw(), 0x5a5a & !mask);
+    }
+
+    assert_eq!(NodeFlags::default().raw(), 0);
+    assert_eq!(NodeFlags::from_raw(u16::MAX).raw(), u16::MAX);
+}
+
+#[test]
+fn node_kind_and_vhdl_type_updates_preserve_unrelated_bits() {
+    let mut flags = NodeFlags::from_raw(0xa5e7);
+    flags.set_kind(NodeKind::Atom);
+    assert_eq!(flags.kind(), Some(NodeKind::Atom));
+    assert_eq!(flags.raw(), (0xa5e7 & !0x7000) | 0x1000);
+
+    flags.set_kind(NodeKind::Function);
+    assert_eq!(flags.kind(), Some(NodeKind::Function));
+    assert_eq!(flags.raw(), (0xa5e7 & !0x7000) | 0x4000);
+
+    flags.set_vhdl_type_code(0x001b);
+    assert_eq!(flags.vhdl_type_code(), 0x001b);
+    assert_eq!(
+        flags.raw(),
+        ((0xa5e7 & !0x7000) | 0x4000) & !0x001f | 0x001b
+    );
+    assert_eq!(flags.vhdl_type(), None);
+
+    flags.set_vhdl_type_code(0x003f);
+    assert_eq!(flags.vhdl_type_code(), 0x001f);
+}
+
+#[test]
+fn node_flags_decode_every_declared_and_reserved_vhdl_type_code() {
+    let declared_types = [
+        VhdlType::Severity,
+        VhdlType::Boolean,
+        VhdlType::Character,
+        VhdlType::String,
+        VhdlType::Bit,
+        VhdlType::Integer,
+        VhdlType::Natural,
+        VhdlType::BitVector,
+        VhdlType::StdUlogic,
+        VhdlType::StdLogic,
+        VhdlType::StdUlogicVector,
+        VhdlType::StdLogicVector,
+        VhdlType::X01,
+        VhdlType::X01Z,
+        VhdlType::Ux01,
+        VhdlType::Ux01Z,
+        VhdlType::Unsigned,
+        VhdlType::Signed,
+        VhdlType::SmallInt,
+        VhdlType::RegBit,
+        VhdlType::RegVector,
+        VhdlType::MuxBit,
+        VhdlType::MuxVector,
+        VhdlType::WorBit,
+        VhdlType::WorVector,
+        VhdlType::Enumerate,
+        VhdlType::Array,
+    ];
+
+    for (code, expected) in declared_types.into_iter().enumerate() {
+        let code = u16::try_from(code).expect("declared type code fits in u16");
+        let flags = NodeFlags::from_raw(0xffe0 | code);
+        assert_eq!(flags.vhdl_type_code(), code);
+        assert_eq!(flags.vhdl_type(), Some(expected));
+    }
+
+    for code in 27_u16..32 {
+        let flags = NodeFlags::from_raw(0xffe0 | code);
+        assert_eq!(flags.vhdl_type_code(), code);
+        assert_eq!(flags.vhdl_type(), None);
+    }
 }
