@@ -287,10 +287,7 @@ impl LogicLiteral {
     }
 
     fn from_table_char(character: u8) -> Self {
-        match Self::from_char(character as char) {
-            Some(literal) => literal,
-            None => Self::Unknown,
-        }
+        Self::from_char(character as char).unwrap_or(Self::Unknown)
     }
 }
 

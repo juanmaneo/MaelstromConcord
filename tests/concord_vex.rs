@@ -345,6 +345,8 @@ fn interval_bit_width_handles_signed_and_reversed_ranges() {
     assert_eq!(interval_bit_width(7, 0), 3);
     assert_eq!(interval_bit_width(-1, 0), 2);
     assert_eq!(interval_bit_width(-4, 3), 4);
+    assert_eq!(interval_bit_width(-3, 8), 5);
+    assert_eq!(interval_bit_width(8, -3), 5);
     assert_eq!(interval_bit_width(3, -4), 4);
     assert_eq!(interval_bit_width(i64::MIN, 0), 33);
     assert_eq!(interval_bit_width(0, i64::MAX), 32);

@@ -14,14 +14,14 @@ fn behavior_dictionary_stores_all_fields_independently_by_key_and_context() {
     let mut dictionary = BehaviorDictionary::new();
 
     for field in 0..=6 {
-        dictionary.add("figure", "signal", field, field as i64 - 3);
+        dictionary.add("figure", "signal", field, field - 3);
     }
     dictionary.add("figure", "signal", 7, 12_345_678_901);
 
     for field in 0..=6 {
         assert_eq!(
             dictionary.check("figure", "signal", field),
-            field as i64 - 3
+            i64::from(field) - 3
         );
     }
     assert_eq!(dictionary.check("figure", "signal", 7), 12_345_678_901);
@@ -93,9 +93,9 @@ fn behavior_dictionary_clear_releases_entries_and_can_be_reused() {
 fn behavior_dictionary_uses_rust_string_value_equality_for_names() {
     let mut dictionary = BehaviorDictionary::new();
     let inserted_key = String::from("figure");
-    let queried_key = format!("{}", "figure");
+    let queried_key = String::from("figure");
     let inserted_context = String::from("signal");
-    let queried_context = format!("{}", "signal");
+    let queried_context = String::from("signal");
 
     dictionary.add(&inserted_key, &inserted_context, 0, 5);
 

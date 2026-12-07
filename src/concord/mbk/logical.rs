@@ -405,8 +405,8 @@ impl LogicalDatabase {
         if index <= 0 {
             return Err(LogicalError::InvalidSignalIndex);
         }
-        let existing_figure = self.get_figure(figure_id)?;
-        if existing_figure.signal_indexes.contains_key(&index) {
+        let figure_mut = self.get_figure_mut(figure_id)?;
+        if figure_mut.signal_indexes.contains_key(&index) {
             return Err(LogicalError::DuplicateSignalIndex);
         }
         if aliases.iter().any(|alias| alias.is_empty()) {
@@ -416,7 +416,6 @@ impl LogicalDatabase {
             .iter()
             .map(|alias| alias.to_ascii_lowercase())
             .collect::<Vec<_>>();
-        let figure_mut = self.get_figure_mut(figure_id)?;
         let slot = figure_mut.signals.len();
         figure_mut.signals.push(Some(LogicalSignal {
             index,
@@ -483,10 +482,6 @@ impl LogicalDatabase {
             return Err(LogicalError::EmptyName);
         }
         let canonical = name.to_ascii_lowercase();
-        let existing_figure = self.get_figure(figure_id)?;
-        if existing_figure.connector_names.contains_key(&canonical) {
-            return Err(LogicalError::DuplicateConnector);
-        }
         if let Some(signal_id) = signal {
             self.get_signal(signal_id)?;
             if signal_id.figure_index != figure_id.index {
@@ -494,6 +489,9 @@ impl LogicalDatabase {
             }
         }
         let figure_mut = self.get_figure_mut(figure_id)?;
+        if figure_mut.connector_names.contains_key(&canonical) {
+            return Err(LogicalError::DuplicateConnector);
+        }
         let slot = figure_mut.connectors.len();
         figure_mut.connectors.push(Some(LogicalConnector {
             name: canonical.clone(),
@@ -563,10 +561,6 @@ impl LogicalDatabase {
             return Err(LogicalError::EmptyName);
         }
         let canonical = name.to_ascii_lowercase();
-        let existing_figure = self.get_figure(figure_id)?;
-        if canonical != "*" && existing_figure.instance_names.contains_key(&canonical) {
-            return Err(LogicalError::DuplicateInstance);
-        }
         let model = self.get_figure(model_id)?;
         if figure_id == model_id {
             return Err(LogicalError::RecursiveInstance);
@@ -597,6 +591,9 @@ impl LogicalDatabase {
             })
             .collect::<Vec<_>>();
         let figure_mut = self.get_figure_mut(figure_id)?;
+        if canonical != "*" && figure_mut.instance_names.contains_key(&canonical) {
+            return Err(LogicalError::DuplicateInstance);
+        }
         let slot = figure_mut.instances.len();
         figure_mut.instances.push(Some(LogicalInstance {
             name: canonical.clone(),

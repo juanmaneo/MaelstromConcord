@@ -1664,6 +1664,7 @@ impl ViewOutput {
                     });
                 }
 
+                // The arity check guarantees that unary operations have an operand at index zero.
                 match mode {
                     ViewMode::Prefix => {
                         self.write_token("(");
@@ -1688,9 +1689,7 @@ impl ViewOutput {
                         if operator.is_unary() {
                             self.write_token(operator.upper_name());
                             self.write_token(" ");
-                            if let Some(operand) = operands.first() {
-                                self.write_expression(operand, mode)?;
-                            }
+                            self.write_expression(&operands[0], mode)?;
                         } else {
                             for (index, operand) in operands.iter().enumerate() {
                                 if index > 0 {
@@ -1707,17 +1706,13 @@ impl ViewOutput {
                         if operator.is_unary() {
                             if *operator == Operator::Stable {
                                 self.write_token("(");
-                                if let Some(operand) = operands.first() {
-                                    self.write_expression(operand, mode)?;
-                                }
+                                self.write_expression(&operands[0], mode)?;
                                 self.write_token("'");
                                 self.write_token(operator.upper_name());
                             } else {
                                 self.write_token(operator.upper_name());
                                 self.write_token("(");
-                                if let Some(operand) = operands.first() {
-                                    self.write_expression(operand, mode)?;
-                                }
+                                self.write_expression(&operands[0], mode)?;
                             }
                         } else {
                             let operation_name = match operator {

@@ -468,6 +468,23 @@ fn expression_views_match_alliance_prefix_postfix_infix_and_vhdl_forms() {
             .expect("VHDL view should map NOR to NOT of OR"),
         "NOT(left OR right)"
     );
+    for (operator, expected) in [
+        (Operator::Nand, "NOT(left AND right)"),
+        (Operator::Nxor, "NOT(left XOR right)"),
+    ] {
+        assert_eq!(
+            Expression::binary(
+                operator,
+                Expression::atom("left"),
+                Expression::atom("right")
+            )
+            .expect("binary negated operator should accept two operands")
+            .to_view(ViewMode::Vhdl)
+            .expect("VHDL view should negate the corresponding binary operation"),
+            expected,
+            "{operator:?} should format as a negated VHDL operation"
+        );
+    }
     assert_eq!(
         Expression::unary(Operator::Stable, Expression::atom("signal"))
             .expect("STABLE should accept one operand")
@@ -498,6 +515,35 @@ fn expression_views_match_alliance_prefix_postfix_infix_and_vhdl_forms() {
         Ok("AG(state)".to_owned()),
         "non-STABLE unary VHDL views should use function-call syntax"
     );
+}
+
+#[test]
+fn expression_views_propagate_errors_from_nested_unary_operands() {
+    let malformed_operand = Expression::Operation {
+        operator: Operator::Not,
+        operands: Vec::new(),
+    };
+    let expected_error = ExpressionError::WrongArity {
+        operator: Operator::Not,
+        expected: 1,
+        actual: 0,
+    };
+
+    for (outer_operator, mode) in [
+        (Operator::Not, ViewMode::Infix),
+        (Operator::Stable, ViewMode::Vhdl),
+        (Operator::Ag, ViewMode::Vhdl),
+    ] {
+        let nested_expression = Expression::Operation {
+            operator: outer_operator,
+            operands: vec![malformed_operand.clone()],
+        };
+        assert_eq!(
+            nested_expression.to_view(mode),
+            Err(expected_error),
+            "{outer_operator:?} should propagate a malformed operand in {mode:?} mode"
+        );
+    }
 }
 
 #[test]
@@ -1043,6 +1089,32 @@ fn expression_polarization_matches_alliance_operator_table() {
 }
 
 #[test]
+fn expression_polarization_reports_each_boolean_operator_for_wrong_arity() {
+    for operator in [
+        Operator::Or,
+        Operator::And,
+        Operator::Xor,
+        Operator::Nor,
+        Operator::Nand,
+        Operator::Nxor,
+    ] {
+        let malformed = Expression::Operation {
+            operator,
+            operands: Vec::new(),
+        };
+        assert_eq!(
+            malformed.polarize(Polarity::Positive),
+            Err(ExpressionError::WrongArity {
+                operator,
+                expected: 2,
+                actual: 0,
+            }),
+            "malformed {operator:?} should report its own arity"
+        );
+    }
+}
+
+#[test]
 fn expression_polarization_handles_unary_operators_and_errors() {
     let a = Expression::atom("a");
     let not_a = Expression::unary(Operator::Not, a.clone()).unwrap();
@@ -1585,6 +1657,15 @@ fn expression_simplify_ctl_applies_common_temporal_identities() {
             .simplify_ctl(),
         Ok(ef_a.clone()),
         "EF(AF(f)) collapses to EF(f)"
+    );
+    let nested_af =
+        Expression::unary(Operator::Af, a.clone()).expect("AF should accept one operand");
+    let unmatched_temporal_nesting =
+        Expression::unary(Operator::Ag, nested_af).expect("AG should accept one operand");
+    assert_eq!(
+        unmatched_temporal_nesting.simplify_ctl(),
+        Ok(unmatched_temporal_nesting),
+        "AG(AF(f)) should remain unchanged because its temporal identity does not match"
     );
 
     let combined_ag = Expression::binary(

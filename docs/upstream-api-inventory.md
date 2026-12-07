@@ -58,12 +58,13 @@ header totals as well as the source-derived names.
 | `vex` | `vex.h` |
 | `vpn` | `vpn.h` |
 
-**Port state:** every package namespace is scaffolded; `mbk` contains an existing partial physical
-model, and `abe`, `abl`, `aut`, `genpat`, `pat`, and `vex` now have selected declaration-level Rust
-slices. The other package namespaces currently record their exported header surface only and do not
-claim declaration-level Rust parity. A header being installed does not establish that every contained declaration is
-non-deprecated. Deprecation status must be assessed per API from upstream source/documentation; an
-absent deprecation marker is not evidence that an API is current.
+**Port state:** every package namespace is scaffolded. Selected declaration-level Rust slices now
+exist in `abe`, `abl`, `abv`, `aut`, `bdd`, `bhl`, `druc`, `elp`, `ftl`, `genpat`, `mbk`, `pat`,
+`rds`, and `vex`; these remain partial ports rather than package-wide parity. The other package
+namespaces currently record their exported header surface only. Per-slice details are tracked in
+[`docs/inventory/`](inventory/). A header being installed does not establish that every contained
+declaration is non-deprecated. Deprecation status must be assessed per API from upstream
+source/documentation; an absent deprecation marker is not evidence that an API is current.
 
 ### ABE behavior-dictionary declaration inventory (selected family)
 
@@ -87,7 +88,7 @@ in `vex.h:630, 649-652`. Lookup behavior is in `vexget.c:943-963`; truth tables 
 
 | Upstream declarations | Rust status |
 | --- | --- |
-| `VEX_*_ID`, `VEX_MAX_ID`, `getvexliteralid`, `evalvexnotliteral`, `evalvexandliteral`, `evalvexorliteral`, `evalvexxorliteral` | Partial: `LogicLiteral` maps all nine IDs and exact lowercase characters and implements the four truth-table operations. Other VEX declarations remain unported. |
+| `VEX_*_ID`, `VEX_MAX_ID`, `getvexliteralid`, `evalvexnotliteral`, `evalvexandliteral`, `evalvexorliteral`, `evalvexxorliteral` and selected metadata families | Partial: `LogicLiteral` maps all nine IDs and exact lowercase characters and implements the four truth-table operations; `VectorRange`, width helpers, standard functions, operator/VHDL metadata, and packed node flags are also ported. Other VEX declarations remain unported. |
 
 The Rust enum rules out invalid evaluation operands; `from_char`/`from_id` return `None` for invalid inputs. This replaces the C functions’ `-1` result and output-pointer contract without unsafe code. All nine unary outputs and all 243 binary outputs are covered by unit tests transcribed from the pinned source tables. Deprecation status is `unknown`; no VEX-local deprecation evidence was found, which is not evidence that the declarations are current. This slice is source-derived and unit-tested, not yet Oracle-tested.
 
@@ -105,7 +106,7 @@ operator arities are defined in `ablis.c:64-81`, and constructor/special-literal
 | Representation and globals | `ablexpr` (`chain_list` alias); `ABL_OPERATOR_NAME`, `ABL_OPERATOR_UPPER_NAME`, `ABL_ATOM_NAME_ZERO`, `ABL_ATOM_NAME_ONE`, `ABL_ATOM_NAME_DC`, `ABL_ATOM_NAME_TRISTATE` | Expression AST, four special literal constructors, and operator-name values via `Operator` methods are present; C global arrays and chain macros are not. |
 | Construction and lifecycle | `ablenv`, `freeablexpr`, `createablatom`, `createablatomone`, `createablatomzero`, `createablatomdc`, `createablatomtristate`, `createabloper`, `createablbinexpr`, `createablnotexpr`, `createablxorbinexpr`, `createablunaryexpr`, `optimablbinexpr`, `optimablnotexpr`, `optimablxorbinexpr`, `optimablunaryexpr`, `addablqexpr`, `addablhexpr`, `dupablexpr`, `delablexpr`, `delablexprnum` | Atom, fixed-arity unary/binary construction, boolean literal NOT, and optimized binary/unary/NOT/XOR construction are implemented; explicit ownership/lifecycle and queue/head mutation are not. |
 | Queries and support | `getabloperpolar`, `getablopernot`, `getablopername`, `getabloperuppername`, `getabloperbyname`, `getablexprdepth`, `getablexprlength`, `getablexprnumatom`, `getablexprnumbinoper`, `getablexprnumocc`, `getablexprnum`, `getablexprmin`, `getablexprmax`, `getablexprsupport`, `unionablexprsupport`, `isablunaryoper`, `isablbinaryoper`, `isabloperinexpr`, `isablnameinexpr`, `isablequalexpr`, `isablsimilarexpr`, `isablnotexpr` | Partial: depth, length, atom count, binary-operator count, occurrence count, operand-by-index, min/max direct-operand selection by callback, support extraction and union, operator containment, atom containment, operator name/uppercase-name lookup, NOT mapping, operator polarity and unary/binary classification, and equality/similarity/NOT expression predicates; the operator tables and representative predicates are manually Oracle-confirmed. |
-| Transformations and formatting | `vhdlablname`, `vhdlablvector`, `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr`, `substablexpr`, `substdupablexpr`, `polarablexpr`, `polardupablexpr`, `devdupablxorexpr`, `devablxorexpr`, `simpablexpr`, `simpdupablexpr`, `simpablctlexpr`, `normablctlexpr`, `flatablexpr`, `unflatablexpr`, `strablexpr`, `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | Partial: direct-operand iteration, mapped-operator construction, and short-circuit any/all predicates are implemented; substitution (`substitute`), flattening (`flatten`), polarity (`polarize`), simplification (`simplify`), XOR development (`develop_xor`), and unflattening (`unflatten`) are implemented; infix formatting (`to_infix`) is implemented, while the other view modes and VHDL naming remain unported. |
+| Transformations and formatting | `vhdlablname`, `vhdlablvector`, `mapablexpr`, `mapabloperexpr`, `mapablanyexpr`, `mapableveryexpr`, `substablexpr`, `substdupablexpr`, `polarablexpr`, `polardupablexpr`, `devdupablxorexpr`, `devablxorexpr`, `simpablexpr`, `simpdupablexpr`, `simpablctlexpr`, `normablctlexpr`, `flatablexpr`, `unflatablexpr`, `strablexpr`, `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | Partial: direct-operand mapping and predicates, substitution, flattening, polarity, simplification, XOR development, CTL normalization/simplification, unflattening, VHDL identifier/vector naming, and prefix/postfix/infix/VHDL views are implemented. Other declarations and C global/process behavior remain unported. |
 
 **Deprecation status:** `unknown` for these declarations. A source search found no ABL-local
 `deprecated`/`obsolete` marker, which is not evidence that every declaration is current. Alliance's
@@ -143,7 +144,7 @@ The single-key hash-table declarations are in `aut.h:358-380`; their implementat
 
 | Upstream declarations | Rust status |
 | --- | --- |
-| `authelem`, `authtable`, `createauthtable`, `stretchauthtable`, `destroyauthtable`, `resetauthtable`, `viewauthtable`, `viewauthelem`, `addauthelem`, `searchauthelem`, `delauthelem` | Partial: `HashElement` and `HashTable` support add, lookup, delete, reset, and length queries. Custom hash callbacks, explicit table stretching/destruction, views, and the two-key table family remain unported. |
+| `authelem`, `authtable`, `createauthtable`, `stretchauthtable`, `destroyauthtable`, `resetauthtable`, `viewauthtable`, `viewauthelem`, `addauthelem`, `searchauthelem`, `delauthelem` and two-key table operations | Partial: `HashElement`, `HashTable`, and `TwoKeyHashTable` support add, lookup, delete, reset, and length queries. Custom hash callbacks, explicit table stretching/destruction, views, and full C allocator behavior remain unported. |
 
 **Semantic note:** Alliance compares `char *` keys by pointer identity in `authash.c`; its clients
 typically use interned names. Rust `HashTable` uses owned string-value equality. This deliberately gives
@@ -200,13 +201,13 @@ not a claim that each build profile includes them:
 | --- | --- | --- |
 | `Anabatic` | `anabatic/src/CMakeLists.txt:101` | missing |
 | `Bora` | `bora/src/CMakeLists.txt:111` | missing |
-| `Constant`, `CRL` | `crlcore/src/pyCRL/CMakeLists.txt:40-65, 103-117` | missing |
+| `Constant`, `CRL` | `crlcore/src/pyCRL/CMakeLists.txt:40-65, 103-117` | partial (CRL constant values) |
 | `Etesian` | `etesian/src/CMakeLists.txt:38-70` | missing |
 | `Flute` | `flute/src/3.1/CMakeLists.txt:30-41` | missing |
-| `Foehn` | `foehn/src/CMakeLists.txt:18-54` | missing |
+| `Foehn` | `foehn/src/CMakeLists.txt:18-54` | partial (DAG extension metadata) |
 | `Analog` | `hurricane/src/analog/CMakeLists.txt:170` | missing |
 | `Cfg`, `Hurricane3` | `hurricane/src/configuration/CMakeLists.txt:61-105` | missing |
-| `Hurricane` | `hurricane/src/isobar/CMakeLists.txt:11-88, 175-181` | partial (selected core types) |
+| `Hurricane` | `hurricane/src/isobar/CMakeLists.txt:11-88, 175-181` | partial (selected core types, BasicLayer enumeration, and metal-material predicate) |
 | `Viewer` | `hurricane/src/viewer/CMakeLists.txt:160` | missing |
 | `Katana` | `katana/src/CMakeLists.txt:86-121` | missing |
 | `Seabreeze` | `Seabreeze/src/CMakeLists.txt:61` | missing |

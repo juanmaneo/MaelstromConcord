@@ -35,8 +35,8 @@ fn two_key_hash_table_add_search_and_update_by_string_value() {
     table.add("module", "reset", 42);
     table.add("other-module", "clock", 43);
 
-    let equivalent_keys = format!("{}", "module");
-    let equivalent_context = format!("{}", "clock");
+    let equivalent_keys = String::from("module");
+    let equivalent_context = String::from("clock");
     assert_eq!(
         table
             .search(&equivalent_keys, &equivalent_context)

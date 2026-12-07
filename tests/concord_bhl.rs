@@ -96,6 +96,15 @@ fn invalid_stable_operands_return_typed_errors() {
         unique_terminal_names(&non_atomic_operand),
         Err(NameListError::InvalidStableOperand)
     );
+    let nested_invalid_stable = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![Expression::atom("signal"), missing_operand.clone()],
+    };
+    assert_eq!(
+        terminal_names(&nested_invalid_stable),
+        Err(NameListError::InvalidStableOperand),
+        "terminal-name collection should propagate an invalid nested STABLE expression"
+    );
     assert_eq!(
         NameListError::InvalidStableOperand.to_string(),
         "STABLE expression must contain exactly one atom"

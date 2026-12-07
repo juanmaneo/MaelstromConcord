@@ -204,6 +204,14 @@ fn logical_database_rejects_duplicate_invalid_and_foreign_objects() {
     let other_figure_id = other_database
         .create_figure("other")
         .expect("second logical figure should be created");
+    let other_signal_id = other_database
+        .create_signal(
+            other_figure_id,
+            1,
+            &["foreign"],
+            LogicalSignalType::Internal,
+        )
+        .expect("foreign database signal should be created");
     assert_eq!(
         database.get_figure(other_figure_id),
         Err(LogicalError::InvalidFigure)
@@ -225,6 +233,31 @@ fn logical_database_rejects_duplicate_invalid_and_foreign_objects() {
     assert_eq!(
         database.create_connector(other_figure_id, "bad", None, LogicalDirection::Input),
         Err(LogicalError::InvalidFigure)
+    );
+    assert_eq!(
+        database.create_connector(
+            figure_id,
+            "foreign-database",
+            Some(other_signal_id),
+            LogicalDirection::Input
+        ),
+        Err(LogicalError::InvalidSignal),
+        "connector creation should reject a signal handle from another database"
+    );
+    assert_eq!(
+        database.get_signal_by_index(other_figure_id, 1),
+        Err(LogicalError::InvalidFigure),
+        "signal lookup should reject a foreign figure handle"
+    );
+    assert_eq!(
+        database.get_connector_by_name(other_figure_id, "bad"),
+        Err(LogicalError::InvalidFigure),
+        "connector lookup should reject a foreign figure handle"
+    );
+    assert_eq!(
+        database.get_instance_by_name(other_figure_id, "bad"),
+        Err(LogicalError::InvalidFigure),
+        "instance lookup should reject a foreign figure handle"
     );
     assert_eq!(
         other_database.get_signal(signal_id),
@@ -340,6 +373,26 @@ fn logical_instances_reject_bad_models_mappings_and_handles() {
         database.create_instance(top_id, model_id, "U1", &[signal_id]),
         Err(LogicalError::DuplicateInstance)
     );
+    let mut other_database = LogicalDatabase::new();
+    let other_model = other_database
+        .create_figure("other-model")
+        .expect("other model should be created");
+    let other_target = other_database
+        .create_figure("other-target")
+        .expect("other target should be created");
+    let foreign_database_signal = other_database
+        .create_signal(other_model, 1, &["foreign"], LogicalSignalType::Internal)
+        .expect("foreign database signal should be created");
+    assert_eq!(
+        database.create_instance(top_id, model_id, "u3", &[foreign_database_signal]),
+        Err(LogicalError::InvalidSignal),
+        "instance creation should reject a signal handle from another database"
+    );
+    assert_eq!(
+        database.create_instance(other_target, model_id, "u3", &[signal_id]),
+        Err(LogicalError::InvalidFigure),
+        "instance creation should reject a foreign target figure"
+    );
 
     let foreign_signal = database
         .create_signal(model_id, 2, &["foreign"], LogicalSignalType::Internal)
@@ -359,10 +412,6 @@ fn logical_instances_reject_bad_models_mappings_and_handles() {
     );
     assert_eq!(database.get_instance_by_name(top_id, "missing"), Ok(None));
 
-    let mut other_database = LogicalDatabase::new();
-    let other_model = other_database
-        .create_figure("other-model")
-        .expect("other model should be created");
     assert_eq!(
         database.create_instance(top_id, other_model, "u2", &[signal_id]),
         Err(LogicalError::InvalidFigure)

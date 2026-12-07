@@ -21,6 +21,13 @@ package environment and upstream source layers; no prebuilt local Oracle image i
 Rust `upstream-builder` validates the Alliance installer result, tolerating only the known failure
 in deprecated `nero`, then builds Coriolis.
 
+## Port coverage
+
+The Rust APIs are being ported incrementally; package namespaces do not imply full upstream parity.
+The pinned declaration inventory and current status are tracked in
+[`docs/upstream-api-inventory.md`](docs/upstream-api-inventory.md), with per-slice notes under
+[`docs/inventory/`](docs/inventory/).
+
 ## License
 
 This repository's code is licensed under the GNU Lesser General Public License, version 3.0 or later
