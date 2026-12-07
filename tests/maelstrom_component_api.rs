@@ -458,3 +458,189 @@ fn horizontal_and_vertical_handles_convert_to_generic_segments() {
         "vertical handles should expose their generic segment handle"
     );
 }
+
+#[test]
+fn stale_component_and_foreign_layer_queries_return_typed_errors() {
+    let mut w = world();
+    let foreign = world();
+    let stale = w
+        .database
+        .create_contact(w.net, w.metal1, 0, 0, 2, 2)
+        .expect("contact should be created");
+    let live = w
+        .database
+        .create_contact(w.net, w.metal1, 10, 0, 2, 2)
+        .expect("second contact should be created");
+    w.database
+        .destroy_contact(stale)
+        .expect("contact should be destroyed before stale queries");
+
+    assert_eq!(
+        w.database.get_component_cell(stale.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    assert_eq!(
+        w.database.get_component_position(stale.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    assert_eq!(
+        w.database.get_component_bounding_box(stale.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    assert_eq!(
+        w.database.get_component_center(stale.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    assert_eq!(
+        w.database
+            .get_component_bounding_box_on_layer(stale.component_id(), w.metal1),
+        Err(DatabaseError::InvalidComponent)
+    );
+    assert_eq!(
+        w.database
+            .get_component_bounding_box_on_layer(live.component_id(), foreign.metal1),
+        Err(DatabaseError::InvalidBasicLayer)
+    );
+}
+
+#[test]
+fn library_creation_builds_root_and_child_relationships() {
+    let mut database = DataBase::create();
+    let root = database
+        .create_library(None, "root")
+        .expect("root library should be created");
+    let child = database
+        .create_library(Some(root), "child")
+        .expect("child library should be created");
+
+    assert_eq!(
+        database.get_root_library(),
+        Some(root),
+        "root creation should register the root library"
+    );
+    assert_eq!(
+        database.get_libraries(root),
+        Ok(vec![child]),
+        "child creation should register the child under its parent"
+    );
+}
+
+#[test]
+fn library_creation_rejects_duplicate_names_without_changing_the_tree() {
+    let mut database = DataBase::create();
+    let root = database
+        .create_library(None, "root")
+        .expect("root library should be created");
+    let child = database
+        .create_library(Some(root), "child")
+        .expect("child library should be created");
+
+    assert_eq!(
+        database.create_library(None, "another"),
+        Err(DatabaseError::RootLibraryAlreadyExists),
+        "the database should reject a second root library"
+    );
+    assert_eq!(
+        database.create_library(Some(root), "child"),
+        Err(DatabaseError::DuplicateLibrary),
+        "a parent should reject a duplicate child name"
+    );
+    assert_eq!(
+        database.get_libraries(root),
+        Ok(vec![child]),
+        "rejected duplicate names should leave the hierarchy unchanged"
+    );
+}
+
+#[test]
+fn library_creation_rejects_foreign_parent_handles() {
+    let mut database = DataBase::create();
+    let mut foreign_database = DataBase::create();
+    let foreign_root = foreign_database
+        .create_library(None, "foreign")
+        .expect("foreign root should be created");
+
+    assert_eq!(
+        database.create_library(Some(foreign_root), "child"),
+        Err(DatabaseError::InvalidLibrary),
+        "a library from another database should not be accepted as a parent"
+    );
+    assert_eq!(
+        database.get_root_library(),
+        None,
+        "a rejected foreign parent should not create a root library"
+    );
+}
+
+#[test]
+fn destroy_contact_removes_component_from_net_membership() {
+    let mut w = world();
+    let contact = w
+        .database
+        .create_contact(w.net, w.metal1, 0, 0, 2, 2)
+        .expect("contact should be created");
+
+    w.database
+        .destroy_contact(contact)
+        .expect("contact should be destroyed");
+
+    assert_eq!(
+        w.database.get_net_components(w.net),
+        Ok(Vec::new()),
+        "destroying a contact should remove it from its net membership"
+    );
+    assert_eq!(
+        w.database.get_contact_position(contact),
+        Err(DatabaseError::InvalidContact),
+        "a destroyed contact should no longer be queryable"
+    );
+}
+
+#[test]
+fn direct_anchor_order_and_net_destruction_handle_shared_dependents() {
+    let mut w = world();
+    let anchor = w
+        .database
+        .create_contact(w.net, w.metal1, 0, 0, 2, 2)
+        .expect("anchor should be created");
+    let first = w
+        .database
+        .create_horizontal_between(
+            (anchor.component_id(), anchor.component_id()),
+            w.metal1,
+            0,
+            2,
+            0,
+            0,
+        )
+        .expect("first segment should be anchored");
+    let second = w
+        .database
+        .create_horizontal_between(
+            (anchor.component_id(), anchor.component_id()),
+            w.metal1,
+            0,
+            2,
+            0,
+            0,
+        )
+        .expect("second segment should be anchored");
+    assert_eq!(
+        w.database
+            .get_slave_components(anchor.component_id())
+            .expect("anchor dependents should be queryable"),
+        vec![first.component_id(), second.component_id()]
+    );
+
+    w.database
+        .destroy_net(w.net)
+        .expect("net destruction should deduplicate dependent component seeds");
+    assert_eq!(
+        w.database.get_segment_width(first.segment_id()),
+        Err(DatabaseError::InvalidSegment)
+    );
+    assert_eq!(
+        w.database.get_segment_width(second.segment_id()),
+        Err(DatabaseError::InvalidSegment)
+    );
+}

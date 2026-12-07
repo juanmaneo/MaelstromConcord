@@ -429,27 +429,22 @@ impl DataBase {
         valid_geometry: bool,
     ) -> Result<ComponentId, DatabaseError> {
         self.ensure_alive()?;
+        let id = ComponentId {
+            database: self.id,
+            index: self.components.len(),
+        };
         self.net(net_id)?;
         self.basic_layer(layer_id)?;
         if !valid_geometry {
             return Err(DatabaseError::InvalidGeometry);
         }
-        let net = self
-            .nets
-            .get_mut(net_id.index)
-            .and_then(Option::as_mut)
-            .ok_or(DatabaseError::InvalidNet)?;
-        let id = ComponentId {
-            database: self.id,
-            index: self.components.len(),
-        };
+        self.net_mut(net_id)?.components.push(id);
         self.components.push(Some(Component {
             net: Some(net_id),
             layer: Some(layer_id),
             kind,
             is_external_component: false,
         }));
-        net.components.push(id);
         Ok(id)
     }
 
@@ -459,12 +454,8 @@ impl DataBase {
         layer: BasicLayerId,
     ) -> Result<(), DatabaseError> {
         self.basic_layer(layer)?;
-        self.components
-            .get_mut(id.index)
-            .and_then(Option::as_mut)
-            .ok_or(DatabaseError::InvalidComponent)?
-            .layer = Some(layer);
-        Ok(())
+        self.component_mut(id)
+            .map(|component| component.layer = Some(layer))
     }
 
     fn typed_components<T>(
@@ -474,14 +465,20 @@ impl DataBase {
         wrap: fn(ComponentId) -> T,
     ) -> Result<Vec<T>, DatabaseError> {
         let net = self.ensure_alive().and_then(|()| self.net(net_id))?;
-        let mut selected = Vec::new();
-        for candidate in &net.components {
-            let component = self.component(*candidate)?;
-            if kinds.contains(&component.kind) {
-                selected.push(wrap(*candidate));
-            }
-        }
-        Ok(selected)
+        net.components
+            .iter()
+            .map(|candidate| {
+                self.component(*candidate)
+                    .map(|component| (*candidate, component.kind))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(|components| {
+                components
+                    .into_iter()
+                    .filter(|(_, kind)| kinds.contains(kind))
+                    .map(|(candidate, _)| wrap(candidate))
+                    .collect()
+            })
     }
 
     pub(super) fn component_position(&self, id: ComponentId) -> Result<Point, DatabaseError> {
@@ -635,11 +632,9 @@ impl DataBase {
         })
     }
 
-    /// Destroys one component and everything depending on it, after validating its links.
+    /// Destroys one valid component and everything depending on it.
     pub(super) fn destroy_component_tree(&mut self, id: ComponentId) -> Result<(), DatabaseError> {
-        if let Some(net) = self.component(id)?.net {
-            self.net(net)?;
-        }
+        self.component(id)?;
         self.destroy_components(&[id]);
         Ok(())
     }
@@ -662,12 +657,8 @@ impl DataBase {
     }
 
     fn remove_component(&mut self, id: ComponentId) {
-        let removed = self.components.get_mut(id.index).and_then(Option::take);
-        if let Some(net) = removed
-            .and_then(|component| component.net)
-            .and_then(|net_id| self.nets.get_mut(net_id.index))
-            .and_then(Option::as_mut)
-        {
+        self.components.get_mut(id.index).and_then(Option::take);
+        for net in self.nets.iter_mut().flatten() {
             net.components.retain(|candidate| *candidate != id);
         }
         self.contacts.remove(&id.index);

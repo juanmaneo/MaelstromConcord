@@ -1,7 +1,7 @@
 use maelstrom_concord::maelstrom::HardwareBox;
 use maelstrom_concord::maelstrom::database::{
     BasicLayerId, CellId, ComponentKind, DataBase, DatabaseError, InstanceId, Material, NetId,
-    PlugId,
+    PlacementStatus, PlugId,
 };
 use maelstrom_concord::maelstrom::point::Point;
 use maelstrom_concord::maelstrom::transformation::{Orientation, Transformation};
@@ -88,6 +88,31 @@ fn plug_for(w: &PlugWorld, instance: InstanceId, master_net: NetId) -> PlugId {
 }
 
 #[test]
+fn instance_creation_reports_a_stale_owner_cell_at_the_commit_boundary() {
+    let mut w = world();
+    w.database
+        .destroy_cell(w.owner_cell)
+        .expect("owner cell should be destroyed before stale-handle validation");
+
+    assert_eq!(
+        w.database
+            .create_instance(w.owner_cell, "stale_owner", w.master_cell),
+        Err(DatabaseError::InvalidCell)
+    );
+}
+
+#[test]
+fn duplicate_instance_names_are_rejected() {
+    let mut w = world();
+    create_instance(&mut w, "u1");
+
+    assert_eq!(
+        w.database.create_instance(w.owner_cell, "u1", w.owner_cell),
+        Err(DatabaseError::DuplicateInstance)
+    );
+}
+
+#[test]
 fn instances_create_plugs_for_external_master_nets_only() {
     let mut w = world();
     let instance = create_instance(&mut w, "u1");
@@ -127,6 +152,119 @@ fn instances_create_plugs_for_external_master_nets_only() {
             .get_instance_plug(instance, w.master_internal_net),
         Ok(None),
         "internal master nets should not create plugs"
+    );
+}
+
+#[test]
+fn owned_instance_names_create_external_master_plugs() {
+    let mut w = world();
+    let instance = w
+        .database
+        .create_instance_with(
+            w.owner_cell,
+            String::from("u_owned"),
+            w.master_cell,
+            Transformation::default(),
+            PlacementStatus::Unplaced,
+        )
+        .expect("instance with an owned name should be created");
+    let plugs = w
+        .database
+        .get_instance_plugs(instance)
+        .expect("owned-name instance plugs should be enumerable");
+    let master_nets: Vec<_> = plugs
+        .iter()
+        .map(|plug| {
+            w.database
+                .get_plug_master_net(*plug)
+                .expect("each owned-name plug should identify its master net")
+        })
+        .collect();
+    let external_nets = w
+        .database
+        .get_external_nets(w.master_cell)
+        .expect("external master nets should be enumerable");
+
+    assert_eq!(
+        w.database.get_instance_name(instance),
+        Ok("u_owned"),
+        "the instance should retain its owned name"
+    );
+    assert_eq!(
+        master_nets, external_nets,
+        "owned-name instance creation should create plugs for each external master net"
+    );
+}
+
+#[test]
+fn connected_and_unconnected_plug_queries_partition_instance_plugs() {
+    let mut w = world();
+    let instance = create_instance(&mut w, "u1");
+    let first_plug = plug_for(&w, instance, w.master_port);
+    let second_plug = plug_for(&w, instance, w.second_master_port);
+    let original_plugs = w
+        .database
+        .get_instance_plugs(instance)
+        .expect("instance plugs should be enumerable");
+
+    w.database
+        .set_plug_net(first_plug, Some(w.owner_net))
+        .expect("the first plug should connect to the owner net");
+    assert_eq!(
+        w.database.get_instance_connected_plugs(instance),
+        Ok(vec![first_plug]),
+        "connected-plug queries should include connected plugs only"
+    );
+    assert_eq!(
+        w.database.get_instance_unconnected_plugs(instance),
+        Ok(vec![second_plug]),
+        "unconnected-plug queries should include unconnected plugs only"
+    );
+
+    w.database
+        .set_instance_master_cell(instance, w.master_cell)
+        .expect("setting the current master should be a no-op");
+    assert_eq!(
+        w.database.get_instance_plugs(instance),
+        Ok(original_plugs),
+        "a no-op master change should preserve the existing plugs"
+    );
+}
+
+#[test]
+fn external_transition_skips_destroyed_and_unrelated_instances() {
+    let mut w = world();
+    let late_master = w
+        .database
+        .create_cell(w.library, "late_master")
+        .expect("late master cell should be created");
+    let late_port = w
+        .database
+        .create_net(late_master, "late_port")
+        .expect("late master net should be created");
+    let stale_instance = w
+        .database
+        .create_instance(w.owner_cell, "u_stale", late_master)
+        .expect("matching instance should be created");
+    w.database
+        .destroy_instance(stale_instance)
+        .expect("the matching instance should be destroyed");
+
+    let unrelated_master = w
+        .database
+        .create_cell(w.library, "unrelated_master")
+        .expect("unrelated master cell should be created");
+    w.database
+        .create_instance(w.owner_cell, "u_unrelated", unrelated_master)
+        .expect("unrelated instance should be created");
+
+    w.database
+        .set_net_external(late_port, true)
+        .expect("the late port should become external without stale instance links");
+    assert_eq!(
+        w.database.get_external_nets(late_master),
+        Ok(vec![late_port]),
+        "externalization should update the net even when no live instance matches"
     );
 }
 
@@ -198,6 +336,57 @@ fn external_transition_creates_plugs_and_refuses_connected_internalization() {
 }
 
 #[test]
+fn repeated_external_state_assignment_is_a_noop() {
+    let mut w = world();
+    let instance = create_instance(&mut w, "u1");
+    let before = w
+        .database
+        .get_instance_plugs(instance)
+        .expect("instance plugs should be enumerable before the no-op");
+
+    w.database
+        .set_net_external(w.master_port, true)
+        .expect("reasserting an external state should succeed");
+
+    assert_eq!(
+        w.database.get_instance_plugs(instance),
+        Ok(before),
+        "reasserting external state should not replace instance plugs"
+    );
+}
+
+#[test]
+fn disconnecting_an_unconnected_plug_is_a_noop() {
+    let mut w = world();
+    let instance = create_instance(&mut w, "u1");
+    let plug = plug_for(&w, instance, w.master_port);
+
+    w.database
+        .set_plug_net(plug, None)
+        .expect("disconnecting an unconnected plug should be a no-op");
+
+    assert_eq!(
+        w.database.get_plug_net(plug),
+        Ok(None),
+        "disconnecting an unconnected plug should leave it unconnected"
+    );
+}
+
+#[test]
+fn external_state_assignment_rejects_a_destroyed_net() {
+    let mut w = world();
+    w.database
+        .destroy_net(w.owner_net)
+        .expect("owner net should be destroyed");
+
+    assert_eq!(
+        w.database.set_net_external(w.owner_net, true),
+        Err(DatabaseError::InvalidNet),
+        "external-state assignment should reject a stale net handle"
+    );
+}
+
+#[test]
 fn plug_position_and_bounds_follow_the_transformed_master_net_position() {
     let mut w = world();
     let instance = w
@@ -217,6 +406,11 @@ fn plug_position_and_bounds_follow_the_transformed_master_net_position() {
         w.database.get_component_kind(component_id),
         Ok(ComponentKind::Plug),
         "the generic component should identify a plug"
+    );
+    assert_eq!(
+        w.database.get_plug_instance(plug),
+        Ok(instance),
+        "a plug should report its owning instance"
     );
     assert_eq!(
         w.database.get_component_cell(component_id),
@@ -337,6 +531,40 @@ fn connecting_and_disconnecting_a_plug_updates_net_membership() {
 }
 
 #[test]
+fn disconnecting_one_plug_preserves_sibling_plug_membership() {
+    let mut w = world();
+    let instance = create_instance(&mut w, "u_siblings");
+    let first_plug = plug_for(&w, instance, w.master_port);
+    let second_plug = plug_for(&w, instance, w.second_master_port);
+
+    w.database
+        .set_plug_net(first_plug, Some(w.owner_net))
+        .expect("first plug should connect to the shared owner net");
+    w.database
+        .set_plug_net(second_plug, Some(w.owner_net))
+        .expect("second plug should connect to the shared owner net");
+    assert_eq!(
+        w.database.get_plugs(w.owner_net),
+        Ok(vec![first_plug, second_plug]),
+        "both sibling plugs should be listed on the shared net"
+    );
+
+    w.database
+        .set_plug_net(first_plug, None)
+        .expect("first plug should disconnect from the shared owner net");
+    assert_eq!(
+        w.database.get_plugs(w.owner_net),
+        Ok(vec![second_plug]),
+        "disconnecting one plug should preserve its connected sibling"
+    );
+    assert_eq!(
+        w.database.get_plug_net(second_plug),
+        Ok(Some(w.owner_net)),
+        "the sibling should remain connected after the first plug disconnects"
+    );
+}
+
+#[test]
 fn plug_connections_validate_owner_cells_and_handles() {
     let mut w = world();
     let instance = create_instance(&mut w, "u1");
@@ -389,9 +617,30 @@ fn plug_connections_validate_owner_cells_and_handles() {
         "destroyed plug handles should be rejected"
     );
     assert_eq!(
+        w.database.get_plug_name(invalid_plug),
+        Err(DatabaseError::InvalidPlug),
+        "destroyed plugs should not have a qualified name"
+    );
+    assert_eq!(
         w.database.get_instance_plugs(invalid_instance),
         Err(DatabaseError::InvalidInstance),
         "destroyed instance handles should be rejected"
+    );
+    assert_eq!(
+        w.database.get_instance_connected_plugs(invalid_instance),
+        Err(DatabaseError::InvalidInstance),
+        "connected-plug queries should reject destroyed instances"
+    );
+    assert_eq!(
+        w.database.get_instance_unconnected_plugs(invalid_instance),
+        Err(DatabaseError::InvalidInstance),
+        "unconnected-plug queries should reject destroyed instances"
+    );
+    assert_eq!(
+        w.database
+            .get_instance_plug(invalid_instance, w.master_port),
+        Err(DatabaseError::InvalidInstance),
+        "single-plug queries should reject destroyed instances"
     );
     assert_eq!(
         w.database.get_instance_plug(instance, destroyed_net),
@@ -527,6 +776,60 @@ fn changing_master_cells_preserves_matching_connected_plugs() {
 }
 
 #[test]
+fn setting_the_current_master_cell_preserves_instance_plugs() {
+    let mut w = world();
+    let instance = create_instance(&mut w, "u1");
+    let before = w
+        .database
+        .get_instance_plugs(instance)
+        .expect("instance plugs should be enumerable before the no-op");
+
+    w.database
+        .set_instance_master_cell(instance, w.master_cell)
+        .expect("setting the current master cell should succeed");
+
+    assert_eq!(
+        w.database.get_instance_plugs(instance),
+        Ok(before),
+        "setting the current master cell should retain existing plugs"
+    );
+}
+
+#[test]
+fn connected_plug_replacement_requires_the_matching_new_net_to_be_external() {
+    let mut w = world();
+    let replacement_master = w
+        .database
+        .create_cell(w.library, "replacement_internal")
+        .expect("replacement master should be created");
+    w.database
+        .create_net(replacement_master, "portA")
+        .expect("same-name internal port should be created");
+    let instance = create_instance(&mut w, "u1");
+    let plug = plug_for(&w, instance, w.master_port);
+    w.database
+        .set_plug_net(plug, Some(w.owner_net))
+        .expect("plug should connect before changing masters");
+
+    assert_eq!(
+        w.database
+            .set_instance_master_cell(instance, replacement_master),
+        Err(DatabaseError::IncompatibleMasterNet),
+        "a connected plug cannot be remapped to an internal replacement net"
+    );
+    assert_eq!(
+        w.database.get_instance_master_cell(instance),
+        Ok(w.master_cell),
+        "failed replacement should retain the current master"
+    );
+    assert_eq!(
+        w.database.get_plug_master_net(plug),
+        Ok(w.master_port),
+        "failed replacement should retain the original plug mapping"
+    );
+}
+
+#[test]
 fn incompatible_master_replacement_leaves_plugs_unchanged() {
     let mut w = world();
     let incompatible_master = w
@@ -650,9 +953,64 @@ fn destroyed_databases_reject_plug_operations() {
         "plug access should reject a destroyed database"
     );
     assert_eq!(
+        w.database.get_instance_plugs(instance),
+        Err(DatabaseError::Destroyed),
+        "instance plug queries should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.get_instance_plug(instance, w.master_port),
+        Err(DatabaseError::Destroyed),
+        "single-plug queries should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.get_instance_connected_plugs(instance),
+        Err(DatabaseError::Destroyed),
+        "connected-plug queries should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.get_instance_unconnected_plugs(instance),
+        Err(DatabaseError::Destroyed),
+        "unconnected-plug queries should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.get_plug_instance(plug),
+        Err(DatabaseError::Destroyed),
+        "plug ownership queries should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.get_plug_name(plug),
+        Err(DatabaseError::Destroyed),
+        "plug naming should reject a destroyed database"
+    );
+    assert_eq!(
         w.database.set_plug_net(plug, None),
         Err(DatabaseError::Destroyed),
         "plug mutation should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.set_net_external(w.master_port, false),
+        Err(DatabaseError::Destroyed),
+        "master-net mutation should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.get_net_components(w.owner_net),
+        Err(DatabaseError::Destroyed),
+        "net component queries should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.destroy_net(w.owner_net),
+        Err(DatabaseError::Destroyed),
+        "net destruction should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.destroy_instance(instance),
+        Err(DatabaseError::Destroyed),
+        "instance destruction should reject a destroyed database"
+    );
+    assert_eq!(
+        w.database.set_instance_master_cell(instance, w.master_cell),
+        Err(DatabaseError::Destroyed),
+        "master replacement should reject a destroyed database"
     );
 }
 

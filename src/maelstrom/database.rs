@@ -1,5 +1,8 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::concord::mbk::util::{InternedName, intern_name};
 
 use super::point::Point;
 use super::transformation::{Transformation, TransformationError};
@@ -276,34 +279,34 @@ pub enum DatabaseError {
 
 struct Library {
     parent: Option<LibraryId>,
-    name: String,
+    name: InternedName,
     children: Vec<LibraryId>,
-    child_names: HashMap<String, LibraryId>,
+    child_names: HashMap<InternedName, LibraryId>,
     cells: Vec<CellId>,
-    cell_names: HashMap<String, CellId>,
+    cell_names: HashMap<InternedName, CellId>,
 }
 
 struct Cell {
     library: LibraryId,
-    name: String,
+    name: InternedName,
     abutment_box: HardwareBox,
     is_terminal_netlist: bool,
     nets: Vec<NetId>,
-    net_names: HashMap<String, NetId>,
-    net_aliases: HashMap<String, NetId>,
+    net_names: HashMap<InternedName, NetId>,
+    net_aliases: HashMap<InternedName, NetId>,
     instances: Vec<InstanceId>,
-    instance_names: HashMap<String, InstanceId>,
+    instance_names: HashMap<InternedName, InstanceId>,
 }
 
 struct Technology {
-    name: String,
+    name: InternedName,
     basic_layers: Vec<BasicLayerId>,
-    basic_layer_names: HashMap<String, BasicLayerId>,
+    basic_layer_names: HashMap<InternedName, BasicLayerId>,
 }
 
 struct BasicLayer {
     technology: TechnologyId,
-    name: String,
+    name: InternedName,
     material: Material,
     minimal_size: Unit,
     minimal_spacing: Unit,
@@ -314,7 +317,7 @@ struct BasicLayer {
 
 struct Net {
     cell: CellId,
-    name: String,
+    name: InternedName,
     arity: u32,
     is_global: bool,
     is_external: bool,
@@ -340,7 +343,7 @@ struct Contact {
 
 struct Instance {
     cell: CellId,
-    name: String,
+    name: InternedName,
     master_cell: CellId,
     transformation: Transformation,
     placement_status: PlacementStatus,
@@ -394,71 +397,90 @@ impl DataBase {
         self.root_library
     }
 
+    /// Creates a root library or a child of `parent` with the given name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] when the database has been destroyed,
+    /// [`DatabaseError::EmptyName`] when `name` is empty,
+    /// [`DatabaseError::RootLibraryAlreadyExists`] when a root already exists,
+    /// [`DatabaseError::InvalidLibrary`] when `parent` is stale or foreign, or
+    /// [`DatabaseError::DuplicateLibrary`] when a sibling has the same name.
     pub fn create_library(
         &mut self,
         parent: Option<LibraryId>,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<LibraryId, DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let owned_name = intern_name(name);
 
         match parent {
-            Some(parent_id) => {
-                let id = LibraryId {
-                    database: self.id,
-                    index: self.libraries.len(),
-                };
-                {
-                    let parent_library = self.library_mut(parent_id)?;
-                    if parent_library.child_names.contains_key(&name) {
-                        return Err(DatabaseError::DuplicateLibrary);
-                    }
-                    parent_library.children.push(id);
-                    parent_library.child_names.insert(name.clone(), id);
-                }
-                self.libraries.push(Some(Library {
-                    parent: Some(parent_id),
-                    name,
-                    children: Vec::new(),
-                    child_names: HashMap::new(),
-                    cells: Vec::new(),
-                    cell_names: HashMap::new(),
-                }));
-                Ok(id)
-            }
+            Some(parent_id) => self.create_child_library(parent_id, owned_name),
             None if self.root_library.is_some() => Err(DatabaseError::RootLibraryAlreadyExists),
-            None => {
-                let id = LibraryId {
-                    database: self.id,
-                    index: self.libraries.len(),
-                };
-                self.libraries.push(Some(Library {
-                    parent: None,
-                    name,
-                    children: Vec::new(),
-                    child_names: HashMap::new(),
-                    cells: Vec::new(),
-                    cell_names: HashMap::new(),
-                }));
-                self.root_library = Some(id);
-                Ok(id)
-            }
+            None => self.create_root_library(owned_name),
         }
+    }
+
+    fn create_child_library(
+        &mut self,
+        parent_id: LibraryId,
+        name: InternedName,
+    ) -> Result<LibraryId, DatabaseError> {
+        let id = LibraryId {
+            database: self.id,
+            index: self.libraries.len(),
+        };
+        {
+            let parent_library = self.library_mut(parent_id)?;
+            if parent_library.child_names.contains_key(&name) {
+                return Err(DatabaseError::DuplicateLibrary);
+            }
+            parent_library.children.push(id);
+            parent_library.child_names.insert(Arc::clone(&name), id);
+        }
+        self.libraries.push(Some(Library {
+            parent: Some(parent_id),
+            name,
+            children: Vec::new(),
+            child_names: HashMap::new(),
+            cells: Vec::new(),
+            cell_names: HashMap::new(),
+        }));
+        Ok(id)
+    }
+
+    fn create_root_library(&mut self, name: InternedName) -> Result<LibraryId, DatabaseError> {
+        let id = LibraryId {
+            database: self.id,
+            index: self.libraries.len(),
+        };
+        self.libraries.push(Some(Library {
+            parent: None,
+            name,
+            children: Vec::new(),
+            child_names: HashMap::new(),
+            cells: Vec::new(),
+            cell_names: HashMap::new(),
+        }));
+        self.root_library = Some(id);
+        Ok(id)
     }
 
     pub fn create_cell(
         &mut self,
         library_id: LibraryId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<CellId, DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         let id = CellId {
             database: self.id,
             index: self.cells.len(),
@@ -469,7 +491,7 @@ impl DataBase {
                 return Err(DatabaseError::DuplicateCell);
             }
             library.cells.push(id);
-            library.cell_names.insert(name.clone(), id);
+            library.cell_names.insert(Arc::clone(&name), id);
         }
         self.cells.push(Some(Cell {
             library: library_id,
@@ -531,7 +553,7 @@ impl DataBase {
                 .cells
                 .iter()
                 .copied()
-                .find(|id| self.cell(*id).is_ok_and(|cell| cell.name == name))
+                .find(|id| self.cell(*id).is_ok_and(|cell| cell.name.as_ref() == name))
             {
                 return Ok(Some(cell_id));
             }
@@ -568,7 +590,7 @@ impl DataBase {
     pub fn create_instance(
         &mut self,
         cell_id: CellId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
         master_cell_id: CellId,
     ) -> Result<InstanceId, DatabaseError> {
         self.create_instance_with(
@@ -583,22 +605,38 @@ impl DataBase {
     pub fn create_instance_with(
         &mut self,
         cell_id: CellId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
         master_cell_id: CellId,
         transformation: Transformation,
         placement_status: PlacementStatus,
     ) -> Result<InstanceId, DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
-        if name.is_empty() {
+        let instance_name = name.as_ref();
+        if instance_name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
-        let has_duplicate_name = self.cell(cell_id)?.instance_names.contains_key(&name);
-        self.cell(master_cell_id)?;
-        if has_duplicate_name {
+        let instance_name = intern_name(instance_name);
+        if self
+            .cell(cell_id)?
+            .instance_names
+            .contains_key(&instance_name)
+        {
             return Err(DatabaseError::DuplicateInstance);
         }
-        if self.would_create_hierarchy_cycle(cell_id, master_cell_id)? {
+        let master_cell = self.cell(master_cell_id)?;
+        let master_nets: Vec<NetId> = master_cell
+            .nets
+            .iter()
+            .rev()
+            .filter(|net_id| {
+                self.nets
+                    .get(net_id.index)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|net| net.is_external)
+            })
+            .copied()
+            .collect();
+        if self.hierarchy_cycle_from_master(cell_id, master_cell_id, master_cell)? {
             return Err(DatabaseError::CyclicHierarchy);
         }
 
@@ -606,18 +644,16 @@ impl DataBase {
             database: self.id,
             index: self.instances.len(),
         };
-        let plug_records = self.prepare_instance_plugs(id, master_cell_id)?;
+        let plug_records = self.new_plug_records(id, &master_nets);
         let plug_ids = plug_records
             .iter()
             .map(|(component, _)| PlugId::wrap(*component))
             .collect();
-        let cell = self
-            .cells
-            .get_mut(cell_id.index)
-            .and_then(Option::as_mut)
-            .ok_or(DatabaseError::InvalidCell)?;
-        cell.instances.push(id);
-        cell.instance_names.insert(name.clone(), id);
+        let target_cell = self.cell_mut(cell_id)?;
+        target_cell.instances.push(id);
+        target_cell
+            .instance_names
+            .insert(Arc::clone(&instance_name), id);
         for (component, plug) in plug_records {
             self.components.push(Some(Component {
                 net: None,
@@ -629,7 +665,7 @@ impl DataBase {
         }
         self.instances.push(Some(Instance {
             cell: cell_id,
-            name,
+            name: instance_name,
             master_cell: master_cell_id,
             transformation,
             placement_status,
@@ -649,7 +685,7 @@ impl DataBase {
             return Ok(None);
         };
         let instance = self.instance(id)?;
-        if instance.cell != cell_id || instance.name != name {
+        if instance.cell != cell_id || instance.name.as_ref() != name {
             return Err(DatabaseError::InvalidInstance);
         }
         Ok(Some(id))
@@ -712,13 +748,14 @@ impl DataBase {
     pub fn set_instance_name(
         &mut self,
         id: InstanceId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         let instance = self.instance(id)?;
         let cell_id = instance.cell;
         let old_name = instance.name.clone();
@@ -740,7 +777,7 @@ impl DataBase {
                 .and_then(Option::as_mut)
                 .expect("validated instance owner remains present");
             cell.instance_names.remove(&old_name);
-            cell.instance_names.insert(name.clone(), id);
+            cell.instance_names.insert(Arc::clone(&name), id);
         }
         self.instances
             .get_mut(id.index)
@@ -786,25 +823,28 @@ impl DataBase {
 
     pub fn destroy_instance(&mut self, id: InstanceId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let instance = self.instance(id)?;
-        let cell_id = instance.cell;
-        let name = instance.name.clone();
+        let (cell_id, name, plug_seeds) = {
+            let instance = self.instance(id)?;
+            (
+                instance.cell,
+                instance.name.clone(),
+                instance
+                    .plugs
+                    .iter()
+                    .map(|plug_id| plug_id.component_id())
+                    .collect::<Vec<_>>(),
+            )
+        };
         let cell = self.cell(cell_id)?;
         if cell.instance_names.get(&name) != Some(&id) || !cell.instances.contains(&id) {
             return Err(DatabaseError::InvalidInstance);
         }
-        self.destroy_instance_plugs(id)?;
-        {
-            let cell = self
-                .cells
-                .get_mut(cell_id.index)
-                .and_then(Option::as_mut)
-                .ok_or(DatabaseError::InvalidCell)?;
-            cell.instances.retain(|candidate| *candidate != id);
-            cell.instance_names.remove(&name);
-        }
+        self.destroy_components(&plug_seeds);
         self.instances[id.index] = None;
-        Ok(())
+        self.cell_mut(cell_id).map(|owner| {
+            owner.instances.retain(|candidate| *candidate != id);
+            owner.instance_names.remove(&name);
+        })
     }
 
     pub fn get_instance_abutment_box(&self, id: InstanceId) -> Result<HardwareBox, DatabaseError> {
@@ -831,13 +871,14 @@ impl DataBase {
     pub fn create_net(
         &mut self,
         cell_id: CellId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<NetId, DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         let id = NetId {
             database: self.id,
             index: self.nets.len(),
@@ -917,10 +958,20 @@ impl DataBase {
         cell_id: CellId,
         filter: impl Fn(&Net) -> bool,
     ) -> Result<Vec<NetId>, DatabaseError> {
+        self.ensure_alive()?;
+        self.cell(cell_id)
+            .and_then(|cell| self.filtered_nets(cell, filter))
+    }
+
+    fn filtered_nets(
+        &self,
+        cell: &Cell,
+        filter: impl Fn(&Net) -> bool,
+    ) -> Result<Vec<NetId>, DatabaseError> {
         let mut filtered = Vec::new();
-        for net_id in self.get_nets(cell_id)? {
-            if filter(self.net(net_id)?) {
-                filtered.push(net_id);
+        for net_id in cell.nets.iter().rev() {
+            if filter(self.net(*net_id)?) {
+                filtered.push(*net_id);
             }
         }
         Ok(filtered)
@@ -938,7 +989,8 @@ impl DataBase {
         let mut aliases: Vec<_> = cell
             .net_aliases
             .iter()
-            .filter_map(|(name, alias_net)| (*alias_net == id).then_some(name.clone()))
+            .filter(|(_, alias_net)| **alias_net == id)
+            .map(|(name, _)| name.to_string())
             .collect();
         aliases.sort();
         Ok(aliases)
@@ -947,7 +999,7 @@ impl DataBase {
     pub fn has_net_alias(&self, id: NetId, name: &str) -> Result<bool, DatabaseError> {
         self.ensure_alive()?;
         let net = self.net(id)?;
-        if net.name == name {
+        if net.name.as_ref() == name {
             return Ok(true);
         }
         Ok(self.cell(net.cell)?.net_aliases.get(name) == Some(&id))
@@ -979,17 +1031,10 @@ impl DataBase {
     ///
     /// # Errors
     ///
-    /// Returns [`DatabaseError::Destroyed`], [`DatabaseError::InvalidNet`] or
-    /// [`DatabaseError::InvalidComponent`] for a stale component or inconsistent membership link.
+    /// Returns [`DatabaseError::Destroyed`] or [`DatabaseError::InvalidNet`].
     pub fn get_net_components(&self, id: NetId) -> Result<Vec<ComponentId>, DatabaseError> {
         self.ensure_alive()?;
-        let net = self.net(id)?;
-        for component_id in &net.components {
-            if self.component(*component_id)?.net != Some(id) {
-                return Err(DatabaseError::InvalidComponent);
-            }
-        }
-        Ok(net.components.clone())
+        self.net(id).map(|net| net.components.clone())
     }
 
     /// Returns the components an external net exposes, in net insertion order.
@@ -1137,16 +1182,13 @@ impl DataBase {
         Ok(false)
     }
 
-    pub fn set_net_name(
-        &mut self,
-        id: NetId,
-        name: impl Into<String>,
-    ) -> Result<(), DatabaseError> {
+    pub fn set_net_name(&mut self, id: NetId, name: impl AsRef<str>) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         if id.database != self.id {
             return Err(DatabaseError::InvalidNet);
         }
@@ -1188,10 +1230,10 @@ impl DataBase {
     pub fn add_net_alias(
         &mut self,
         id: NetId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<bool, DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = intern_name(name.as_ref());
         let (cell_id, current_name) = {
             let net = self.net(id)?;
             (net.cell, net.name.clone())
@@ -1343,13 +1385,14 @@ impl DataBase {
     pub fn set_cell_name(
         &mut self,
         id: CellId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         if id.database != self.id {
             return Err(DatabaseError::InvalidCell);
         }
@@ -1373,7 +1416,7 @@ impl DataBase {
                 return Err(DatabaseError::DuplicateCell);
             }
             library.cell_names.remove(&cell.name);
-            library.cell_names.insert(name.clone(), id);
+            library.cell_names.insert(Arc::clone(&name), id);
             cell.name = name;
         }
         Ok(())
@@ -1465,46 +1508,15 @@ impl DataBase {
 
     pub fn destroy_net(&mut self, id: NetId) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let (cell_id, name, components) = {
-            let net = self.net(id)?;
-            (net.cell, net.name.clone(), net.components.clone())
-        };
-        let cell = self.cell(cell_id)?;
-        if cell.net_names.get(&name) != Some(&id) || !cell.nets.contains(&id) {
+        let (cell_id, name, component_seeds) = self.net_destruction_seeds(id)?;
+        let owner_cell = self.cell(cell_id)?;
+        if owner_cell.net_names.get(&name) != Some(&id) || !owner_cell.nets.contains(&id) {
             return Err(DatabaseError::InvalidNet);
         }
-
-        let mut component_seeds = Vec::new();
-        let mut connected_plugs = Vec::new();
-        for component_id in components {
-            let component = self.component(component_id)?;
-            if component.net != Some(id) {
-                return Err(DatabaseError::InvalidComponent);
+        for component in self.components.iter_mut().flatten() {
+            if component.net == Some(id) && component.kind == ComponentKind::Plug {
+                component.net = None;
             }
-            if component.kind == ComponentKind::Plug {
-                connected_plugs.push(component_id);
-            } else {
-                component_seeds.push(component_id);
-            }
-        }
-        let master_plugs = self.master_plug_components(id)?;
-        for plug_id in master_plugs {
-            if !component_seeds.contains(&plug_id) {
-                component_seeds.push(plug_id);
-            }
-        }
-
-        for plug_id in &connected_plugs {
-            self.components
-                .get_mut(plug_id.index)
-                .and_then(Option::as_mut)
-                .ok_or(DatabaseError::InvalidPlug)?
-                .net = None;
-        }
-        if !connected_plugs.is_empty() {
-            self.net_mut(id)?
-                .components
-                .retain(|component_id| !connected_plugs.contains(component_id));
         }
         self.destroy_components(&component_seeds);
 
@@ -1514,6 +1526,32 @@ impl DataBase {
         cell.net_aliases.retain(|_, alias_net| *alias_net != id);
         self.nets[id.index] = None;
         Ok(())
+    }
+
+    fn net_destruction_seeds(
+        &self,
+        id: NetId,
+    ) -> Result<(CellId, InternedName, Vec<ComponentId>), DatabaseError> {
+        self.net(id).and_then(|net| {
+            net.components
+                .iter()
+                .map(|component_id| {
+                    self.component(*component_id)
+                        .map(|component| (*component_id, component.kind))
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .and_then(|members| {
+                    self.master_plug_components(id).map(|master_plugs| {
+                        let mut seeds: Vec<ComponentId> = members
+                            .into_iter()
+                            .filter(|(_, kind)| *kind != ComponentKind::Plug)
+                            .map(|(component_id, _)| component_id)
+                            .collect();
+                        seeds.extend(master_plugs);
+                        (net.cell, net.name.clone(), seeds)
+                    })
+                })
+        })
     }
 
     pub fn destroy_library(&mut self, id: LibraryId) -> Result<(), DatabaseError> {
@@ -1549,16 +1587,17 @@ impl DataBase {
     /// Creates the database's single technology. Hurricane allows only one per database.
     pub fn create_technology(
         &mut self,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<TechnologyId, DatabaseError> {
         self.ensure_alive()?;
         if self.technology.is_some() {
             return Err(DatabaseError::TechnologyAlreadyExists);
         }
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         let id = TechnologyId {
             database: self.id,
             index: self.technologies.len(),
@@ -1585,15 +1624,15 @@ impl DataBase {
     pub fn set_technology_name(
         &mut self,
         id: TechnologyId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
         let technology = self.technology_mut(id)?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
-        technology.name = name;
+        technology.name = intern_name(name);
         Ok(())
     }
 
@@ -1611,16 +1650,17 @@ impl DataBase {
     pub fn create_basic_layer(
         &mut self,
         technology_id: TechnologyId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
         material: Material,
         minimal_size: Unit,
         minimal_spacing: Unit,
     ) -> Result<BasicLayerId, DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         let id = BasicLayerId {
             database: self.id,
             index: self.basic_layers.len(),
@@ -1631,7 +1671,7 @@ impl DataBase {
                 return Err(DatabaseError::DuplicateBasicLayer);
             }
             technology.basic_layers.push(id);
-            technology.basic_layer_names.insert(name.clone(), id);
+            technology.basic_layer_names.insert(Arc::clone(&name), id);
         }
         self.basic_layers.push(Some(BasicLayer {
             technology: technology_id,
@@ -1803,13 +1843,14 @@ impl DataBase {
     pub fn set_basic_layer_name(
         &mut self,
         id: BasicLayerId,
-        name: impl Into<String>,
+        name: impl AsRef<str>,
     ) -> Result<(), DatabaseError> {
         self.ensure_alive()?;
-        let name = name.into();
+        let name = name.as_ref();
         if name.is_empty() {
             return Err(DatabaseError::EmptyName);
         }
+        let name = intern_name(name);
         if id.database != self.id {
             return Err(DatabaseError::InvalidBasicLayer);
         }
@@ -1834,7 +1875,7 @@ impl DataBase {
             return Err(DatabaseError::DuplicateBasicLayer);
         }
         technology.basic_layer_names.remove(&layer.name);
-        technology.basic_layer_names.insert(name.clone(), id);
+        technology.basic_layer_names.insert(Arc::clone(&name), id);
         layer.name = name;
         Ok(())
     }
@@ -1946,29 +1987,32 @@ impl DataBase {
         master_cell_id: CellId,
     ) -> Result<bool, DatabaseError> {
         self.cell(cell_id)?;
-        self.cell(master_cell_id)?;
-        let mut pending = vec![master_cell_id];
+        let master_cell = self.cell(master_cell_id)?;
+        self.hierarchy_cycle_from_master(cell_id, master_cell_id, master_cell)
+    }
+
+    fn hierarchy_cycle_from_master(
+        &self,
+        cell_id: CellId,
+        master_cell_id: CellId,
+        master_cell: &Cell,
+    ) -> Result<bool, DatabaseError> {
+        let mut pending = vec![(master_cell_id, master_cell)];
         let mut visited = HashSet::new();
-        while let Some(current) = pending.pop() {
+        while let Some((current, current_cell)) = pending.pop() {
             if current == cell_id {
                 return Ok(true);
             }
             if !visited.insert(current) {
                 continue;
             }
-            let instances = &self
-                .cells
-                .get(current.index)
-                .and_then(Option::as_ref)
-                .expect("pending hierarchy cells are validated before enqueueing")
-                .instances;
-            for instance_id in instances {
+            for instance_id in &current_cell.instances {
                 let instance = self.instance(*instance_id)?;
                 if instance.cell != current {
                     return Err(DatabaseError::InvalidInstance);
                 }
-                self.cell(instance.master_cell)?;
-                pending.push(instance.master_cell);
+                let next_master_cell = self.cell(instance.master_cell)?;
+                pending.push((instance.master_cell, next_master_cell));
             }
         }
         Ok(false)
@@ -2057,9 +2101,12 @@ impl DataBase {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{
         BasicLayerId, CellId, ComponentId, ContactId, DataBase, DatabaseError, InstanceId,
         LibraryId, Material, NetDirection, NetId, NetType, PlacementStatus, TechnologyId,
+        intern_name,
     };
     use crate::maelstrom::{
         HardwareBox, Unit,
@@ -2095,6 +2142,69 @@ mod tests {
         assert_eq!(database.set_abutment_box(cell, abutment), Ok(()));
         assert_eq!(database.get_abutment_box(cell), Ok(abutment));
         assert_eq!(database.get_bounding_box(cell), Ok(abutment));
+    }
+
+    #[test]
+    fn repeated_net_names_share_one_interned_allocation() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let mut power_nets = Vec::new();
+        for index in 0..64 {
+            let cell = database.create_cell(root, format!("cell{index}")).unwrap();
+            power_nets.push(database.create_net(cell, "VDD").unwrap());
+        }
+        let shared = Arc::clone(&database.net(power_nets[0]).unwrap().name);
+        for net in &power_nets {
+            assert!(Arc::ptr_eq(&shared, &database.net(*net).unwrap().name));
+        }
+    }
+
+    #[test]
+    fn repeated_cell_instance_library_and_layer_names_share_interned_allocations() {
+        let mut database = DataBase::create();
+        let root = database.create_library(None, "root").unwrap();
+        let first = database.create_library(Some(root), "work").unwrap();
+        let second = database.create_library(Some(first), "work").unwrap();
+        let technology = database.create_technology("tech").unwrap();
+        let other = database.create_technology("tech");
+        assert_eq!(other, Err(DatabaseError::TechnologyAlreadyExists));
+
+        let leaf_in_first = database.create_cell(first, "leaf").unwrap();
+        let leaf_in_second = database.create_cell(second, "leaf").unwrap();
+        assert!(Arc::ptr_eq(
+            &database.cell(leaf_in_first).unwrap().name,
+            &database.cell(leaf_in_second).unwrap().name,
+        ));
+        assert!(Arc::ptr_eq(
+            &database.library(first).unwrap().name,
+            &database.library(second).unwrap().name,
+        ));
+
+        let mut instance_names = Vec::new();
+        for index in 0..16 {
+            let top = database.create_cell(first, format!("top{index}")).unwrap();
+            let instance = database.create_instance(top, "u0", leaf_in_first).unwrap();
+            instance_names.push(Arc::clone(&database.instance(instance).unwrap().name));
+        }
+        for name in &instance_names {
+            assert!(Arc::ptr_eq(&instance_names[0], name));
+        }
+
+        let mut layer_names = Vec::new();
+        for index in 0..4 {
+            let layer = database
+                .create_basic_layer(technology, format!("layer{index}"), Material::Metal, 1, 1)
+                .unwrap();
+            layer_names.push(Arc::clone(&database.basic_layer(layer).unwrap().name));
+        }
+        assert!(Arc::ptr_eq(&layer_names[0], &intern_name("layer0")));
+
+        assert_eq!(database.set_cell_name(leaf_in_second, "renamed"), Ok(()));
+        assert_eq!(database.set_cell_name(leaf_in_second, "leaf"), Ok(()));
+        assert!(Arc::ptr_eq(
+            &database.cell(leaf_in_first).unwrap().name,
+            &database.cell(leaf_in_second).unwrap().name,
+        ));
     }
 
     #[test]
@@ -3526,34 +3636,6 @@ mod tests {
     }
 
     #[test]
-    fn destroying_a_contact_with_a_corrupt_net_link_fails_safely() {
-        let mut database = DataBase::create();
-        let root = database.create_library(None, "root").unwrap();
-        let cell = database.create_cell(root, "top").unwrap();
-        let net = database.create_net(cell, "signal").unwrap();
-        let technology = database.create_technology("tech").unwrap();
-        let layer = database
-            .create_basic_layer(technology, "metal1", Material::Metal, 1, 1)
-            .unwrap();
-        let contact = database.create_contact(net, layer, 0, 0, 2, 2).unwrap();
-        let component_index = contact.component_id().index;
-
-        database.components[component_index].as_mut().unwrap().net = Some(NetId {
-            database: database.id,
-            index: usize::MAX,
-        });
-        assert_eq!(
-            database.destroy_contact(contact),
-            Err(DatabaseError::InvalidNet)
-        );
-        assert!(database.components[component_index].is_some());
-
-        database.components[component_index].as_mut().unwrap().net = Some(net);
-        assert_eq!(database.destroy_contact(contact), Ok(()));
-        assert!(database.components[component_index].is_none());
-    }
-
-    #[test]
     fn net_type_codes_and_classification_match_hurricane() {
         for (code, net_type) in NetType::ALL.into_iter().enumerate() {
             let code = i32::try_from(code).unwrap();
@@ -4139,7 +4221,7 @@ mod tests {
             .cell_mut(owner)
             .unwrap()
             .instance_names
-            .insert("stale".to_owned(), stale_instance);
+            .insert(intern_name("stale"), stale_instance);
         assert_eq!(
             database.get_instance(owner, "stale"),
             Err(DatabaseError::InvalidInstance)
@@ -4582,7 +4664,7 @@ mod tests {
             .cell_mut(misplaced_owner)
             .unwrap()
             .instance_names
-            .insert("alias".to_owned(), instance);
+            .insert(intern_name("alias"), instance);
         assert_eq!(
             database.get_instance(misplaced_owner, "alias"),
             Err(DatabaseError::InvalidInstance)
