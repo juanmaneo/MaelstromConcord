@@ -311,6 +311,62 @@ fn iterative_high_degree_mr_matches_oracle_at_d2_boundaries() {
 }
 
 #[test]
+fn high_degree_am_trees_match_oracle() {
+    let nets = parse_trees(include_str!("fixtures/flute/oracle_tree_hd_am.txt"));
+    assert_eq!(nets.len(), 16);
+    for net in &nets {
+        let mr_limit = if net.accuracy <= 6 {
+            500
+        } else {
+            (75 + 5 * net.accuracy) as usize
+        };
+        assert!(net.input_degree > mr_limit);
+        assert!(net.input_degree <= 150);
+    }
+    for accuracy in 7..=14 {
+        assert_eq!(
+            nets.iter()
+                .filter(|net| net.accuracy == accuracy)
+                .map(|net| net.input_degree)
+                .collect::<Vec<_>>(),
+            [(75 + 5 * accuracy + 1) as usize, 150]
+        );
+    }
+
+    for net in nets {
+        let flute = Flute::embedded(Options {
+            accuracy: net.accuracy,
+            local_refinement: false,
+            remove_duplicate_pin: false,
+        })
+        .unwrap();
+        let tree = flute
+            .tree(&net.pins)
+            .unwrap_or_else(|error| panic!("net {}: {error}", net.index));
+        assert_eq!(tree.deg, net.oracle.deg, "net {}", net.index);
+        assert_eq!(tree.length, net.oracle.length, "net {}", net.index);
+        if let Some((branch, (actual, expected))) = tree
+            .branch
+            .iter()
+            .zip(&net.oracle.branch)
+            .enumerate()
+            .find(|(_, (actual, expected))| actual != expected)
+        {
+            panic!(
+                "net {} (acc={}): branch {branch} differs: actual {actual:?}, oracle {expected:?}",
+                net.index, net.accuracy
+            );
+        }
+        assert_eq!(
+            tree.wirelength(),
+            net.oracle_wirelength,
+            "net {}",
+            net.index
+        );
+    }
+}
+
+#[test]
 fn high_degree_mr_duplicate_trees_match_oracle() {
     let nets = parse_trees(include_str!(
         "fixtures/flute/oracle_tree_hd_mr_duplicates.txt"

@@ -1,7 +1,7 @@
 // Oracle driver for the Coriolis FLUTE 3.1 library (Coriolis v2.5.4,
 // flute/src/3.1, commit e5baf38a394a81eddf2337dc3779161e321a60b4).
 //
-// Usage: driver <lut_dir> <seed> <count> <min_degree> <max_degree> <range> [allow_duplicates]
+// Usage: driver <lut_dir> <seed> <count> <min_degree> <max_degree> <range> [allow_duplicates] [accuracy]
 //
 // Writes deterministic fixture records to stdout. Each net has pin coordinates
 // in [0, range) and an accuracy cycling through 1..5. Pins are distinct unless
@@ -33,27 +33,28 @@ uint64_t next_random() {
 }  // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 7 && argc != 8) {
+  if (argc != 7 && argc != 8 && argc != 9) {
     std::fprintf(stderr,
                  "usage: %s <lut_dir> <seed> <count> <min_degree> "
-                 "<max_degree> <range> [allow_duplicates]\n",
+                 "<max_degree> <range> [allow_duplicates] [accuracy]\n",
                  argv[0]);
     return 2;
   }
-  bool allow_duplicates = argc == 8 && std::atoi(argv[7]) != 0;
+  bool allow_duplicates = argc >= 8 && std::atoi(argv[7]) != 0;
   std::string lut_dir = argv[1];
   g_state = std::strtoull(argv[2], nullptr, 10);
   int count = std::atoi(argv[3]);
   int min_degree = std::atoi(argv[4]);
   int max_degree = std::atoi(argv[5]);
   uint64_t range = std::strtoull(argv[6], nullptr, 10);
+  int fixed_accuracy = argc == 9 ? std::atoi(argv[8]) : 0;
 
   readLUT(lut_dir);
 
   for (int net = 0; net < count; ++net) {
     int degree = min_degree + static_cast<int>(next_random() %
                                                (max_degree - min_degree + 1));
-    int acc = 1 + net % 5;
+    int acc = fixed_accuracy > 0 ? fixed_accuracy : 1 + net % 5;
     std::vector<DTYPE> x(degree), y(degree);
     std::set<std::pair<DTYPE, DTYPE>> seen;
     for (int i = 0; i < degree;) {

@@ -143,9 +143,8 @@ impl Flute<'_> {
     ///
     /// # Errors
     ///
-    /// Returns [`FluteError::HighDegreeNotPorted`] when a net needs a high-degree
-    /// mode not implemented for its configured accuracy. High-degree routing is
-    /// currently supported only through accuracy six.
+    /// Returns [`FluteError::HighDegreeNotPorted`] only when no high-degree
+    /// mode is available for the configured accuracy.
     pub fn tree(&self, pins: &[Point]) -> Result<Tree, FluteError> {
         check_pins(pins, 2)?;
         if let [p, q] = pins {
@@ -183,10 +182,19 @@ fn medium_limit(acc: i32) -> i64 {
     25 + 120 / (i64::from(acc) * i64::from(acc))
 }
 
+/// Largest degree served by iterative MR (`D2` in `flute.h`).
+fn high_degree_mr_limit(acc: i32) -> i64 {
+    if acc <= 6 {
+        500
+    } else {
+        75 + 5 * i64::from(acc)
+    }
+}
+
 impl Flute<'_> {
     /// Dispatches on degree: lookup table, medium-degree search, or the
     /// high-degree search (`flutes_ALLD` in `flute.h`).
-    fn flutes_alld(
+    pub(super) fn flutes_alld(
         &self,
         d: usize,
         xs: &[Unit],
@@ -196,10 +204,10 @@ impl Flute<'_> {
     ) -> Result<Tree, FluteError> {
         if d <= super::DPARAM || d as i64 <= medium_limit(acc) {
             Ok(self.flutes_lmd(d, xs, ys, s, acc))
-        } else if acc <= 6 {
+        } else if d as i64 <= high_degree_mr_limit(acc) {
             Ok(self.flutes_hd_mr(d, xs, ys, s, acc))
         } else {
-            Err(FluteError::HighDegreeNotPorted { degree: d })
+            self.flutes_hd_am(d, xs, ys, s, acc)
         }
     }
 }

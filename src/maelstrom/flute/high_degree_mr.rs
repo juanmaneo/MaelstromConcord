@@ -258,7 +258,7 @@ impl Flute<'_> {
 /// Produces the rooted RMST edge sequence used by flute_mr, together with its
 /// initial all-in-tree markers. Consecutive duplicate coordinates are retained
 /// as a parent chain, matching build_rmst in the C implementation.
-fn build_rmst(points: &[Point]) -> (Vec<usize>, Vec<usize>) {
+pub(super) fn build_rmst(points: &[Point]) -> (Vec<usize>, Vec<usize>) {
     let d = points.len();
     let mut unique = Vec::with_capacity(d);
     let mut original_to_unique = vec![0usize; d];
