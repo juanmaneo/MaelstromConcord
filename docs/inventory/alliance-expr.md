@@ -51,11 +51,26 @@ ASCII transformation and reserved-word list in `ablvhdl.c`/`ablvhdl.h`; non-ASCI
 not Oracle-tested. Source-derived behavior is tested in `tests/concord_abl.rs`, not Oracle-tested in
 this worktree.
 
+## ABE declaration status
+
+Source boundary: Alliance v5.1.1 `alliance/src/abe/src/abe.h:253-323`; the dictionary functions are
+implemented in `beh_dict.c:141-333`. Deprecation status: unknown; no ABE-local deprecation marker was
+audited.
+
+| Declaration family | Status | Rust representation / semantic note |
+| --- | --- | --- |
+| `beh_initab`, `beh_addtab`, `beh_chktab`, `beh_fretab` | implemented | `BehaviorDictionary::new`, `add`, `check`, and `clear` provide owned dictionary operations; key and context comparison uses string value equality instead of C pointer identity. Fields 0-6 narrow to signed 16-bit values, field 7 stores a full signed 64-bit value, and missing/unsupported reads return zero. |
+| `beh_addbeaux`, `beh_addbebux`, `beh_addbebus`, `beh_addbefig`, `beh_addbegen`, `beh_addbemsg`, `beh_addbeout`, `beh_addbepor`, `beh_addbereg`, `beh_addberin`, `beh_addbepgm`, `beh_addbiabl`, `beh_addbinode` | not implemented | Typed behavioral-design record construction remains unported. |
+| `beh_delbeaux`, `beh_delbebux`, `beh_delbebus`, `beh_delbefig`, `beh_delbegen`, `beh_delbemsg`, `beh_delbeout`, `beh_delbepor`, `beh_delbereg`, `beh_delberin`, `beh_delbepgm`, `beh_delbiabl`, `beh_delbinode` | not implemented | Linked-list removal by name remains unported. |
+| `beh_frebeaux`, `beh_frebebux`, `beh_frebebus`, `beh_frebefig`, `beh_frebegen`, `beh_frebemsg`, `beh_frebeout`, `beh_frebepor`, `beh_frebereg`, `beh_freberin`, `beh_frebepgm`, `beh_frebiabl`, `beh_frebinode` | not applicable | Rust ownership replaces manual frees; record families are not yet represented. |
+| `beh_viewbefig`, `beh_viewbiabl`, `beh_viewbereg`, `beh_viewbebux`, `beh_viewbebus`, `beh_viewbeout`, `beh_viewbeaux`, `beh_viewbepor` | not implemented | Text and stdout views remain unported. |
+| `beh_rmvbeaux`, `beh_rmvbebux`, `beh_rmvbebus`, `beh_rmvbefig`, `beh_rmvbegen`, `beh_rmvbemsg`, `beh_rmvbeout`, `beh_rmvbepor`, `beh_rmvbereg`, `beh_rmvberin`, `beh_rmvbepgm` | not implemented | Linked-list removal by name remains unported. |
+| `beh_error`, `beh_message`, `beh_toolbug` | not implemented | C global diagnostic reporting remains unported. |
+
 ## Other assigned packages
 
-`vex` was audited for its standard-function identifier family and extended in this increment. No
-declarations from `abe`, `abv`, `bdd`, `btr`, `bhl`, or `aut` were audited or changed; their
-status remains pending and will be recorded here as those packages are ported.
+No declarations from `abv`, `bdd`, `btr`, `bhl`, or `aut` have been audited yet; their status remains
+pending and will be recorded here as those packages are ported.
 
 ## VEX declaration status (audited family)
 
