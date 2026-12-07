@@ -107,6 +107,7 @@ unknown; no VEX-local deprecation marker was audited.
 | `VEX_LITERAL_BY_ID`, `VEX_MAX_ID`, `getvexliteralid` | implemented | `LogicLiteral::from_id`, `id`, `from_char`, and `as_char` model lookup without mutable C globals. |
 | `evalvexnotliteral`, `evalvexandliteral`, `evalvexorliteral`, `evalvexxorliteral` | partial | `LogicLiteral` evaluates all operations against Alliance's truth tables; these C output-parameter status codes are not duplicated. |
 | `getvexintnumbit`, `getvexintervalnumbit` | implemented | `integer_bit_width` and `interval_bit_width` preserve Alliance's 32-bit magnitude cap and signed interval sizing; the Rust interval implementation safely handles `i64::MIN`. |
+| `getvexvectorpos`, `getvexvectorindex`, `getvexvectormin`, `getvexvectormax` | implemented | `VectorRange` preserves declared ascending/descending bounds and maps indexes and storage positions, returning `None` outside the range. |
 | Remaining `vex.h` operator constants, expression construction, query, transform, and view APIs | not implemented | These families remain to be audited and ported. |
 
 ## CTL normalization semantics

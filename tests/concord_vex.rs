@@ -1,5 +1,5 @@
 use maelstrom_concord::concord::vex::{
-    LogicLiteral, StandardFunction, VhdlType, integer_bit_width, interval_bit_width,
+    LogicLiteral, StandardFunction, VectorRange, VhdlType, integer_bit_width, interval_bit_width,
 };
 
 const LITERALS: [LogicLiteral; 9] = [
@@ -15,6 +15,49 @@ const LITERALS: [LogicLiteral; 9] = [
 ];
 
 const LITERAL_CHARS: [char; 9] = ['u', 'x', '0', '1', 'z', 'w', 'l', 'h', '-'];
+
+#[test]
+fn vector_range_maps_ascending_and_descending_bounds() {
+    let descending = VectorRange::new(7, 0);
+    assert_eq!(descending.left(), 7);
+    assert_eq!(descending.right(), 0);
+    assert_eq!(descending.minimum(), 0);
+    assert_eq!(descending.maximum(), 7);
+    assert_eq!(descending.width(), 8);
+    assert_eq!(descending.position(7), Some(0));
+    assert_eq!(descending.position(0), Some(7));
+    assert_eq!(descending.position(8), None);
+    assert_eq!(descending.index_at(0), Some(7));
+    assert_eq!(descending.index_at(7), Some(0));
+    assert_eq!(descending.index_at(-1), None);
+    assert_eq!(descending.index_at(8), None);
+
+    let ascending = VectorRange::new(-2, 2);
+    assert_eq!(ascending.minimum(), -2);
+    assert_eq!(ascending.maximum(), 2);
+    assert_eq!(ascending.width(), 5);
+    assert_eq!(ascending.position(-2), Some(0));
+    assert_eq!(ascending.position(2), Some(4));
+    assert_eq!(ascending.position(3), None);
+    assert_eq!(ascending.index_at(0), Some(-2));
+    assert_eq!(ascending.index_at(4), Some(2));
+    assert_eq!(ascending.index_at(5), None);
+}
+
+#[test]
+fn vector_range_handles_single_entry_and_extreme_bounds() {
+    let single = VectorRange::new(-4, -4);
+    assert_eq!(single.width(), 1);
+    assert_eq!(single.position(-4), Some(0));
+    assert_eq!(single.index_at(0), Some(-4));
+    assert_eq!(single.position(-3), None);
+    assert_eq!(single.index_at(1), None);
+
+    let full_range = VectorRange::new(i16::MIN, i16::MAX);
+    assert_eq!(full_range.width(), 65_536);
+    assert_eq!(full_range.position(i16::MAX), Some(65_535));
+    assert_eq!(full_range.index_at(i16::MAX), Some(-1));
+}
 
 #[test]
 fn literal_ids_and_characters_match_alliance_constants() {

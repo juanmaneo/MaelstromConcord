@@ -1,5 +1,108 @@
 pub const UPSTREAM_HEADERS: &[&str] = &["vex.h"];
 
+/// Inclusive bounds for a VEX vector, preserving its declared direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VectorRange {
+    left: i16,
+    right: i16,
+}
+
+impl VectorRange {
+    /// Creates a vector range from its declared left and right bounds.
+    ///
+    /// # Errors
+    ///
+    /// This constructor is infallible; all `i16` bound pairs are valid.
+    pub const fn new(left: i16, right: i16) -> Self {
+        Self { left, right }
+    }
+
+    /// Returns the declared left bound.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub const fn left(self) -> i16 {
+        self.left
+    }
+
+    /// Returns the declared right bound.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub const fn right(self) -> i16 {
+        self.right
+    }
+
+    /// Returns the lesser of the declared bounds.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub const fn minimum(self) -> i16 {
+        if self.left < self.right {
+            self.left
+        } else {
+            self.right
+        }
+    }
+
+    /// Returns the greater of the declared bounds.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub const fn maximum(self) -> i16 {
+        if self.left > self.right {
+            self.left
+        } else {
+            self.right
+        }
+    }
+
+    /// Returns the number of indexes in the inclusive range.
+    ///
+    /// # Errors
+    ///
+    /// This calculation is infallible.
+    pub fn width(self) -> u32 {
+        u32::from(self.left.abs_diff(self.right)) + 1
+    }
+
+    /// Maps a declared index to its zero-based storage position.
+    ///
+    /// Positions follow the declared order: the left bound is position zero.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible; an index outside the range is represented by `None`.
+    pub fn position(self, index: i16) -> Option<u32> {
+        if index < self.minimum() || index > self.maximum() {
+            return None;
+        }
+
+        Some(u32::from(self.left.abs_diff(index)))
+    }
+
+    /// Maps a zero-based storage position to its declared index.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible; a negative or out-of-range position is represented by `None`.
+    pub fn index_at(self, position: i16) -> Option<i16> {
+        if position < 0 || i64::from(position) >= i64::from(self.width()) {
+            return None;
+        }
+
+        if self.left >= self.right {
+            Some(self.left - position)
+        } else {
+            Some(self.left + position)
+        }
+    }
+}
+
 /// Returns Alliance's bit count for a signed integer width operand.
 ///
 /// Alliance reports zero for negative values, one for zero, and at most 32 bits for
