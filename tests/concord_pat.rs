@@ -7,7 +7,7 @@ fn event_list_prepends_events_and_initializes_simulated_value_from_user_value() 
 
     let inserted = events.add(3, b'0');
     assert_eq!(
-        *inserted,
+        inserted,
         PatternEvent {
             index: 3,
             user_value: b'0',

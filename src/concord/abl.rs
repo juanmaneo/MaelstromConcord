@@ -1378,7 +1378,10 @@ impl Expression {
         let index = if end == digit_start {
             0
         } else {
-            trimmed_index[..end].parse::<i64>().ok()?
+            match trimmed_index[..end].parse::<i64>() {
+                Ok(index) => index,
+                Err(_) => return None,
+            }
         };
 
         Some((vector_name.to_owned(), index))
@@ -1390,7 +1393,7 @@ impl Expression {
         self.operands().get(index)
     }
 
-    /// Appends an operand to an operation, matching ABL's head-expression append.
+    /// Appends an operand to an operation, matching ABL's queue-expression append.
     ///
     /// This intentionally permits n-ary operators, as the C chain representation does.
     ///
@@ -1407,9 +1410,31 @@ impl Expression {
         }
     }
 
-    /// Removes and returns an operand by its zero-based position.
+    /// Inserts an operand before the current first operand, matching `addablhexpr`.
     ///
-    /// Returns `None` for atoms and out-of-range positions.
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::NotOperation`] when called on an atom.
+    pub fn prepend_operand(&mut self, operand: Self) -> Result<(), ExpressionError> {
+        match self {
+            Self::Atom(_) => Err(ExpressionError::NotOperation),
+            Self::Operation { operands, .. } => {
+                operands.insert(0, operand);
+                Ok(())
+            }
+        }
+    }
+
+    /// Returns an owned deep copy, matching `dupablexpr` without allocator state.
+    #[must_use]
+    pub fn duplicate(&self) -> Self {
+        self.clone()
+    }
+
+    /// Removes and returns an operand by its zero-based position, matching `delablexprnum`.
+    ///
+    /// Returns `None` for atoms and out-of-range positions. Dropping an expression replaces
+    /// `delablexpr`; explicit C-style deallocation is not needed for owned Rust values.
     pub fn remove_operand(&mut self, index: usize) -> Option<Self> {
         match self {
             Self::Atom(_) => None,

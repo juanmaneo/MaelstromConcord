@@ -1,25 +1,43 @@
+/// Header files installed by the upstream Alliance `genpat` package.
 pub const UPSTREAM_HEADERS: &[&str] = &["genpat.h"];
 
+/// A PAT time unit accepted by the GenPAT API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimeUnit {
+    /// Alliance virtual units (`vu`).
     Virtual,
+    /// Femtoseconds (`fs`).
     Femtosecond,
+    /// Picoseconds (`ps`).
     Picosecond,
+    /// Nanoseconds (`ns`).
     Nanosecond,
+    /// Microseconds (`us`).
     Microsecond,
+    /// Milliseconds (`ms`).
     Millisecond,
 }
 
+/// The five conversion factors stored for a selected PAT time unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimeUnitFactors {
+    /// Femtosecond factor.
     pub femtoseconds: f32,
+    /// Picosecond factor.
     pub picoseconds: f32,
+    /// Nanosecond factor.
     pub nanoseconds: f32,
+    /// Microsecond factor.
     pub microseconds: f32,
+    /// Millisecond factor.
     pub milliseconds: f32,
 }
 
 impl TimeUnit {
+    /// Looks up a unit by its exact Alliance spelling.
+    ///
+    /// Returns `None` when the spelling is not recognized.
+    #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "" | "vu" => Some(Self::Virtual),
@@ -32,6 +50,10 @@ impl TimeUnit {
         }
     }
 
+    /// Converts an Alliance time-unit code to a typed value.
+    ///
+    /// Returns `None` for codes outside the declared range.
+    #[must_use]
     pub const fn from_code(code: i32) -> Option<Self> {
         match code {
             0 => Some(Self::Virtual),
@@ -44,6 +66,8 @@ impl TimeUnit {
         }
     }
 
+    /// Returns the Alliance time-unit code.
+    #[must_use]
     pub const fn code(self) -> i32 {
         match self {
             Self::Virtual => 0,
@@ -55,6 +79,8 @@ impl TimeUnit {
         }
     }
 
+    /// Returns the source-defined conversion factor table for this unit.
+    #[must_use]
     pub const fn factors(self) -> TimeUnitFactors {
         match self {
             Self::Virtual => TimeUnitFactors {

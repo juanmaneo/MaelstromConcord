@@ -107,6 +107,11 @@ impl HashTable {
         self.elements.len()
     }
 
+    /// Returns an iterator over stored elements for read-only table views.
+    pub fn iter(&self) -> impl Iterator<Item = &HashElement> {
+        self.elements.values()
+    }
+
     /// Returns whether the table contains no elements.
     ///
     /// # Errors
@@ -250,6 +255,11 @@ impl HashTable2 {
     /// This accessor is infallible.
     pub fn len(&self) -> usize {
         self.elements.values().map(HashMap::len).sum()
+    }
+
+    /// Returns an iterator over stored key pairs for read-only table views.
+    pub fn iter(&self) -> impl Iterator<Item = &HashElement2> {
+        self.elements.values().flat_map(HashMap::values)
     }
 
     /// Returns whether the table contains no key pairs.

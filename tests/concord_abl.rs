@@ -547,7 +547,7 @@ fn expression_views_propagate_errors_from_nested_unary_operands() {
 }
 
 #[test]
-fn operand_mutation_matches_alliance_append_and_indexed_delete() {
+fn operand_mutation_matches_alliance_queue_head_and_indexed_delete() {
     let first = Expression::atom("first");
     let second = Expression::atom("second");
     let third = Expression::atom("third");
@@ -568,12 +568,25 @@ fn operand_mutation_matches_alliance_append_and_indexed_delete() {
     assert_eq!(operation.operands(), &[first.clone(), third.clone()]);
     assert_eq!(operation.remove_operand(2), None);
 
+    operation
+        .prepend_operand(Expression::atom("head"))
+        .expect("head insertion into an operation should succeed");
+    assert_eq!(
+        operation.operands(),
+        &[Expression::atom("head"), first.clone(), third.clone()]
+    );
+    assert_eq!(operation.duplicate(), operation);
+
     let mut atom = Expression::atom("atom");
     assert_eq!(
         atom.append_operand(Expression::zero()),
         Err(ExpressionError::NotOperation)
     );
     assert_eq!(atom.remove_operand(0), None);
+    assert_eq!(
+        atom.prepend_operand(Expression::zero()),
+        Err(ExpressionError::NotOperation)
+    );
     assert_eq!(
         ExpressionError::NotOperation.to_string(),
         "atoms cannot contain operands"

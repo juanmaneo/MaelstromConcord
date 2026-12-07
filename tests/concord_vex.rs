@@ -1,6 +1,6 @@
 use maelstrom_concord::concord::vex::{
-    LogicLiteral, NodeFlags, NodeKind, NodeProperty, Operator as VexOperator, StandardFunction,
-    VectorRange, VhdlType, ViewLanguage, integer_bit_width, interval_bit_width,
+    LogicLiteral, NodeFlags, NodeKind, NodeProperty, OperandClass, Operator as VexOperator,
+    StandardFunction, VectorRange, VhdlType, ViewLanguage, integer_bit_width, interval_bit_width,
 };
 
 const LITERALS: [LogicLiteral; 9] = [
@@ -497,6 +497,22 @@ fn operator_codes_names_classifications_and_verilog_names_match_alliance() {
     assert_eq!(VexOperator::from_code(i64::MIN), None);
     assert_eq!(VexOperator::from_name("or"), None);
     assert_eq!(VexOperator::from_name(""), None);
+}
+
+#[test]
+fn operator_operand_classes_match_alliance_operator_categories() {
+    let classes = [
+        (VexOperator::Not, OperandClass::Unary, 0),
+        (VexOperator::Equal, OperandClass::Binary, 2),
+        (VexOperator::Or, OperandClass::Variadic, 3),
+        (VexOperator::Array, OperandClass::Array, 4),
+    ];
+
+    for (operator, class, code) in classes {
+        assert_eq!(operator.operand_class(), class);
+        assert_eq!(operator.operand_class_code(), code);
+        assert_eq!(class.code(), code);
+    }
 }
 
 #[test]

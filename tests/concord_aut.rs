@@ -21,6 +21,14 @@ fn hash_table_add_search_and_duplicate_update_by_string_key() {
     let updated = table.add("clock", -7);
     assert_eq!(updated.value(), -7);
     assert_eq!(table.len(), 1);
+    assert_eq!(
+        table
+            .iter()
+            .map(|entry| (entry.key(), entry.value()))
+            .collect::<Vec<_>>(),
+        vec![("clock", -7)],
+        "a single-key table view should expose the updated stored entry"
+    );
 }
 
 #[test]
@@ -49,6 +57,11 @@ fn two_key_hash_table_add_search_and_update_by_string_value() {
 
     assert_eq!(table.add("module", "clock", -1).value(), -1);
     assert_eq!(table.len(), 3);
+    assert_eq!(
+        table.iter().map(|element| element.value()).sum::<i64>(),
+        84,
+        "a two-key table view should include each stored pair exactly once"
+    );
 }
 
 #[test]

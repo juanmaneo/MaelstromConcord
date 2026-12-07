@@ -751,6 +751,32 @@ impl VhdlType {
     }
 }
 
+/// Alliance's operator operand-class categories.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OperandClass {
+    /// The operator has one operand.
+    Unary,
+    /// The operator has two operands.
+    Binary,
+    /// Alliance's class-three marker, used for n-ary and ternary constructors.
+    Variadic,
+    /// The array-construction marker.
+    Array,
+}
+
+impl OperandClass {
+    /// Returns Alliance's numeric operand-class marker.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Unary => 0,
+            Self::Binary => 2,
+            Self::Variadic => 3,
+            Self::Array => 4,
+        }
+    }
+}
+
 /// An Alliance VEX expression operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Operator {
@@ -1102,15 +1128,9 @@ impl Operator {
         }
     }
 
-    /// Returns Alliance's encoded operator operand class.
-    ///
-    /// Zero denotes unary operators; two denotes binary operators; three is Alliance's
-    /// variadic/ternary marker; four is the ARRAY marker.
-    ///
-    /// # Errors
-    ///
-    /// This lookup is infallible.
-    pub const fn operand_class_code(self) -> u8 {
+    /// Returns the typed operand class represented by Alliance's operator table.
+    #[must_use]
+    pub const fn operand_class(self) -> OperandClass {
         match self {
             Self::Not
             | Self::Neg
@@ -1130,7 +1150,7 @@ impl Operator {
             | Self::Ax
             | Self::Ef
             | Self::Eg
-            | Self::Ex => 0,
+            | Self::Ex => OperandClass::Unary,
             Self::Equal
             | Self::NotEqual
             | Self::LessThan
@@ -1148,7 +1168,7 @@ impl Operator {
             | Self::Au
             | Self::Eu
             | Self::Equiv
-            | Self::Imply => 2,
+            | Self::Imply => OperandClass::Binary,
             Self::Concat
             | Self::Or
             | Self::And
@@ -1160,9 +1180,15 @@ impl Operator {
             | Self::Multiply
             | Self::To
             | Self::Downto
-            | Self::IndexN => 3,
-            Self::Array => 4,
+            | Self::IndexN => OperandClass::Variadic,
+            Self::Array => OperandClass::Array,
         }
+    }
+
+    /// Returns Alliance's encoded operator operand class.
+    #[must_use]
+    pub const fn operand_class_code(self) -> u8 {
+        self.operand_class().code()
     }
 
     /// Returns whether Alliance treats this operator as unary.
