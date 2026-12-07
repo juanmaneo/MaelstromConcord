@@ -129,3 +129,209 @@ impl LogicLiteral {
         Self::from_char(character as char).expect("VEX truth tables contain valid literals")
     }
 }
+
+/// A language used by Alliance's expression viewer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ViewLanguage {
+    /// VHDL expression output.
+    Vhdl,
+    /// Verilog expression output.
+    Verilog,
+}
+
+impl ViewLanguage {
+    /// Converts an Alliance view-language code to its typed value.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` for codes other than `0` and `1`.
+    pub const fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Vhdl),
+            1 => Some(Self::Verilog),
+            _ => None,
+        }
+    }
+
+    /// Returns the Alliance view-language code.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible.
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Vhdl => 0,
+            Self::Verilog => 1,
+        }
+    }
+}
+
+/// The encoded kind of a VEX expression node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NodeKind {
+    /// An atom node.
+    Atom,
+    /// An operator node.
+    Operator,
+    /// A function node.
+    Function,
+}
+
+impl NodeKind {
+    /// Converts an Alliance node-kind bit pattern into its typed value.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` for values other than the atom, operator, and function masks.
+    pub const fn from_code(code: u16) -> Option<Self> {
+        match code {
+            0x1000 => Some(Self::Atom),
+            0x2000 => Some(Self::Operator),
+            0x4000 => Some(Self::Function),
+            _ => None,
+        }
+    }
+
+    /// Returns the Alliance bit pattern for this node kind.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible.
+    pub const fn code(self) -> u16 {
+        match self {
+            Self::Atom => 0x1000,
+            Self::Operator => 0x2000,
+            Self::Function => 0x4000,
+        }
+    }
+}
+
+/// A mutable boolean property stored in the VEX node type word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NodeProperty {
+    /// The node is tagged.
+    Tag,
+    /// The atom name represents a literal.
+    AtomLiteral,
+    /// The node is signed.
+    Signed,
+    /// The node represents a bit value.
+    Bit,
+    /// The node's vector direction is downward.
+    Down,
+    /// The node has variable width.
+    VariableWidth,
+    /// The first user-defined bit.
+    User1,
+    /// The second user-defined bit.
+    User2,
+}
+
+impl NodeProperty {
+    const fn mask(self) -> u16 {
+        match self {
+            Self::Tag => 0x8000,
+            Self::AtomLiteral => 0x0100,
+            Self::Signed => 0x0200,
+            Self::Bit => 0x0400,
+            Self::Down => 0x0800,
+            Self::VariableWidth => 0x0080,
+            Self::User1 => 0x0020,
+            Self::User2 => 0x0040,
+        }
+    }
+}
+
+/// The VEX node's packed type and property bits, represented without a C node pointer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NodeFlags(u16);
+
+impl NodeFlags {
+    /// Creates node flags from their raw Alliance type word.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible and preserves all 16 input bits.
+    pub const fn from_raw(raw: u16) -> Self {
+        Self(raw)
+    }
+
+    /// Returns the raw Alliance type word.
+    ///
+    /// # Errors
+    ///
+    /// This accessor is infallible.
+    pub const fn raw(self) -> u16 {
+        self.0
+    }
+
+    /// Returns the encoded node kind when the type bits contain a recognized kind.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` when no recognized node kind is encoded.
+    pub const fn kind(self) -> Option<NodeKind> {
+        NodeKind::from_code(self.0 & 0x7000)
+    }
+
+    /// Replaces the node kind while preserving all non-kind bits.
+    ///
+    /// # Errors
+    ///
+    /// This mutation is infallible.
+    pub fn set_kind(&mut self, kind: NodeKind) {
+        self.0 = (self.0 & !0x7000) | kind.code();
+    }
+
+    /// Returns whether the selected node property is set.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible.
+    pub const fn has(self, property: NodeProperty) -> bool {
+        self.0 & property.mask() != 0
+    }
+
+    /// Sets or clears the selected node property.
+    ///
+    /// # Errors
+    ///
+    /// This mutation is infallible.
+    pub fn set(&mut self, property: NodeProperty, enabled: bool) {
+        let mask = property.mask();
+        if enabled {
+            self.0 |= mask;
+        } else {
+            self.0 &= !mask;
+        }
+    }
+
+    /// Returns the VHDL type code embedded in the low type bits.
+    ///
+    /// # Errors
+    ///
+    /// This lookup is infallible; the raw five-bit code may not map to a declared [`VhdlType`].
+    pub const fn vhdl_type_code(self) -> u16 {
+        self.0 & 0x001f
+    }
+
+    /// Returns the VHDL type when the embedded code is declared by Alliance.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` for reserved type codes.
+    pub fn vhdl_type(self) -> Option<VhdlType> {
+        VhdlType::from_id(i32::from(self.vhdl_type_code()))
+    }
+
+    /// Replaces the embedded VHDL type code, preserving all other bits.
+    ///
+    /// Only the low five bits of `code` are stored, matching the type-field width.
+    ///
+    /// # Errors
+    ///
+    /// This mutation is infallible.
+    pub fn set_vhdl_type_code(&mut self, code: u16) {
+        self.0 = (self.0 & !0x001f) | (code & 0x001f);
+    }
+}
