@@ -264,6 +264,7 @@ pub enum DatabaseError {
     IncompatibleAnchor,
     IncompatiblePlugNet,
     IncompatibleMasterNet,
+    NotExternalNet,
     PlugHasComponents,
     NetHasConnectedPlugs,
     InvalidInstance,
@@ -328,6 +329,7 @@ struct Component {
     net: Option<NetId>,
     layer: Option<BasicLayerId>,
     kind: ComponentKind,
+    is_external_component: bool,
 }
 
 struct Contact {
@@ -621,6 +623,7 @@ impl DataBase {
                 net: None,
                 layer: None,
                 kind: ComponentKind::Plug,
+                is_external_component: false,
             }));
             self.plugs.insert(component.index, plug);
         }
@@ -987,6 +990,70 @@ impl DataBase {
             }
         }
         Ok(net.components.clone())
+    }
+
+    /// Returns the components an external net exposes, in net insertion order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`], or [`DatabaseError::InvalidNet`] for a stale or
+    /// foreign net, and [`DatabaseError::NotExternalNet`] when the net is internal.
+    pub fn get_net_external_components(
+        &self,
+        id: NetId,
+    ) -> Result<Vec<ComponentId>, DatabaseError> {
+        self.ensure_alive()?;
+        let net = self.net(id)?;
+        if !net.is_external {
+            return Err(DatabaseError::NotExternalNet);
+        }
+        net.components
+            .iter()
+            .map(|&component_id| {
+                self.component(component_id)
+                    .map(|component| (component_id, component.is_external_component))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(|flagged| {
+                flagged
+                    .into_iter()
+                    .filter(|(_, is_external)| *is_external)
+                    .map(|(component_id, _)| component_id)
+                    .collect()
+            })
+    }
+
+    /// Marks or unmarks a component as one of its net's external components.
+    ///
+    /// Clearing the mark always succeeds, even for a component detached from every net.
+    /// Components that move to another net or are destroyed leave their former net's external
+    /// components.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`], or [`DatabaseError::InvalidComponent`] for a stale
+    /// or foreign component. Marking also returns [`DatabaseError::InvalidComponent`] for a
+    /// component not attached to a net, and [`DatabaseError::NotExternalNet`] when the component's
+    /// net is internal.
+    pub fn set_external_component(
+        &mut self,
+        id: ComponentId,
+        is_external_component: bool,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        if is_external_component {
+            let is_external_net = self
+                .component(id)?
+                .net
+                .ok_or(DatabaseError::InvalidComponent)
+                .and_then(|net_id| self.net(net_id))?
+                .is_external;
+            if !is_external_net {
+                return Err(DatabaseError::NotExternalNet);
+            }
+        }
+        self.component_mut(id)?.is_external_component = is_external_component;
+        Ok(())
     }
 
     pub fn create_contact(
@@ -1934,6 +2001,16 @@ impl DataBase {
         self.components
             .get(id.index)
             .and_then(Option::as_ref)
+            .ok_or(DatabaseError::InvalidComponent)
+    }
+
+    fn component_mut(&mut self, id: ComponentId) -> Result<&mut Component, DatabaseError> {
+        if id.database != self.id {
+            return Err(DatabaseError::InvalidComponent);
+        }
+        self.components
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
             .ok_or(DatabaseError::InvalidComponent)
     }
 

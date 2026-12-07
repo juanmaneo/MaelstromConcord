@@ -304,6 +304,7 @@ impl DataBase {
                 net: None,
                 layer: None,
                 kind: ComponentKind::Plug,
+                is_external_component: false,
             }));
             self.plugs.insert(new_component_id.index, new_plug_record);
         }
@@ -432,6 +433,7 @@ impl DataBase {
                 net: None,
                 layer: None,
                 kind: ComponentKind::Plug,
+                is_external_component: false,
             }));
             self.plugs.insert(component_id.index, plug);
         }

@@ -447,6 +447,7 @@ impl DataBase {
             net: Some(net_id),
             layer: Some(layer_id),
             kind,
+            is_external_component: false,
         }));
         net.components.push(id);
         Ok(id)
