@@ -59,9 +59,11 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded. Selected declaration-level Rust slices now
-exist in `abe`, `abl`, `abv`, `aut`, `bdd`, `bhl`, `druc`, `elp`, `ftl`, `genpat`, `mbk`, `pat`,
-`rds`, and `vex`; these remain partial ports rather than package-wide parity. The other package
-namespaces currently record their exported header surface only. Per-slice details are tracked in
+exist in `abe`, `abl`, `abv`, `aut`, `bdd`, `bhl`, `btr`, `bvl`, `ctl`, `druc`, `elp`, `ftl`,
+`fsm`, `genpat`, `mbk`, `pat`, `rds`, `rtn`, `scl`, and `vex`; these remain partial ports rather than
+package-wide parity. `fks`, `ctp`, and `rtd` have per-package inventories documenting why their
+installed APIs remain unported. The other package namespaces currently record their exported header
+surface only. Per-slice details are tracked in
 [`docs/inventory/`](inventory/). A header being installed does not establish that every contained
 declaration is non-deprecated. Deprecation status must be assessed per API from upstream
 source/documentation; an absent deprecation marker is not evidence that an API is current.
