@@ -209,8 +209,8 @@ not a claim that each build profile includes them:
 | `Bora` | `bora/src/CMakeLists.txt:111` | missing |
 | `Constant`, `CRL` | `crlcore/src/pyCRL/CMakeLists.txt:40-65, 103-117` | partial (registered constants and `CellGauge`, `RoutingLayerGauge`, and `RoutingGauge` APIs) |
 | `Etesian` | `etesian/src/CMakeLists.txt:38-70` | missing |
-| `Flute` | `flute/src/3.1/CMakeLists.txt:30-41` | missing |
-| `Foehn` | `foehn/src/CMakeLists.txt:18-54` | partial (DAG extension metadata) |
+| `Flute` | `flute/src/3.1/CMakeLists.txt:30-41` | partial (Rust routing-tree core: LUT, low/medium degree, local refinement, and high-degree MR through accuracy 6; native Python extension surface and high-degree accuracy >6 remain unported) |
+| `Foehn` | `foehn/src/CMakeLists.txt:18-54` | partial (DAG extension metadata, labeled DAG registry, and standalone typed-handle DAG propagation) |
 | `Analog` | `hurricane/src/analog/CMakeLists.txt:170` | missing |
 | `Cfg`, `Hurricane3` | `hurricane/src/configuration/CMakeLists.txt:61-105` | missing |
 | `Hurricane` | `hurricane/src/isobar/CMakeLists.txt:11-88, 175-181` | partial (database, technology, BasicLayer metadata, components, segments, pads, plugs, and net queries) |

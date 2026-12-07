@@ -6,7 +6,7 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 
 | Upstream declaration (header line) | Source / behavior | Status |
 | --- | --- | --- |
-| `namealloc`, `namefind` (`mut.h:267-268`) | `mbk_util.c:774-827`; canonical lowercase interning and lookup. Concord returns owned strings, so pointer identity is represented by string equality; `NameTable` is scoped instead of process-global. | `implemented` (`mbk::util::NameTable`) |
+| `namealloc`, `namefind` (`mut.h:267-268`) | `mbk_util.c:774-827`; canonical lowercase interning into a process-wide table. Concord mirrors this with `mbk::util::namealloc` returning a shared `Arc<str>` (`InternedName`), so repeated names such as `VDD` share one allocation. `intern_name` is the exact-spelling variant. `NameTable` is a scoped helper kept for API compatibility. | `implemented` (`mbk::util::namealloc`, `intern_name`) |
 | `vectorize`, `vectorradical`, `vectorindex` (`mut.h:273-275`) | `mbk_util.c:893-931`; MBK vector spelling is `radical index`, radical ends at the first literal space, and index parsing follows `atoi`'s numeric-prefix behavior. | `implemented` (`mbk::util`) |
 | `naturalstrcmp` (`mut.h:277`) | `mbk_util.c:933-959`; compares first whitespace-delimited fields, then full-string byte length, then text. | `implemented` (`mbk::util::natural_cmp`) |
 | `downstr`, `upstr`, `instr`, `concatname` (`mut.h:269-276`) | `mbk_util.c:829-891`, `962-968`; ASCII case conversion, byte-offset substring lookup in the final separator-delimited field, and separator-based concatenation through the scoped name table. | `implemented` (`mbk::util`) |
@@ -29,7 +29,7 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 
 | Header / declaration family | Status |
 | --- | --- |
-| Physical figure, instance, reference, connector, segment and via model (`mph.h`; implemented in `src/concord/mbk.rs`) | `partial` — core database-scoped CRUD, enum/code mappings and stale/foreign handle validation are present; other `mph.h` declarations remain unported. |
+| Physical figure, instance, reference, connector, segment and via model (`mph.h`; implemented in `src/concord/mbk.rs`) | `partial` — core database-scoped CRUD, enum/code mappings and stale/foreign handle validation are present. Figure, instance, model, connector, reference, segment and via names are lowercased and interned through `mbk::util::namealloc` as in `addphfig`/`addphins`/`addphcon`/`addphref`/`addphseg`/`addphvia` (`mbk_ph.c`), so repeated names such as `VDD` share one allocation and lookups ignore ASCII case. Other `mph.h` declarations remain unported. |
 | `rcn.h` RC network and parasitic operations | `missing` |
 | `mpu.h` physical utility declarations | `missing` |
 | `msl.h` signal/list utility declarations | `missing` |

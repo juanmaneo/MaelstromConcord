@@ -26,16 +26,18 @@ Python registrations are in `foehn/src/PyDagExtension.cpp:162-171,174-217,221-24
 
 The Rust surface is `maelstrom::foehn::dag_extension::{DagEntity, DagEntityKind, InstanceId, DagExtension}`. `DagEntity` is a local stand-in for Hurricane `DBo` because the shared Hurricane property-attachment API is owned by another worktree and was not assumed available. A property is explicitly attached with `DagExtension::create`; operations on entities without a property retain upstream's defaults/no-op behavior. The upstream inline `DagProperty::setMaxDepth` mistakenly assigns `_minDepth`; Rust writes `_maxDepth` according to the declaration's name and the corresponding getter. This intentional correction needs an integration decision if strict bug-for-bug parity is required.
 
+`Dag` traversal uses database-scoped `NetId` and `InstanceId` handles and keeps order/depth/driver state within each DAG. Regexes are compiled with Rust's `regex` crate; the upstream defaults (`^sff.*`, `^ck.*`, `^$`) and common POSIX extended-regex constructs are supported, but exact POSIX `regcomp` syntax parity and Oracle-level propagation parity have not been established. The Rust `reset_depths` clears stored depths while preserving its order and driver snapshot.
+
 ### Other registered Foehn declarations
 
 Registration evidence is in `foehn/src/PyFoehn.cpp:54-85`, `foehn/src/PyFoehnEngine.cpp:102-120,137-170,178-190`, and `foehn/src/PyDag.cpp:76-176,185-200`. Their deprecation status is unknown; none is marked deprecated in the reviewed binding tables.
 
 | Class and declarations | Source | Rust status | Deprecation |
 | --- | --- | --- | --- |
-| `FoehnEngine`: `get`, `create`, `getDag`, `newDag`, `clear`, `destroy` | `PyFoehnEngine.cpp:102-120,137-170,178-190` | missing | unknown |
-| `Dag`: `setDffRe`, `setIgnoredNetRe`, `setIgnoredMasterNetRe`, `addDStart`, `dpropagate`, `resetDepths`, `getDOrder` | `PyDag.cpp:76-176,185-200` | missing | unknown |
+| `FoehnEngine`: `get`, `create`, `getDag`, `newDag`, `clear`, `destroy` | `PyFoehnEngine.cpp:102-120,137-170,178-190`; `FoehnEngine.cpp` | partial overall; the labeled DAG registry (`getDag`, `newDag`, `clear`) is implemented, while per-Cell attachment, destruction, and viewer integration are not ported | unknown |
+| `Dag`: `setDffRe`, `setIgnoredNetRe`, `setIgnoredMasterNetRe`, `addDStart`, `dpropagate`, `resetDepths`, `getDOrder`; C++ `getLabel` | `PyDag.cpp:76-176,185-200`; `foehn/Dag.h`; `Dag.cpp` | implemented as an owned typed-handle DAG: regex configuration, start objects, propagation order, depths, drivers, and depth reset are present; Python binding and shared Hurricane property attachment are not integrated | unknown |
 | `DagExtension`: listed above | `PyDagExtension.cpp:162-243` | partial at the Coriolis-object integration boundary | unknown |
 
 ## Other routing components
 
-The existing module files `src/maelstrom/{anabatic,bora,equinox,etesian,foehn,katana,seabreeze,solstice,tramontana,unicorn}.rs` establish component namespaces only, except for the Foehn `DagExtension` slice above. The Python registration tables and declarations for the other nine components have not yet been enumerated here; their classes, methods, and per-declaration deprecation status remain unverified. Do not interpret a namespace scaffold as an API port.
+The existing module files `src/maelstrom/{anabatic,bora,equinox,etesian,foehn,katana,seabreeze,solstice,tramontana,unicorn}.rs` establish component namespaces only, except for the Foehn DAG-extension metadata, labeled DAG registry, and standalone typed-handle DAG configuration/propagation slices above. The Python registration tables and declarations for the other nine components have not yet been enumerated here; their classes, methods, and per-declaration deprecation status remain unverified. Do not interpret a namespace scaffold as an API port.
