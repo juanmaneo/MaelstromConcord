@@ -151,7 +151,7 @@ impl Operator {
         }
     }
 
-    pub const fn arity(self) -> Option<usize> {
+    pub const fn arity(self) -> usize {
         match self {
             Self::Or
             | Self::And
@@ -160,7 +160,7 @@ impl Operator {
             | Self::Nand
             | Self::Nxor
             | Self::Au
-            | Self::Eu => Some(2),
+            | Self::Eu => 2,
             Self::Not
             | Self::Stable
             | Self::Af
@@ -168,16 +168,16 @@ impl Operator {
             | Self::Ax
             | Self::Ef
             | Self::Eg
-            | Self::Ex => Some(1),
+            | Self::Ex => 1,
         }
     }
 
     pub const fn is_unary(self) -> bool {
-        matches!(self.arity(), Some(1))
+        self.arity() == 1
     }
 
     pub const fn is_binary(self) -> bool {
-        matches!(self.arity(), Some(2))
+        self.arity() == 2
     }
 
     pub const fn polarity(self) -> Polarity {
@@ -296,7 +296,37 @@ pub enum ExpressionError {
     UnsupportedPolarityOperator {
         operator: Operator,
     },
+    NotOperation,
 }
+
+impl std::fmt::Display for ExpressionError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::WrongArity {
+                operator,
+                expected,
+                actual,
+            } => write!(
+                formatter,
+                "operator {} expects {expected} operands, received {actual}",
+                operator.name()
+            ),
+            Self::InvalidXorOperator { operator } => {
+                write!(formatter, "operator {} is not XOR or NXOR", operator.name())
+            }
+            Self::UnsupportedPolarityOperator { operator } => {
+                write!(
+                    formatter,
+                    "operator {} has no polarity complement",
+                    operator.name()
+                )
+            }
+            Self::NotOperation => formatter.write_str("atoms cannot contain operands"),
+        }
+    }
+}
+
+impl std::error::Error for ExpressionError {}
 
 impl Expression {
     pub fn atom(atom: impl Into<String>) -> Self {
@@ -503,9 +533,7 @@ impl Expression {
     }
 
     pub fn operation(operator: Operator, operands: Vec<Self>) -> Result<Self, ExpressionError> {
-        let expected = operator
-            .arity()
-            .expect("all ABL operators have a fixed arity");
+        let expected = operator.arity();
         if operands.len() != expected {
             return Err(ExpressionError::WrongArity {
                 operator,
@@ -520,9 +548,10 @@ impl Expression {
         match self {
             Self::Atom(atom) if atom == "'0'" => Self::one(),
             Self::Atom(atom) if atom == "'1'" => Self::zero(),
-            expression => {
-                Self::unary(Operator::Not, expression).expect("NOT is an ABL unary operator")
-            }
+            expression => Self::Operation {
+                operator: Operator::Not,
+                operands: vec![expression],
+            },
         }
     }
 
@@ -655,9 +684,7 @@ impl Expression {
                 | Operator::Nxor
         );
         if !boolean_operator {
-            let expected = operator
-                .arity()
-                .expect("all ABL operators have a fixed arity");
+            let expected = operator.arity();
             if operands.len() != expected {
                 return Err(ExpressionError::WrongArity {
                     operator: *operator,
@@ -723,9 +750,9 @@ impl Expression {
             }
         }
 
-        match kept.len() {
-            0 => (Self::zero(), true),
-            1 => (kept.pop().expect("one operand remains"), true),
+        match kept.as_slice() {
+            [] => (Self::zero(), true),
+            [single_operand] => (single_operand.clone(), true),
             _ => (
                 Self::Operation {
                     operator: Operator::Or,
@@ -746,9 +773,9 @@ impl Expression {
             }
         }
 
-        match kept.len() {
-            0 => (Self::one(), true),
-            1 => (kept.pop().expect("one operand remains"), true),
+        match kept.as_slice() {
+            [] => (Self::one(), true),
+            [single_operand] => (single_operand.clone(), true),
             _ => (
                 Self::Operation {
                     operator: Operator::And,
@@ -770,9 +797,9 @@ impl Expression {
             }
         }
 
-        let result = match kept.len() {
-            0 => Self::zero(),
-            1 => kept.pop().expect("one operand remains"),
+        let result = match kept.as_slice() {
+            [] => Self::zero(),
+            [single_operand] => single_operand.clone(),
             _ => Self::Operation {
                 operator: Operator::Xor,
                 operands: kept,
@@ -1103,8 +1130,43 @@ impl Expression {
         Some((vector_name.to_owned(), index))
     }
 
+    /// Returns an operand by its zero-based position, if present.
+    #[must_use]
     pub fn operand(&self, index: usize) -> Option<&Self> {
         self.operands().get(index)
+    }
+
+    /// Appends an operand to an operation, matching ABL's head-expression append.
+    ///
+    /// This intentionally permits n-ary operators, as the C chain representation does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::NotOperation`] when called on an atom.
+    pub fn append_operand(&mut self, operand: Self) -> Result<(), ExpressionError> {
+        match self {
+            Self::Atom(_) => Err(ExpressionError::NotOperation),
+            Self::Operation { operands, .. } => {
+                operands.push(operand);
+                Ok(())
+            }
+        }
+    }
+
+    /// Removes and returns an operand by its zero-based position.
+    ///
+    /// Returns `None` for atoms and out-of-range positions.
+    pub fn remove_operand(&mut self, index: usize) -> Option<Self> {
+        match self {
+            Self::Atom(_) => None,
+            Self::Operation { operands, .. } => {
+                if index < operands.len() {
+                    Some(operands.remove(index))
+                } else {
+                    None
+                }
+            }
+        }
     }
 
     pub fn minimum_operand_by<F>(&self, mut value: F) -> Option<&Self>
@@ -1316,12 +1378,12 @@ struct ViewOutput {
 
 impl ViewOutput {
     fn write_token(&mut self, token: &str) {
-        if self.line_length + token.len() >= 50 {
+        self.line_length += token.len();
+        if self.line_length >= 50 {
+            self.line_length = 1;
             self.text.push('\n');
-            self.line_length = 0;
         }
         self.text.push_str(token);
-        self.line_length += token.len();
     }
 
     fn write_expression(

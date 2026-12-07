@@ -20,9 +20,9 @@ ABL-local deprecation marker was checked, and absence of a marker would not esta
 | `createablatom`, `createablatomone`, `createablatomzero`, `createablatomdc`, `createablatomtristate` | implemented | `Expression::atom`, `zero`, `one`, `dont_care`, and `tristate`. |
 | `createabloper`, `createablbinexpr`, `createablnotexpr`, `createablxorbinexpr`, `createablunaryexpr` | partial | `operation`, `binary`, `unary`, `logical_not`, and `xor_binary` cover useful expression construction; C's incomplete operator-node constructor is unnecessary in the validated AST. |
 | `optimablbinexpr`, `optimablnotexpr`, `optimablxorbinexpr`, `optimablunaryexpr` | implemented | Optimized binary, unary, NOT, and XOR constructors are available. |
-| `addablqexpr`, `addablhexpr` | not implemented | Linked-list queue/head mutation is not yet represented as a Rust operation. |
+| `addablqexpr`, `addablhexpr` | partial | `append_operand` models head-expression append through `Vec`; the process-global queue mutation from `addablqexpr` is not represented. |
 | `dupablexpr`, `delablexpr` | not applicable | `Clone` and ordinary Rust ownership replace explicit deep-copy/free routines. |
-| `delablexprnum` | not implemented | No mutating indexed operand deletion API yet. |
+| `delablexprnum` | implemented | `remove_operand` removes the zero-based operand and returns `None` for atoms or invalid positions. |
 | `getabloperpolar`, `getablopernot`, `getablopername`, `getabloperuppername`, `getabloperbyname` | implemented | `Operator` methods provide equivalent typed lookups; invalid C codes/names map to `None`. |
 | `getablexprdepth`, `getablexprlength`, `getablexprnumatom`, `getablexprnumbinoper`, `getablexprnumocc` | implemented | Expression metrics and occurrence queries are available. |
 | `getablexprnum`, `getablexprmin`, `getablexprmax` | implemented | Indexed operand access returns `Option`; min/max selection uses a callback and keeps the first tie. |

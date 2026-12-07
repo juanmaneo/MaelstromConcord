@@ -5,22 +5,22 @@ use maelstrom_concord::concord::abl::{
 #[test]
 fn operators_match_alliance_codes_and_arities() {
     let operators = [
-        (Operator::Or, 0, Some(2)),
-        (Operator::And, 1, Some(2)),
-        (Operator::Xor, 2, Some(2)),
-        (Operator::Not, 3, Some(1)),
-        (Operator::Nor, 4, Some(2)),
-        (Operator::Nand, 5, Some(2)),
-        (Operator::Nxor, 6, Some(2)),
-        (Operator::Stable, 7, Some(1)),
-        (Operator::Af, 8, Some(1)),
-        (Operator::Ag, 9, Some(1)),
-        (Operator::Ax, 10, Some(1)),
-        (Operator::Au, 11, Some(2)),
-        (Operator::Ef, 12, Some(1)),
-        (Operator::Eg, 13, Some(1)),
-        (Operator::Ex, 14, Some(1)),
-        (Operator::Eu, 15, Some(2)),
+        (Operator::Or, 0, 2),
+        (Operator::And, 1, 2),
+        (Operator::Xor, 2, 2),
+        (Operator::Not, 3, 1),
+        (Operator::Nor, 4, 2),
+        (Operator::Nand, 5, 2),
+        (Operator::Nxor, 6, 2),
+        (Operator::Stable, 7, 1),
+        (Operator::Af, 8, 1),
+        (Operator::Ag, 9, 1),
+        (Operator::Ax, 10, 1),
+        (Operator::Au, 11, 2),
+        (Operator::Ef, 12, 1),
+        (Operator::Eg, 13, 1),
+        (Operator::Ex, 14, 1),
+        (Operator::Eu, 15, 2),
     ];
 
     for (operator, code, arity) in operators {
@@ -452,6 +452,67 @@ fn expression_views_match_alliance_prefix_postfix_infix_and_vhdl_forms() {
             .to_view(ViewMode::Vhdl)
             .expect("VHDL view should use the STABLE attribute form"),
         "(x_signal'STABLE)"
+    );
+}
+
+#[test]
+fn operand_mutation_matches_alliance_append_and_indexed_delete() {
+    let first = Expression::atom("first");
+    let second = Expression::atom("second");
+    let third = Expression::atom("third");
+    let mut operation = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![first.clone(), second.clone()],
+    };
+
+    operation
+        .append_operand(third.clone())
+        .expect("appending to an operation should succeed");
+    assert_eq!(
+        operation.operands(),
+        &[first.clone(), second.clone(), third.clone()]
+    );
+    assert_eq!(operation.operand(2), Some(&third));
+    assert_eq!(operation.remove_operand(1), Some(second));
+    assert_eq!(operation.operands(), &[first.clone(), third.clone()]);
+    assert_eq!(operation.remove_operand(2), None);
+
+    let mut atom = Expression::atom("atom");
+    assert_eq!(
+        atom.append_operand(Expression::zero()),
+        Err(ExpressionError::NotOperation)
+    );
+    assert_eq!(atom.remove_operand(0), None);
+    assert_eq!(
+        ExpressionError::NotOperation.to_string(),
+        "atoms cannot contain operands"
+    );
+}
+
+#[test]
+fn expression_errors_have_actionable_display_messages() {
+    assert_eq!(
+        ExpressionError::WrongArity {
+            operator: Operator::Or,
+            expected: 2,
+            actual: 1,
+        }
+        .to_string(),
+        "operator or expects 2 operands, received 1"
+    );
+    assert_eq!(
+        ExpressionError::InvalidXorOperator {
+            operator: Operator::And,
+        }
+        .to_string(),
+        "operator and is not XOR or NXOR"
+    );
+    assert_eq!(
+        ExpressionError::UnsupportedPolarityOperator {
+            operator: Operator::Au,
+        }
+        .to_string(),
+        "operator au has no polarity complement"
     );
 }
 
