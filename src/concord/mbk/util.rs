@@ -21,7 +21,7 @@ impl NameTable {
     /// Returns the canonical lowercase form of `name`, recording it in this table.
     #[must_use]
     pub fn intern(&mut self, name: &str) -> String {
-        let canonical = name.to_ascii_lowercase();
+        let canonical = lowercase(name);
         self.names.insert(canonical.clone());
         canonical
     }
@@ -29,7 +29,7 @@ impl NameTable {
     /// Finds the canonical name if it has already been interned.
     #[must_use]
     pub fn find(&self, name: &str) -> Option<String> {
-        let canonical = name.to_ascii_lowercase();
+        let canonical = lowercase(name);
         self.names.get(&canonical).cloned()
     }
 
@@ -44,6 +44,40 @@ impl NameTable {
     pub fn is_empty(&self) -> bool {
         self.names.is_empty()
     }
+}
+
+/// Returns the ASCII-lowercase spelling used by MBK's `downstr` helper.
+#[must_use]
+pub fn lowercase(name: &str) -> String {
+    name.to_ascii_lowercase()
+}
+
+/// Returns the ASCII-uppercase spelling used by MBK's `upstr` helper.
+#[must_use]
+pub fn uppercase(name: &str) -> String {
+    name.to_ascii_uppercase()
+}
+
+/// Finds a substring in the final separator-delimited name field.
+///
+/// The result is the byte offset into `name`, matching `instr`'s pointer result.
+/// `None` represents the C helper's null result when no match exists.
+#[must_use]
+pub fn find_in_segment(name: &str, needle: &str, separator: Option<char>) -> Option<usize> {
+    let segment = match separator {
+        Some(delimiter) => name
+            .rsplit_once(delimiter)
+            .map_or(name, |(_, suffix)| suffix),
+        None => name,
+    };
+    let segment_start = name.len() - segment.len();
+    segment.find(needle).map(|index| segment_start + index)
+}
+
+/// Joins two MBK names with their configured separator and interns the result.
+#[must_use]
+pub fn concat_name(names: &mut NameTable, first: &str, second: &str, separator: char) -> String {
+    names.intern(&format!("{first}{separator}{second}"))
 }
 
 /// Creates and interns an MBK vector name in the form `radical index`.

@@ -9,7 +9,7 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 | `namealloc`, `namefind` (`mut.h:267-268`) | `mbk_util.c:774-827`; canonical lowercase interning and lookup. Concord returns owned strings, so pointer identity is represented by string equality; `NameTable` is scoped instead of process-global. | `implemented` (`mbk::util::NameTable`) |
 | `vectorize`, `vectorradical`, `vectorindex` (`mut.h:273-275`) | `mbk_util.c:893-931`; MBK vector spelling is `radical index`, radical ends at the first literal space, and index parsing follows `atoi`'s numeric-prefix behavior. | `implemented` (`mbk::util`) |
 | `naturalstrcmp` (`mut.h:277`) | `mbk_util.c:933-959`; compares first whitespace-delimited fields, then full-string byte length, then text. | `implemented` (`mbk::util::natural_cmp`) |
-| `downstr`, `upstr`, `instr`, `concatname` (`mut.h:269-276`) | `mbk_util.c:829-891`, `962-968`; case conversion, separator-aware substring search, and separator-based concatenation. | `missing` |
+| `downstr`, `upstr`, `instr`, `concatname` (`mut.h:269-276`) | `mbk_util.c:829-891`, `962-968`; ASCII case conversion, byte-offset substring lookup in the final separator-delimited field, and separator-based concatenation through the scoped name table. | `implemented` (`mbk::util`) |
 | Chain and typed-chain operations: `addchain`, `delchain`, `freechain`, `addptype`, `delptype`, `freeptype`, `getptype`, `append`, `reverse` (`mut.h:253-266`) | Linked-list allocation, insertion/deletion, and traversal. | `missing` |
 | Integer-list operations: `addnum`, `freenum` (`mut.h:242-244`) | Integer linked-list management. | `missing` |
 | Hash table operations: `addht`, `gethtitem`, `addhtitem`, `sethtitem`, `delhtitem`, `viewht`, `delht` (`mut.h:282-289`) | Mutable C hash table, including C sentinel return values. | `missing` |
@@ -36,7 +36,7 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 
 ## Semantic notes and next work
 
-- Name interning is explicitly scoped per Concord `NameTable`; normalized ASCII case behavior preserves Alliance's case-insensitive name equality for ordinary MBK identifiers without introducing global mutable state.
+- Name interning is explicitly scoped per Concord `NameTable`; normalized ASCII case behavior preserves Alliance's case-insensitive name equality for ordinary MBK identifiers without introducing global mutable state. `instr` returns an optional byte offset in place of its C pointer, and `concat_name` receives the configured separator explicitly instead of relying on Alliance's mutable global.
 - Concord represents C pointer identity with owned string equality and C null/`-1` lookup outcomes with `Option`.
 - Logical object handles reject foreign/stale database IDs. Instances require signal-map count to match model connectors; positional mappings follow Alliance's connector-list prepend order (reverse of creation order).
 - The logical slice still lacks transistor/analog objects, independent object deletion, full model-chain behavior, `USER` lists, and the remaining `mlu.h` utilities.

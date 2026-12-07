@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
 
 use maelstrom_concord::concord::mbk::util::{
-    NameTable, natural_cmp, vector_index, vector_radical, vectorize,
+    NameTable, concat_name, find_in_segment, lowercase, natural_cmp, uppercase, vector_index,
+    vector_radical, vectorize,
 };
 
 #[test]
@@ -14,6 +15,22 @@ fn name_table_canonicalizes_and_reuses_alliance_names() {
     assert_eq!(names.find("missing"), None);
     assert_eq!(names.len(), 1);
     assert!(!names.is_empty());
+}
+
+#[test]
+fn string_helpers_match_alliance_case_search_and_concatenation() {
+    assert_eq!(lowercase("VDD.Core"), "vdd.core");
+    assert_eq!(uppercase("vdd.Core"), "VDD.CORE");
+    assert_eq!(find_in_segment("chip.vdd.core", "or", Some('.')), Some(10));
+    assert_eq!(find_in_segment("chip.vdd.core", "dd", Some('.')), None);
+    assert_eq!(find_in_segment("chip.vdd.core", "", Some('.')), Some(9));
+    assert_eq!(find_in_segment("chip.core", "ip", None), Some(2));
+    assert_eq!(find_in_segment("chip.core", "ip", Some('/')), Some(2));
+    assert_eq!(find_in_segment("chip.core", "missing", None), None);
+
+    let mut names = NameTable::new();
+    assert_eq!(concat_name(&mut names, "Chip", "Core", '.'), "chip.core");
+    assert_eq!(names.find("CHIP.CORE"), Some(String::from("chip.core")));
 }
 
 #[test]
