@@ -1,6 +1,15 @@
 use maelstrom_concord::concord::btr::{VariableOrder, VariableOrderError};
 
 #[test]
+fn variable_order_error_has_actionable_display_text() {
+    assert_eq!(
+        VariableOrderError::CapacityUnavailable.to_string(),
+        "BTR variable-order capacity is unavailable",
+        "capacity errors should explain why variable-order allocation failed"
+    );
+}
+
+#[test]
 fn variable_order_initializes_entries_to_zero() {
     let order = VariableOrder::try_new(3).expect("a three-entry ordering should allocate");
 

@@ -202,6 +202,17 @@ fn connector_type_helpers_set_test_and_clear_every_upstream_bit() {
 }
 
 #[test]
+fn empty_connector_flags_start_with_no_bits_set() {
+    let flags = SchConnectorFlags::empty();
+
+    assert_eq!(
+        flags.bits(),
+        c_long::from(0),
+        "empty connector flags should start with no bits set"
+    );
+}
+
+#[test]
 fn connector_flag_helpers_preserve_other_bits() {
     let mut flags = SchConnectorFlags::from_bits(c_long::from(0x4000));
     flags.set_tagged();
