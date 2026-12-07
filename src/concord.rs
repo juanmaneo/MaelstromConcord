@@ -2,108 +2,60 @@ pub mod abe;
 
 pub mod abl;
 
-pub mod abt {
-    pub const UPSTREAM_HEADERS: &[&str] = &["abt.h"];
-}
+pub mod abt;
 
-pub mod abv {
-    pub const UPSTREAM_HEADERS: &[&str] = &["abv.h"];
-}
+pub mod abv;
 
-pub mod asimut {
-    pub const UPSTREAM_HEADERS: &[&str] = &["sch.h"];
-}
+pub mod asimut;
 
 pub mod aut;
 
-pub mod bdd {
-    pub const UPSTREAM_HEADERS: &[&str] = &["bdd.h"];
-}
+pub mod bdd;
 
-pub mod beh {
-    pub const UPSTREAM_HEADERS: &[&str] = &["beh.h", "cst.h"];
-}
+pub mod beh;
 
-pub mod bhl {
-    pub const UPSTREAM_HEADERS: &[&str] = &["bhl.h"];
-}
+pub mod bhl;
 
-pub mod btr {
-    pub const UPSTREAM_HEADERS: &[&str] = &["btr.h"];
-}
+pub mod btr;
 
-pub mod bvl {
-    pub const UPSTREAM_HEADERS: &[&str] = &["bvl.h"];
-}
+pub mod bvl;
 
-pub mod ctl {
-    pub const UPSTREAM_HEADERS: &[&str] = &["ctl.h"];
-}
+pub mod ctl;
 
-pub mod ctp {
-    pub const UPSTREAM_HEADERS: &[&str] = &["ctp.h"];
-}
+pub mod ctp;
 
-pub mod druc {
-    pub const UPSTREAM_HEADERS: &[&str] = &["vrd.h"];
-}
+pub mod druc;
 
-pub mod elp {
-    pub const UPSTREAM_HEADERS: &[&str] = &["elp.h"];
-}
+pub mod elp;
 
-pub mod fks {
-    pub const UPSTREAM_HEADERS: &[&str] = &["fks.h"];
-}
+pub mod fks;
 
-pub mod fsm {
-    pub const UPSTREAM_HEADERS: &[&str] = &["fsm.h"];
-}
+pub mod fsm;
 
-pub mod ftl {
-    pub const UPSTREAM_HEADERS: &[&str] = &["ftl.h"];
-}
+pub mod ftl;
 
-pub mod fvh {
-    pub const UPSTREAM_HEADERS: &[&str] = &["fvh.h"];
-}
+pub mod fvh;
 
-pub mod genlib {
-    pub const UPSTREAM_HEADERS: &[&str] = &["mgn.h", "mbkgen.h", "genlib.h", "dgn.h"];
-}
+pub mod genlib;
 
 pub mod genpat;
 
-pub mod log {
-    pub const UPSTREAM_HEADERS: &[&str] = &["log.h"];
-}
+pub mod log;
 
 pub mod mbk;
 
 pub mod pat;
 
-pub mod rds {
-    pub const UPSTREAM_HEADERS: &[&str] = &["rds.h", "rfm.h", "rtl.h", "rwi.h", "rpr.h", "rut.h"];
-}
+pub mod rds;
 
-pub mod rtd {
-    pub const UPSTREAM_HEADERS: &[&str] = &["rtd.h"];
-}
+pub mod rtd;
 
-pub mod rtn {
-    pub const UPSTREAM_HEADERS: &[&str] = &["rtn.h"];
-}
+pub mod rtn;
 
-pub mod scl {
-    pub const UPSTREAM_HEADERS: &[&str] = &["scl.h"];
-}
+pub mod scl;
 
-pub mod vbh {
-    pub const UPSTREAM_HEADERS: &[&str] = &["vbh.h", "vbl.h", "vvh.h", "vtl.h", "vpd.h"];
-}
+pub mod vbh;
 
 pub mod vex;
 
-pub mod vpn {
-    pub const UPSTREAM_HEADERS: &[&str] = &["vpn.h"];
-}
+pub mod vpn;
