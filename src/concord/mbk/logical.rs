@@ -2,7 +2,25 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod chain;
+mod edit;
+mod element;
+mod user;
+
+pub use chain::{LogicalConnectorRef, LogicalSignalChains};
+pub use element::{
+    LogicalPassive, LogicalPassiveKind, LogicalPassiveParams, LogicalPassiveTerminal,
+    LogicalPassiveType, LogicalTransistor, LogicalTransistorGeometry, LogicalTransistorSignals,
+    LogicalTransistorTerminal, LogicalTransistorType,
+};
+pub use user::{LogicalObject, LogicalUserValue};
+
+use user::UserData;
+
 static NEXT_LOGICAL_DATABASE_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Default signal block size (`SIGSIZE` in `mut.h`) reported by `getsigsize`.
+pub const DEFAULT_SIGNAL_SIZE: usize = 1024;
 
 /// Alliance logical signal visibility.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +98,52 @@ impl LogicalDirection {
             Self::Transceiver => 'T',
         }
     }
+
+    /// Returns whether a connector with this direction can receive a value (`I`, `B`, `T`).
+    #[must_use]
+    pub const fn is_receiving(self) -> bool {
+        matches!(self, Self::Input | Self::InOut | Self::Transceiver)
+    }
+
+    /// Returns whether a connector with this direction can drive a value (`O`, `B`, `Z`, `T`).
+    #[must_use]
+    pub const fn is_driving(self) -> bool {
+        matches!(
+            self,
+            Self::Output | Self::InOut | Self::Tristate | Self::Transceiver
+        )
+    }
+}
+
+/// Alliance logical figure load mode (`MODE` field of `lofig_list`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LogicalFigureMode {
+    /// The whole figure is present (`A`).
+    All,
+    /// Only the interface is present (`P`).
+    Interface,
+}
+
+impl LogicalFigureMode {
+    /// Converts an Alliance mode character to a Concord value.
+    #[must_use]
+    pub const fn from_code(code: char) -> Option<Self> {
+        match code {
+            'A' => Some(Self::All),
+            'P' => Some(Self::Interface),
+            _ => None,
+        }
+    }
+
+    /// Returns the Alliance mode character.
+    #[must_use]
+    pub const fn code(self) -> char {
+        match self {
+            Self::All => 'A',
+            Self::Interface => 'P',
+        }
+    }
 }
 
 /// Errors reported by logical MBK database operations.
@@ -114,6 +178,18 @@ pub enum LogicalError {
     InvalidSignalType,
     /// A connector direction character is not supported by `addlocon`.
     InvalidDirection,
+    /// A transistor handle is foreign or stale.
+    InvalidTransistor,
+    /// A capacitor, resistor, or inductor handle is foreign or stale.
+    InvalidPassive,
+    /// A capacitor, resistor, or inductor type is not valid for its kind.
+    InvalidPassiveType,
+    /// A signal block size is zero.
+    InvalidSignalSize,
+    /// The signal block size cannot change once the figure has had a signal.
+    SignalBlocksAllocated,
+    /// A figure mode character is not `A` or `P`.
+    InvalidMode,
 }
 
 impl fmt::Display for LogicalError {
@@ -135,6 +211,14 @@ impl fmt::Display for LogicalError {
             Self::InvalidInstance => "logical instance handle is foreign or stale",
             Self::InvalidSignalType => "logical signal type is unsupported",
             Self::InvalidDirection => "logical connector direction is unsupported",
+            Self::InvalidTransistor => "logical transistor handle is foreign or stale",
+            Self::InvalidPassive => "logical passive element handle is foreign or stale",
+            Self::InvalidPassiveType => "logical passive element type is unsupported for its kind",
+            Self::InvalidSignalSize => "logical signal block size must be positive",
+            Self::SignalBlocksAllocated => {
+                "logical signal block size cannot change after signals were added"
+            }
+            Self::InvalidMode => "logical figure mode is unsupported",
         };
         formatter.write_str(message)
     }
@@ -173,12 +257,29 @@ pub struct LogicalInstanceId {
     index: usize,
 }
 
+/// Database- and figure-scoped handle to a logical transistor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LogicalTransistorId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
+/// Database- and figure-scoped handle to a capacitor, resistor, or inductor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LogicalPassiveId {
+    database: u64,
+    figure_index: usize,
+    index: usize,
+}
+
 /// Logical signal record from `losig_list`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct LogicalSignal {
     index: i64,
     aliases: Vec<String>,
     signal_type: LogicalSignalType,
+    user: UserData,
 }
 
 impl LogicalSignal {
@@ -199,6 +300,17 @@ impl LogicalSignal {
     pub const fn get_type(&self) -> LogicalSignalType {
         self.signal_type
     }
+
+    // `getsigname`: the alias with the fewest separators wins, the first one on ties;
+    // aliases with 1000 or more separators are ignored like upstream does.
+    fn display_name(&self, separator: char) -> String {
+        self.aliases
+            .iter()
+            .map(|alias| (alias.chars().filter(|c| *c == separator).count(), alias))
+            .filter(|(depth, _)| *depth < 1000)
+            .min_by_key(|(depth, _)| *depth)
+            .map_or_else(|| self.index.to_string(), |(_, alias)| alias.clone())
+    }
 }
 
 /// Logical figure connector record from `locon_list`.
@@ -207,6 +319,7 @@ pub struct LogicalConnector {
     name: String,
     signal: Option<LogicalSignalId>,
     direction: LogicalDirection,
+    user: UserData,
 }
 
 impl LogicalConnector {
@@ -234,6 +347,7 @@ impl LogicalConnector {
 pub struct LogicalInstanceTerminal {
     connector_name: String,
     signal: LogicalSignalId,
+    direction: LogicalDirection,
 }
 
 impl LogicalInstanceTerminal {
@@ -248,6 +362,12 @@ impl LogicalInstanceTerminal {
     pub const fn get_signal(&self) -> LogicalSignalId {
         self.signal
     }
+
+    /// Returns the direction copied from the model connector.
+    #[must_use]
+    pub const fn get_direction(&self) -> LogicalDirection {
+        self.direction
+    }
 }
 
 /// Logical instance record from `loins_list`.
@@ -255,7 +375,9 @@ impl LogicalInstanceTerminal {
 pub struct LogicalInstance {
     name: String,
     model: LogicalFigureId,
+    model_name: String,
     terminals: Vec<LogicalInstanceTerminal>,
+    user: UserData,
 }
 
 impl LogicalInstance {
@@ -265,10 +387,16 @@ impl LogicalInstance {
         &self.name
     }
 
-    /// Returns the model figure handle.
+    /// Returns the model figure handle, which is stale once the model is deleted.
     #[must_use]
     pub const fn get_model(&self) -> LogicalFigureId {
         self.model
+    }
+
+    /// Returns the model figure name (`FIGNAME`), which survives deletion of the model.
+    #[must_use]
+    pub fn get_model_name(&self) -> &str {
+        &self.model_name
     }
 
     /// Returns model connector mappings in Alliance linked-list traversal order.
@@ -279,15 +407,53 @@ impl LogicalInstance {
 }
 
 /// Logical figure record containing signals, connectors, and instances.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub struct LogicalFigure {
+    id: LogicalFigureId,
     name: String,
+    mode: LogicalFigureMode,
     signals: Vec<Option<LogicalSignal>>,
     signal_indexes: HashMap<i64, usize>,
+    // Creation order; Alliance traversal is the reverse (newest first).
+    signal_order: Vec<usize>,
+    signal_blocks_allocated: bool,
+    signal_size: usize,
     connectors: Vec<Option<LogicalConnector>>,
     connector_names: HashMap<String, usize>,
+    connector_order: Vec<usize>,
     instances: Vec<Option<LogicalInstance>>,
     instance_names: HashMap<String, usize>,
+    model_names: Vec<String>,
+    transistors: Vec<Option<LogicalTransistor>>,
+    passives: Vec<Option<LogicalPassive>>,
+    user: UserData,
+}
+
+/// Live entries with their slot, newest first (Alliance prepends to its lists).
+fn live_items<T>(items: &[Option<T>]) -> impl Iterator<Item = (usize, &T)> {
+    items
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(|(slot, item)| item.as_ref().map(|live| (slot, live)))
+}
+
+fn canonical_name(name: &str) -> Result<String, LogicalError> {
+    if name.is_empty() {
+        return Err(LogicalError::EmptyName);
+    }
+    Ok(name.to_ascii_lowercase())
+}
+
+fn checked_figure_name(
+    name: &str,
+    registered: &HashMap<String, usize>,
+) -> Result<String, LogicalError> {
+    let canonical = canonical_name(name)?;
+    if registered.contains_key(&canonical) {
+        return Err(LogicalError::DuplicateFigure);
+    }
+    Ok(canonical)
 }
 
 impl LogicalFigure {
@@ -296,14 +462,125 @@ impl LogicalFigure {
     pub fn get_name(&self) -> &str {
         &self.name
     }
+
+    /// Returns this figure's handle.
+    #[must_use]
+    pub const fn get_id(&self) -> LogicalFigureId {
+        self.id
+    }
+
+    /// Returns the load mode.
+    #[must_use]
+    pub const fn get_mode(&self) -> LogicalFigureMode {
+        self.mode
+    }
+
+    /// Returns the signal block size (`getsigsize`).
+    #[must_use]
+    pub const fn get_signal_size(&self) -> usize {
+        self.signal_size
+    }
+
+    /// Returns the names of instantiated models, newest first (`MODELCHAIN`).
+    #[must_use]
+    pub fn get_model_names(&self) -> &[String] {
+        &self.model_names
+    }
+
+    /// Returns signal handles in Alliance traversal order (newest first).
+    #[must_use]
+    pub fn get_signal_ids(&self) -> Vec<LogicalSignalId> {
+        self.signal_order
+            .iter()
+            .rev()
+            .map(|slot| self.signal_handle(*slot))
+            .collect()
+    }
+
+    /// Returns connector handles in Alliance traversal order (newest first unless sorted).
+    #[must_use]
+    pub fn get_connector_ids(&self) -> Vec<LogicalConnectorId> {
+        self.connector_order
+            .iter()
+            .rev()
+            .map(|slot| self.connector_handle(*slot))
+            .collect()
+    }
+
+    /// Returns instance handles in Alliance traversal order (newest first).
+    #[must_use]
+    pub fn get_instance_ids(&self) -> Vec<LogicalInstanceId> {
+        live_items(&self.instances)
+            .map(|(slot, _)| self.instance_handle(slot))
+            .collect()
+    }
+
+    /// Returns transistor handles in Alliance traversal order (newest first).
+    #[must_use]
+    pub fn get_transistor_ids(&self) -> Vec<LogicalTransistorId> {
+        live_items(&self.transistors)
+            .map(|(slot, _)| self.transistor_handle(slot))
+            .collect()
+    }
+
+    /// Returns capacitor, resistor, and inductor handles of `kind`, newest first.
+    #[must_use]
+    pub fn get_passive_ids(&self, kind: LogicalPassiveKind) -> Vec<LogicalPassiveId> {
+        live_items(&self.passives)
+            .filter(|(_, passive)| passive.get_kind() == kind)
+            .map(|(slot, _)| self.passive_handle(slot))
+            .collect()
+    }
+
+    const fn signal_handle(&self, index: usize) -> LogicalSignalId {
+        LogicalSignalId {
+            database: self.id.database,
+            figure_index: self.id.index,
+            index,
+        }
+    }
+
+    const fn connector_handle(&self, index: usize) -> LogicalConnectorId {
+        LogicalConnectorId {
+            database: self.id.database,
+            figure_index: self.id.index,
+            index,
+        }
+    }
+
+    const fn instance_handle(&self, index: usize) -> LogicalInstanceId {
+        LogicalInstanceId {
+            database: self.id.database,
+            figure_index: self.id.index,
+            index,
+        }
+    }
+
+    const fn transistor_handle(&self, index: usize) -> LogicalTransistorId {
+        LogicalTransistorId {
+            database: self.id.database,
+            figure_index: self.id.index,
+            index,
+        }
+    }
+
+    const fn passive_handle(&self, index: usize) -> LogicalPassiveId {
+        LogicalPassiveId {
+            database: self.id.database,
+            figure_index: self.id.index,
+            index,
+        }
+    }
 }
 
 /// Database containing Alliance logical figures and their connected objects.
 #[derive(Debug)]
 pub struct LogicalDatabase {
     id: u64,
+    separator: char,
     figures: Vec<Option<LogicalFigure>>,
     figure_names: HashMap<String, usize>,
+    model_figure_names: HashMap<String, usize>,
 }
 
 impl Default for LogicalDatabase {
@@ -313,14 +590,54 @@ impl Default for LogicalDatabase {
 }
 
 impl LogicalDatabase {
-    /// Creates an empty logical database.
+    /// Creates an empty logical database using Alliance's default `.` separator.
     #[must_use]
     pub fn new() -> Self {
         Self {
             id: NEXT_LOGICAL_DATABASE_ID.fetch_add(1, Ordering::Relaxed),
+            separator: '.',
             figures: Vec::new(),
             figure_names: HashMap::new(),
+            model_figure_names: HashMap::new(),
         }
+    }
+
+    /// Returns the concatenation separator (`SEPAR`) used by name helpers.
+    #[must_use]
+    pub const fn get_separator(&self) -> char {
+        self.separator
+    }
+
+    /// Changes the concatenation separator (`SEPAR`).
+    pub const fn set_separator(&mut self, separator: char) {
+        self.separator = separator;
+    }
+
+    fn push_figure(&mut self, canonical: &str) -> LogicalFigureId {
+        let id = LogicalFigureId {
+            database: self.id,
+            index: self.figures.len(),
+        };
+        self.figures.push(Some(LogicalFigure {
+            id,
+            name: canonical.to_owned(),
+            mode: LogicalFigureMode::All,
+            signals: Vec::new(),
+            signal_indexes: HashMap::new(),
+            signal_order: Vec::new(),
+            signal_blocks_allocated: false,
+            signal_size: DEFAULT_SIGNAL_SIZE,
+            connectors: Vec::new(),
+            connector_names: HashMap::new(),
+            connector_order: Vec::new(),
+            instances: Vec::new(),
+            instance_names: HashMap::new(),
+            model_names: Vec::new(),
+            transistors: Vec::new(),
+            passives: Vec::new(),
+            user: UserData::new(),
+        }));
+        id
     }
 
     /// Adds a named logical figure.
@@ -328,28 +645,10 @@ impl LogicalDatabase {
     /// # Errors
     /// Returns [`LogicalError::EmptyName`] or [`LogicalError::DuplicateFigure`].
     pub fn create_figure(&mut self, name: &str) -> Result<LogicalFigureId, LogicalError> {
-        let canonical = name.to_ascii_lowercase();
-        if canonical.is_empty() {
-            return Err(LogicalError::EmptyName);
-        }
-        if self.figure_names.contains_key(&canonical) {
-            return Err(LogicalError::DuplicateFigure);
-        }
-        let index = self.figures.len();
-        self.figures.push(Some(LogicalFigure {
-            name: canonical.clone(),
-            signals: Vec::new(),
-            signal_indexes: HashMap::new(),
-            connectors: Vec::new(),
-            connector_names: HashMap::new(),
-            instances: Vec::new(),
-            instance_names: HashMap::new(),
-        }));
-        self.figure_names.insert(canonical, index);
-        Ok(LogicalFigureId {
-            database: self.id,
-            index,
-        })
+        let canonical = checked_figure_name(name, &self.figure_names)?;
+        let id = self.push_figure(&canonical);
+        self.figure_names.insert(canonical, id.index);
+        Ok(id)
     }
 
     /// Looks up a logical figure by case-insensitive name.
@@ -378,16 +677,15 @@ impl LogicalDatabase {
     }
 
     /// Deletes a figure by name and invalidates its handles.
+    ///
+    /// Instances of the figure keep its name, so they survive the deletion.
     #[must_use]
     pub fn delete_figure(&mut self, name: &str) -> bool {
-        let canonical = name.to_ascii_lowercase();
-        match self.figure_names.remove(&canonical) {
-            Some(index) => {
-                self.figures[index] = None;
-                true
-            }
-            None => false,
-        }
+        self.figure_names
+            .remove(&name.to_ascii_lowercase())
+            .and_then(|index| self.figures.get_mut(index))
+            .map(Option::take)
+            .is_some()
     }
 
     /// Adds a signal with its Alliance index and zero or more alias names.
@@ -421,13 +719,12 @@ impl LogicalDatabase {
             index,
             aliases: names,
             signal_type,
+            user: UserData::new(),
         }));
         figure_mut.signal_indexes.insert(index, slot);
-        Ok(LogicalSignalId {
-            database: self.id,
-            figure_index: figure_id.index,
-            index: slot,
-        })
+        figure_mut.signal_order.push(slot);
+        figure_mut.signal_blocks_allocated = true;
+        Ok(figure_mut.signal_handle(slot))
     }
 
     /// Returns a logical signal associated with a handle.
@@ -435,15 +732,13 @@ impl LogicalDatabase {
     /// # Errors
     /// Returns [`LogicalError::InvalidSignal`] for a foreign, stale, or malformed handle.
     pub fn get_signal(&self, id: LogicalSignalId) -> Result<&LogicalSignal, LogicalError> {
-        if id.database != self.id {
-            return Err(LogicalError::InvalidSignal);
-        }
-        self.figures
-            .get(id.figure_index)
-            .and_then(Option::as_ref)
-            .and_then(|figure| figure.signals.get(id.index))
-            .and_then(Option::as_ref)
-            .ok_or(LogicalError::InvalidSignal)
+        self.element_ref(
+            id.database,
+            id.figure_index,
+            id.index,
+            LogicalError::InvalidSignal,
+            |figure| &figure.signals,
+        )
     }
 
     /// Looks up a signal by its Alliance index within a figure.
@@ -459,11 +754,7 @@ impl LogicalDatabase {
         Ok(figure
             .signal_indexes
             .get(&index)
-            .map(|slot| LogicalSignalId {
-                database: self.id,
-                figure_index: figure_id.index,
-                index: *slot,
-            }))
+            .map(|slot| figure.signal_handle(*slot)))
     }
 
     /// Adds a figure-level connector and its optional signal association.
@@ -483,10 +774,7 @@ impl LogicalDatabase {
         }
         let canonical = name.to_ascii_lowercase();
         if let Some(signal_id) = signal {
-            self.get_signal(signal_id)?;
-            if signal_id.figure_index != figure_id.index {
-                return Err(LogicalError::InvalidSignal);
-            }
+            self.check_signal_in(figure_id, signal_id)?;
         }
         let figure_mut = self.get_figure_mut(figure_id)?;
         if figure_mut.connector_names.contains_key(&canonical) {
@@ -497,13 +785,11 @@ impl LogicalDatabase {
             name: canonical.clone(),
             signal,
             direction,
+            user: UserData::new(),
         }));
         figure_mut.connector_names.insert(canonical, slot);
-        Ok(LogicalConnectorId {
-            database: self.id,
-            figure_index: figure_id.index,
-            index: slot,
-        })
+        figure_mut.connector_order.push(slot);
+        Ok(figure_mut.connector_handle(slot))
     }
 
     /// Returns a figure connector associated with a handle.
@@ -511,15 +797,13 @@ impl LogicalDatabase {
     /// # Errors
     /// Returns [`LogicalError::InvalidConnector`] for a foreign or stale handle.
     pub fn get_connector(&self, id: LogicalConnectorId) -> Result<&LogicalConnector, LogicalError> {
-        if id.database != self.id {
-            return Err(LogicalError::InvalidConnector);
-        }
-        self.figures
-            .get(id.figure_index)
-            .and_then(Option::as_ref)
-            .and_then(|figure| figure.connectors.get(id.index))
-            .and_then(Option::as_ref)
-            .ok_or(LogicalError::InvalidConnector)
+        self.element_ref(
+            id.database,
+            id.figure_index,
+            id.index,
+            LogicalError::InvalidConnector,
+            |figure| &figure.connectors,
+        )
     }
 
     /// Looks up a figure connector by case-insensitive name.
@@ -535,21 +819,18 @@ impl LogicalDatabase {
         Ok(figure
             .connector_names
             .get(&name.to_ascii_lowercase())
-            .map(|slot| LogicalConnectorId {
-                database: self.id,
-                figure_index: figure_id.index,
-                index: *slot,
-            }))
+            .map(|slot| figure.connector_handle(*slot)))
     }
 
     /// Adds an instance, pairing supplied signals with the model's connectors.
     ///
     /// Alliance prepends figure connectors to its linked list, so the signal slice is
-    /// paired with model connectors in reverse creation order.
+    /// paired with model connectors in reverse creation order (or the sorted order after
+    /// `sort_connectors`). The model name is added to the figure's model list when absent.
     ///
     /// # Errors
     /// Returns an error for an invalid figure/signal, empty or repeated instance name,
-    /// self-instantiation, or connector-count mismatch.
+    /// self-instantiation (compared by name, as Alliance does), or connector-count mismatch.
     pub fn create_instance(
         &mut self,
         figure_id: LogicalFigureId,
@@ -562,50 +843,49 @@ impl LogicalDatabase {
         }
         let canonical = name.to_ascii_lowercase();
         let model = self.get_figure(model_id)?;
-        if figure_id == model_id {
-            return Err(LogicalError::RecursiveInstance);
-        }
-        let model_connector_count = model
-            .connectors
-            .iter()
-            .filter(|connector| connector.is_some())
-            .count();
-        if signals.len() != model_connector_count {
-            return Err(LogicalError::ConnectorCountMismatch);
-        }
-        for signal_id in signals {
-            self.get_signal(*signal_id)?;
-            if signal_id.figure_index != figure_id.index {
-                return Err(LogicalError::InvalidSignal);
-            }
-        }
-        let terminals = model
-            .connectors
+        let model_name = model.name.clone();
+        let model_connectors = model
+            .connector_order
             .iter()
             .rev()
-            .flatten()
-            .zip(signals.iter())
-            .map(|(connector, signal_id)| LogicalInstanceTerminal {
-                connector_name: connector.name.clone(),
-                signal: *signal_id,
-            })
+            .filter_map(|slot| model.connectors.get(*slot).and_then(Option::as_ref))
+            .map(|connector| (connector.name.clone(), connector.direction))
             .collect::<Vec<_>>();
         let figure_mut = self.get_figure_mut(figure_id)?;
+        if figure_mut.name == model_name {
+            return Err(LogicalError::RecursiveInstance);
+        }
+        if signals.len() != model_connectors.len() {
+            return Err(LogicalError::ConnectorCountMismatch);
+        }
+        figure_mut.check_signals(signals.iter().copied())?;
         if canonical != "*" && figure_mut.instance_names.contains_key(&canonical) {
             return Err(LogicalError::DuplicateInstance);
+        }
+        let terminals = model_connectors
+            .into_iter()
+            .zip(signals.iter())
+            .map(
+                |((connector_name, direction), signal_id)| LogicalInstanceTerminal {
+                    connector_name,
+                    signal: *signal_id,
+                    direction,
+                },
+            )
+            .collect::<Vec<_>>();
+        if !figure_mut.model_names.contains(&model_name) {
+            figure_mut.model_names.insert(0, model_name.clone());
         }
         let slot = figure_mut.instances.len();
         figure_mut.instances.push(Some(LogicalInstance {
             name: canonical.clone(),
             model: model_id,
+            model_name,
             terminals,
+            user: UserData::new(),
         }));
         figure_mut.instance_names.insert(canonical, slot);
-        Ok(LogicalInstanceId {
-            database: self.id,
-            figure_index: figure_id.index,
-            index: slot,
-        })
+        Ok(figure_mut.instance_handle(slot))
     }
 
     /// Looks up an instance by name within a figure.
@@ -621,11 +901,7 @@ impl LogicalDatabase {
         Ok(figure
             .instance_names
             .get(&name.to_ascii_lowercase())
-            .map(|slot| LogicalInstanceId {
-                database: self.id,
-                figure_index: figure_id.index,
-                index: *slot,
-            }))
+            .map(|slot| figure.instance_handle(*slot)))
     }
 
     /// Returns an instance associated with a handle.
@@ -633,25 +909,80 @@ impl LogicalDatabase {
     /// # Errors
     /// Returns [`LogicalError::InvalidInstance`] for a foreign or stale handle.
     pub fn get_instance(&self, id: LogicalInstanceId) -> Result<&LogicalInstance, LogicalError> {
-        if id.database != self.id {
-            return Err(LogicalError::InvalidInstance);
+        self.element_ref(
+            id.database,
+            id.figure_index,
+            id.index,
+            LogicalError::InvalidInstance,
+            |figure| &figure.instances,
+        )
+    }
+
+    fn element_ref<T>(
+        &self,
+        database: u64,
+        figure_index: usize,
+        index: usize,
+        error: LogicalError,
+        pick: fn(&LogicalFigure) -> &[Option<T>],
+    ) -> Result<&T, LogicalError> {
+        if database != self.id {
+            return Err(error);
         }
         self.figures
-            .get(id.figure_index)
+            .get(figure_index)
             .and_then(Option::as_ref)
-            .and_then(|figure| figure.instances.get(id.index))
+            .map(pick)
+            .and_then(|items| items.get(index))
             .and_then(Option::as_ref)
-            .ok_or(LogicalError::InvalidInstance)
+            .ok_or(error)
+    }
+
+    fn element_mut<T>(
+        &mut self,
+        database: u64,
+        figure_index: usize,
+        index: usize,
+        error: LogicalError,
+        pick: fn(&mut LogicalFigure) -> &mut [Option<T>],
+    ) -> Result<&mut T, LogicalError> {
+        let figure = self.figure_for_mut(database, figure_index, error)?;
+        pick(figure)
+            .get_mut(index)
+            .and_then(Option::as_mut)
+            .ok_or(error)
     }
 
     fn get_figure_mut(&mut self, id: LogicalFigureId) -> Result<&mut LogicalFigure, LogicalError> {
-        if id.database != self.id {
-            return Err(LogicalError::InvalidFigure);
+        self.figure_for_mut(id.database, id.index, LogicalError::InvalidFigure)
+    }
+
+    fn figure_for_mut(
+        &mut self,
+        database: u64,
+        index: usize,
+        error: LogicalError,
+    ) -> Result<&mut LogicalFigure, LogicalError> {
+        if database != self.id {
+            return Err(error);
         }
         self.figures
-            .get_mut(id.index)
+            .get_mut(index)
             .and_then(Option::as_mut)
-            .ok_or(LogicalError::InvalidFigure)
+            .ok_or(error)
+    }
+
+    fn check_signal_in(
+        &self,
+        figure_id: LogicalFigureId,
+        signal_id: LogicalSignalId,
+    ) -> Result<(), LogicalError> {
+        self.get_signal(signal_id)?;
+        if signal_id.figure_index == figure_id.index {
+            Ok(())
+        } else {
+            Err(LogicalError::InvalidSignal)
+        }
     }
 }
 
@@ -669,4 +1000,12 @@ pub fn try_signal_type(code: char) -> Result<LogicalSignalType, LogicalError> {
 /// Returns [`LogicalError::InvalidDirection`] for an unknown code.
 pub fn try_direction(code: char) -> Result<LogicalDirection, LogicalError> {
     LogicalDirection::from_code(code).ok_or(LogicalError::InvalidDirection)
+}
+
+/// Converts an Alliance figure mode character to a checked enum.
+///
+/// # Errors
+/// Returns [`LogicalError::InvalidMode`] for an unknown code.
+pub fn try_figure_mode(code: char) -> Result<LogicalFigureMode, LogicalError> {
+    LogicalFigureMode::from_code(code).ok_or(LogicalError::InvalidMode)
 }
