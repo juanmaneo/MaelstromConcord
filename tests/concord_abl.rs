@@ -1347,6 +1347,138 @@ fn expression_simplify_reports_malformed_arity() {
 }
 
 #[test]
+fn expression_normalize_ctl_expands_alliance_temporal_operators() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let not_a = a.clone().logical_not();
+    let not_b = b.clone().logical_not();
+    let normalized_ax = Expression::unary(Operator::Ex, not_a.clone())
+        .unwrap()
+        .logical_not();
+
+    assert_eq!(
+        Expression::unary(Operator::Ax, a.clone())
+            .unwrap()
+            .normalize_ctl(),
+        Ok(normalized_ax.clone()),
+        "AX(f) becomes NOT EX NOT(f)"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Ef, a.clone())
+            .unwrap()
+            .normalize_ctl(),
+        Ok(Expression::binary(Operator::Eu, Expression::one(), a.clone()).unwrap()),
+        "EF(f) becomes EU(1, f)"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Af, a.clone())
+            .unwrap()
+            .normalize_ctl(),
+        Ok(Expression::unary(Operator::Eg, not_a.clone())
+            .unwrap()
+            .logical_not()),
+        "AF(f) becomes NOT EG NOT(f)"
+    );
+    assert_eq!(
+        Expression::unary(Operator::Ag, a.clone())
+            .unwrap()
+            .normalize_ctl(),
+        Ok(Expression::binary(Operator::Eu, Expression::one(), not_a)
+            .unwrap()
+            .logical_not()),
+        "AG(f) becomes NOT EU(1, NOT(f))"
+    );
+
+    let not_until = Expression::binary(
+        Operator::Eu,
+        not_b.clone(),
+        Expression::binary(Operator::And, a.clone().logical_not(), not_b.clone()).unwrap(),
+    )
+    .unwrap()
+    .logical_not();
+    let not_globally = Expression::unary(Operator::Eg, not_b)
+        .unwrap()
+        .logical_not();
+    assert_eq!(
+        Expression::binary(Operator::Au, a.clone(), b.clone())
+            .unwrap()
+            .normalize_ctl(),
+        Ok(Expression::binary(Operator::And, not_until, not_globally).unwrap()),
+        "AU(f, g) becomes NOT EU(NOT(g), AND(NOT(f), NOT(g))) AND NOT EG NOT(g)"
+    );
+}
+
+#[test]
+fn expression_normalize_ctl_recurses_and_preserves_other_operators() {
+    let a = Expression::atom("a");
+    let b = Expression::atom("b");
+    let nested = Expression::binary(
+        Operator::Or,
+        Expression::unary(Operator::Ax, a.clone()).unwrap(),
+        Expression::unary(Operator::Ex, b.clone()).unwrap(),
+    )
+    .unwrap();
+    let normalized_ax = Expression::unary(Operator::Ex, a.logical_not())
+        .unwrap()
+        .logical_not();
+    let expected = Expression::binary(
+        Operator::Or,
+        normalized_ax,
+        Expression::unary(Operator::Ex, b).unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(nested.normalize_ctl(), Ok(expected));
+}
+
+#[test]
+fn expression_normalize_ctl_reports_malformed_temporal_arity() {
+    for (operator, operands, expected) in [
+        (
+            Operator::Af,
+            Vec::new(),
+            ExpressionError::WrongArity {
+                operator: Operator::Af,
+                expected: 1,
+                actual: 0,
+            },
+        ),
+        (
+            Operator::Au,
+            vec![Expression::atom("a")],
+            ExpressionError::WrongArity {
+                operator: Operator::Au,
+                expected: 2,
+                actual: 1,
+            },
+        ),
+    ] {
+        assert_eq!(
+            Expression::Operation { operator, operands }.normalize_ctl(),
+            Err(expected),
+            "malformed {operator:?} reports its arity"
+        );
+    }
+
+    let malformed_nested = Expression::Operation {
+        operator: Operator::Or,
+        operands: vec![Expression::Operation {
+            operator: Operator::Ax,
+            operands: Vec::new(),
+        }],
+    };
+    assert_eq!(
+        malformed_nested.normalize_ctl(),
+        Err(ExpressionError::WrongArity {
+            operator: Operator::Ax,
+            expected: 1,
+            actual: 0,
+        }),
+        "recursive normalization propagates nested arity failures"
+    );
+}
+
+#[test]
 fn expression_simplify_keeps_non_literal_atoms() {
     let a = Expression::atom("a");
     let dc = Expression::dont_care();

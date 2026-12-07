@@ -35,7 +35,8 @@ ABL-local deprecation marker was checked, and absence of a marker would not esta
 | `polarablexpr`, `polardupablexpr` | implemented | Polarity conversion is typed and reports malformed/unsupported operations. |
 | `devdupablxorexpr`, `devablxorexpr` | implemented | XOR/NXOR expansion is available as an owned transformation. |
 | `simpablexpr`, `simpdupablexpr` | implemented | Boolean simplification is implemented with typed arity errors. |
-| `simpablctlexpr`, `normablctlexpr` | not implemented | CTL-specific simplification and normalization remain unported. |
+| `normablctlexpr` | implemented | `Expression::normalize_ctl` expands AX, EF, AF, AG, and AU into Alliance's existential/Boolean normal form and recursively normalizes retained operators; malformed unary/AU arity returns `ExpressionError`. |
+| `simpablctlexpr` | not implemented | CTL-specific temporal-pattern simplification remains unported. |
 | `flatablexpr`, `unflatablexpr` | implemented | Flattening and right-associated unflattening are available as owned transformations. |
 | `strablexpr` | not implemented | The ABL expression parser remains unported. |
 | `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | partial | `Expression::to_view` returns owned text for all modes with Alliance's 50-character wrapping; file/stdout APIs are intentionally replaced by returned strings, and newline convenience variants are not separate methods. |
@@ -55,3 +56,11 @@ this worktree.
 No declarations from `abe`, `abv`, `bdd`, `btr`, `bhl`, `aut`, or `vex` were audited or changed in
 this increment. Their declaration-level status remains pending and will be recorded here as those
 packages are ported.
+
+## CTL normalization semantics
+
+`normablctlexpr` rewrites AX as NOT EX NOT(f), EF as EU(1, f), AF as NOT EG NOT(f), and AG as
+NOT EU(1, NOT(f)). AU is expanded as NOT EU(NOT(g), AND(NOT(f), NOT(g))) AND NOT EG NOT(g).
+Unchanged operators retain their structure after recursive operand normalization. The implementation
+is tested against these source-derived formulas in `tests/concord_abl.rs`; no Oracle comparison was
+available.

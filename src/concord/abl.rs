@@ -648,7 +648,11 @@ impl Expression {
                             (Operator::Nxor, Polarity::Positive)
                         }
                         (Operator::Nxor, Polarity::Negative) => (Operator::Xor, Polarity::Positive),
-                        _ => unreachable!("all boolean operators are handled"),
+                        _ => {
+                            return Err(ExpressionError::UnsupportedPolarityOperator {
+                                operator: *operator,
+                            });
+                        }
                     };
 
                     let polarized_operands = operands
@@ -737,6 +741,104 @@ impl Expression {
                     result
                 })
             }
+        }
+    }
+
+    /// Rewrites CTL operators into Alliance's existential/Boolean normal form.
+    ///
+    /// `AX`, `AF`, `AG`, `EF`, and `AU` are expanded according to `ablctlnorm.c`;
+    /// other operators are retained while their operands are normalized recursively.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExpressionError::WrongArity`] when a unary CTL operator does not
+    /// have one operand or `AU` does not have two operands.
+    pub fn normalize_ctl(&self) -> Result<Self, ExpressionError> {
+        let Self::Operation { operator, operands } = self else {
+            return Ok(self.clone());
+        };
+
+        if (operator.is_unary() || *operator == Operator::Au) && operands.len() != operator.arity()
+        {
+            return Err(ExpressionError::WrongArity {
+                operator: *operator,
+                expected: operator.arity(),
+                actual: operands.len(),
+            });
+        }
+
+        let normalized_operands = operands
+            .iter()
+            .map(Self::normalize_ctl)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        match operator {
+            Operator::Ax => {
+                let negated_operand = normalized_operands[0].clone().logical_not();
+                Ok(Self::Operation {
+                    operator: Operator::Not,
+                    operands: vec![Self::Operation {
+                        operator: Operator::Ex,
+                        operands: vec![negated_operand],
+                    }],
+                })
+            }
+            Operator::Ef => Ok(Self::Operation {
+                operator: Operator::Eu,
+                operands: vec![Self::one(), normalized_operands[0].clone()],
+            }),
+            Operator::Af => {
+                let negated_operand = normalized_operands[0].clone().logical_not();
+                Ok(Self::Operation {
+                    operator: Operator::Not,
+                    operands: vec![Self::Operation {
+                        operator: Operator::Eg,
+                        operands: vec![negated_operand],
+                    }],
+                })
+            }
+            Operator::Ag => {
+                let negated_operand = normalized_operands[0].clone().logical_not();
+                Ok(Self::Operation {
+                    operator: Operator::Not,
+                    operands: vec![Self::Operation {
+                        operator: Operator::Eu,
+                        operands: vec![Self::one(), negated_operand],
+                    }],
+                })
+            }
+            Operator::Au => {
+                let left_operand = normalized_operands[0].clone();
+                let right_operand = normalized_operands[1].clone();
+                let negated_left = left_operand.logical_not();
+                let negated_right = right_operand.logical_not();
+                let until_consequent = Self::Operation {
+                    operator: Operator::And,
+                    operands: vec![negated_left, negated_right.clone()],
+                };
+                let negated_until = Self::Operation {
+                    operator: Operator::Not,
+                    operands: vec![Self::Operation {
+                        operator: Operator::Eu,
+                        operands: vec![negated_right.clone(), until_consequent],
+                    }],
+                };
+                let negated_globally = Self::Operation {
+                    operator: Operator::Not,
+                    operands: vec![Self::Operation {
+                        operator: Operator::Eg,
+                        operands: vec![negated_right],
+                    }],
+                };
+                Ok(Self::Operation {
+                    operator: Operator::And,
+                    operands: vec![negated_until, negated_globally],
+                })
+            }
+            _ => Ok(Self::Operation {
+                operator: *operator,
+                operands: normalized_operands,
+            }),
         }
     }
 
