@@ -4,6 +4,7 @@
 //! first), and the `BEH_HEADFIG` / `BEH_TIMEUNIT` / `BEH_TIMESTEP` globals
 //! become the owned [`BehLibrary`].
 
+pub mod cst;
 mod list;
 mod record;
 
