@@ -85,10 +85,31 @@ AUT-local deprecation marker was audited.
 | `autenv`, `autexit`, `HEAD_AUTDEBUG`, `AUT_DEBUG_ON`, `AUT_HASH_PRIME_NUMBER`, `AUT_HASH_MAX_SCAN`, `AUT_HASH_STRETCH_FACTOR`, `autdebug`, `addautdebug`, `delautdebug`, `allocautdebug`, `freeautdebug`, `autbegin`, `autend` | not implemented | Initialization, process exit, mutable globals, and debug-stack behavior remain unported. |
 | `sortautcompare`, `sortautarray`, `autbasename`, `autnamealloc` | not implemented | Sorting callbacks, path formatting, and global name interning remain unported. |
 
+## BDD declaration status
+
+Source boundary: Alliance v5.1.1 `alliance/src/bdd/src/bdd.h:51-169`; type aliases and structs at
+`bdd.h:259-543`; public declarations at `bdd.h:576-1108`. Deprecation status is unknown; no BDD-local
+deprecation marker was audited.
+
+| Declaration family | Status | Rust representation / semantic note |
+| --- | --- | --- |
+| `BDD_OPER_RESTRICT` through `BDD_OPER_REL_PROD`, `BDD_OPER_MASK` | partial | `Operation` represents all eleven exact operation codes and `MASK` reproduces the upstream mask literal; the upstream mask excludes the relational-product bit and is preserved as written. |
+| `BDD_INDEX_ZERO`, `BDD_INDEX_ONE`, `BDD_INDEX_MIN`, `BDD_MAX_INDEX` | partial | `Index` is an owned `u16` newtype with the sentinel constants and terminal check. |
+| `BDD_MAX_SHORT`, `BDD_MAX_VAR`, `BDD_MIN_VAR`, `BDD_MAX_REF` | partial | Rust constants represent the header's 16-bit maxima and reserved variable sentinel. |
+| `BDD_SUPPORT_CHAIN`, `BDD_SUPPORT_PTYPE`, `BDD_IN_MODE_FIRST` through `BDD_IN_MODE_IMPOSE`, `BDD_AUX_MODE_SINGLE`, `BDD_AUX_MODE_GLOBAL` | implemented | Typed `SupportType`, `InputMode`, and `AuxiliaryMode` values map the header codes and return `None` for unsupported codes. |
+| `BDD_SYSTEM_REORDER_ON_MASK` through `BDD_SYSTEM_NO_WARNING_MASK` | implemented | `SystemFlag::mask` returns the corresponding independent bit values; mutable C system globals are not reproduced. |
+| BDD structs, aliases, node flags, hash-node sentinels, `BDD_FUNC_RESET_HASH_OPER`, and system macros | not implemented | Pointer-linked graph storage, callback data, and C macro state remain unported. |
+| `bddenv`, all `allocbdd*`, `resizebdd*`, and `freebdd*` functions, `viewbddallocinfo` | not implemented | Global initialization, raw allocation, and manual deallocation remain unported. |
+| Circuit and system APIs (`createbddcircuit` through `optimizebddcircuit`; `createbddsystem` through `viewbddsysteminfo`) | not implemented | Circuit construction, named I/O, variable/node creation, ABL conversions, statistics, and system lifecycle remain unported. |
+| Block, user-function, variable, auxiliary-variable, node, list, reference, association, mark, flag, and check APIs | not implemented | Mutable BDD ownership, reference management, association lifecycle, and diagnostic checks remain unported. |
+| Hash sizing/key/index callbacks, hash tables, hash nodes/operators, and view functions | not implemented | The C hash tables and callback interfaces remain unported. |
+| BDD apply, support, substitution, quantification, relational product, implication, intersection, fraction, satisfying assignments, cofactor, reduction, and don't-care simplification functions | not implemented | BDD algorithms are not represented by the current typed metadata surface. |
+| Heap, ABL conversion, garbage collection, variable reordering, explosion handling, circuit dump/restore, stable names, and global-log APIs | not implemented | Conversion, persistence, global mutable state, and dynamic reordering remain unported. |
+
 ## Other assigned packages
 
-No declarations from `abv`, `bdd`, `btr`, or `bhl` have been audited yet; their status remains pending
-and will be recorded here as those packages are ported.
+No declarations from `abv`, `btr`, or `bhl` have been audited yet; their status remains pending and
+will be recorded here as those packages are ported.
 
 ## VEX declaration status (audited family)
 
