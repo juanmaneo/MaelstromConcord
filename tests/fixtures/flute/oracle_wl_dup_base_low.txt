@@ -1,0 +1,5598 @@
+NET 0 acc=1 d=8
+P 1 0
+P 3 2
+P 2 2
+P 1 5
+P 5 4
+P 5 0
+P 1 0
+P 2 1
+WL 14
+TREE deg=8 len=14
+B 1 0 8
+B 1 0 8
+B 5 0 9
+B 2 1 10
+B 2 2 11
+B 3 2 12
+B 5 4 13
+B 1 5 13
+B 1 0 9
+B 2 0 10
+B 2 1 11
+B 2 2 12
+B 2 2 12
+B 2 4 12
+WT 14
+NET 1 acc=2 d=9
+P 0 1
+P 2 5
+P 1 3
+P 5 1
+P 2 5
+P 0 3
+P 5 5
+P 2 5
+P 1 1
+WL 14
+TREE deg=9 len=14
+B 0 1 10
+B 1 1 9
+B 5 1 9
+B 0 3 11
+B 1 3 12
+B 2 5 13
+B 2 5 14
+B 5 5 15
+B 2 5 15
+B 1 1 10
+B 1 1 11
+B 1 3 12
+B 1 3 13
+B 2 5 14
+B 2 5 14
+B 2 5 14
+WT 14
+NET 2 acc=3 d=3
+P 4 4
+P 2 1
+P 1 5
+WL 7
+TREE deg=3 len=7
+B 2 1 3
+B 4 4 3
+B 1 5 3
+B 2 4 3
+WT 7
+NET 3 acc=4 d=2
+P 0 2
+P 4 2
+WL 4
+TREE deg=2 len=4
+B 0 2 1
+B 4 2 1
+WT 4
+NET 4 acc=5 d=4
+P 2 5
+P 0 2
+P 0 4
+P 4 2
+WL 9
+TREE deg=4 len=9
+B 0 2 4
+B 4 2 4
+B 0 4 5
+B 2 5 5
+B 2 2 5
+B 2 4 5
+WT 9
+NET 5 acc=1 d=2
+P 4 1
+P 3 5
+WL 5
+TREE deg=2 len=5
+B 4 1 1
+B 3 5 1
+WT 5
+NET 6 acc=2 d=9
+P 2 4
+P 4 2
+P 5 0
+P 3 0
+P 2 2
+P 1 0
+P 1 1
+P 3 2
+P 0 1
+WL 12
+TREE deg=9 len=12
+B 1 0 10
+B 3 0 9
+B 5 0 9
+B 0 1 10
+B 1 1 12
+B 3 2 13
+B 2 2 15
+B 4 2 14
+B 2 4 15
+B 3 0 11
+B 1 1 12
+B 3 1 13
+B 1 1 11
+B 3 2 14
+B 3 2 14
+B 2 2 14
+WT 12
+NET 7 acc=3 d=9
+P 1 4
+P 1 2
+P 2 5
+P 3 4
+P 3 0
+P 5 0
+P 0 5
+P 1 2
+P 0 1
+WL 14
+TREE deg=9 len=14
+B 3 0 9
+B 5 0 9
+B 0 1 10
+B 1 2 11
+B 1 2 12
+B 3 4 14
+B 1 4 15
+B 0 5 15
+B 2 5 14
+B 3 0 10
+B 1 1 11
+B 1 2 12
+B 1 2 13
+B 1 4 14
+B 2 4 14
+B 1 4 13
+WT 14
+NET 8 acc=4 d=9
+P 2 4
+P 4 0
+P 4 2
+P 5 5
+P 0 3
+P 2 3
+P 4 5
+P 2 5
+P 2 0
+WL 14
+TREE deg=9 len=14
+B 2 0 9
+B 4 0 10
+B 4 2 10
+B 0 3 11
+B 2 3 12
+B 2 4 13
+B 4 5 15
+B 2 5 14
+B 5 5 15
+B 2 2 11
+B 4 2 9
+B 2 3 12
+B 2 3 12
+B 2 4 12
+B 2 5 13
+B 4 5 14
+WT 14
+NET 9 acc=5 d=5
+P 2 5
+P 5 4
+P 4 2
+P 3 1
+P 1 3
+WL 10
+TREE deg=5 len=10
+B 3 1 5
+B 4 2 5
+B 1 3 6
+B 5 4 7
+B 2 5 7
+B 3 2 6
+B 3 3 7
+B 3 4 7
+WT 10
+NET 10 acc=1 d=4
+P 4 3
+P 1 4
+P 2 0
+P 0 4
+WL 8
+TREE deg=4 len=8
+B 2 0 4
+B 4 3 4
+B 0 4 5
+B 1 4 5
+B 2 3 5
+B 1 4 5
+WT 8
+NET 11 acc=2 d=6
+P 1 0
+P 1 1
+P 3 4
+P 5 4
+P 3 4
+P 0 2
+WL 9
+TREE deg=6 len=9
+B 1 0 6
+B 1 1 6
+B 0 2 7
+B 3 4 8
+B 3 4 9
+B 5 4 9
+B 1 1 7
+B 1 2 8
+B 3 4 8
+B 3 4 8
+WT 9
+NET 12 acc=3 d=3
+P 5 2
+P 4 3
+P 0 4
+WL 7
+TREE deg=3 len=7
+B 5 2 3
+B 4 3 3
+B 0 4 3
+B 4 3 3
+WT 7
+NET 13 acc=4 d=9
+P 0 4
+P 0 2
+P 5 4
+P 2 3
+P 1 0
+P 0 1
+P 1 0
+P 2 2
+P 3 3
+WL 12
+TREE deg=9 len=12
+B 1 0 9
+B 1 0 9
+B 0 1 10
+B 0 2 11
+B 2 2 14
+B 2 3 13
+B 3 3 15
+B 0 4 12
+B 5 4 15
+B 1 0 10
+B 0 1 11
+B 0 2 12
+B 0 3 13
+B 2 3 13
+B 2 3 13
+B 3 3 14
+WT 12
+NET 14 acc=5 d=7
+P 0 3
+P 2 0
+P 4 2
+P 0 4
+P 1 0
+P 0 5
+P 4 2
+WL 10
+TREE deg=7 len=10
+B 1 0 7
+B 2 0 7
+B 4 2 8
+B 4 2 8
+B 0 3 10
+B 0 4 11
+B 0 5 11
+B 2 0 9
+B 4 2 9
+B 2 2 10
+B 0 3 10
+B 0 4 10
+WT 10
+NET 15 acc=1 d=8
+P 2 5
+P 1 5
+P 0 2
+P 3 4
+P 0 5
+P 1 3
+P 5 2
+P 1 0
+WL 14
+TREE deg=8 len=14
+B 1 0 8
+B 0 2 8
+B 5 2 10
+B 1 3 9
+B 3 4 10
+B 2 5 11
+B 0 5 13
+B 1 5 13
+B 1 2 9
+B 1 3 12
+B 3 4 11
+B 2 4 11
+B 1 4 11
+B 1 5 12
+WT 14
+NET 16 acc=2 d=9
+P 1 2
+P 4 2
+P 5 3
+P 4 3
+P 0 1
+P 0 1
+P 0 3
+P 4 4
+P 4 3
+WL 9
+TREE deg=9 len=9
+B 0 1 9
+B 0 1 9
+B 1 2 11
+B 4 2 10
+B 4 3 13
+B 0 3 12
+B 4 3 14
+B 5 3 15
+B 4 4 15
+B 0 1 12
+B 4 2 11
+B 1 2 11
+B 0 2 11
+B 4 3 10
+B 4 3 13
+B 4 3 14
+WT 9
+NET 17 acc=3 d=8
+P 1 2
+P 2 3
+P 1 0
+P 3 4
+P 2 1
+P 0 4
+P 0 1
+P 3 1
+WL 11
+TREE deg=8 len=11
+B 1 0 8
+B 0 1 8
+B 2 1 9
+B 3 1 10
+B 1 2 11
+B 2 3 12
+B 3 4 13
+B 0 4 13
+B 1 1 9
+B 2 1 10
+B 2 1 11
+B 2 2 12
+B 2 3 12
+B 2 4 12
+WT 11
+NET 18 acc=4 d=4
+P 5 5
+P 5 1
+P 2 2
+P 2 1
+WL 8
+TREE deg=4 len=8
+B 2 1 4
+B 5 1 5
+B 2 2 4
+B 5 5 5
+B 2 1 5
+B 5 1 5
+WT 8
+NET 19 acc=5 d=5
+P 2 5
+P 5 4
+P 2 2
+P 2 1
+P 1 1
+WL 8
+TREE deg=5 len=8
+B 1 1 5
+B 2 1 5
+B 2 2 6
+B 5 4 7
+B 2 5 7
+B 2 1 6
+B 2 2 7
+B 2 4 7
+WT 8
+NET 20 acc=1 d=9
+P 4 0
+P 5 2
+P 4 4
+P 4 4
+P 2 2
+P 5 2
+P 4 4
+P 4 4
+P 2 0
+WL 9
+TREE deg=9 len=9
+B 2 0 9
+B 4 0 10
+B 2 2 9
+B 5 2 12
+B 5 2 12
+B 4 4 13
+B 4 4 14
+B 4 4 15
+B 4 4 15
+B 2 2 10
+B 4 2 11
+B 4 2 13
+B 5 2 11
+B 4 4 13
+B 4 4 13
+B 4 4 14
+WT 9
+NET 21 acc=2 d=2
+P 3 3
+P 1 0
+WL 5
+TREE deg=2 len=5
+B 3 3 1
+B 1 0 1
+WT 5
+NET 22 acc=3 d=4
+P 0 4
+P 4 2
+P 0 2
+P 4 1
+WL 7
+TREE deg=4 len=7
+B 4 1 5
+B 0 2 4
+B 4 2 5
+B 0 4 4
+B 0 2 5
+B 4 2 5
+WT 7
+NET 23 acc=4 d=3
+P 2 0
+P 1 3
+P 2 5
+WL 6
+TREE deg=3 len=6
+B 2 0 3
+B 1 3 3
+B 2 5 3
+B 2 3 3
+WT 6
+NET 24 acc=5 d=3
+P 5 1
+P 3 1
+P 3 5
+WL 6
+TREE deg=3 len=6
+B 3 1 3
+B 5 1 3
+B 3 5 3
+B 3 1 3
+WT 6
+NET 25 acc=1 d=7
+P 2 4
+P 5 3
+P 1 5
+P 4 1
+P 1 2
+P 4 2
+P 3 2
+WL 10
+TREE deg=7 len=10
+B 4 1 7
+B 1 2 9
+B 3 2 8
+B 4 2 10
+B 5 3 10
+B 2 4 11
+B 1 5 11
+B 4 2 8
+B 3 2 8
+B 2 2 8
+B 4 2 7
+B 2 4 9
+WT 10
+NET 26 acc=2 d=7
+P 5 1
+P 5 0
+P 2 2
+P 5 0
+P 4 1
+P 2 3
+P 0 4
+WL 9
+TREE deg=7 len=9
+B 5 0 7
+B 5 0 7
+B 4 1 8
+B 5 1 9
+B 2 2 10
+B 2 3 11
+B 0 4 11
+B 5 0 9
+B 4 1 9
+B 5 1 9
+B 2 2 8
+B 2 3 10
+WT 9
+NET 27 acc=3 d=6
+P 5 2
+P 1 4
+P 3 4
+P 0 2
+P 5 1
+P 2 5
+WL 11
+TREE deg=6 len=11
+B 5 1 6
+B 0 2 7
+B 5 2 6
+B 3 4 8
+B 1 4 9
+B 2 5 9
+B 5 2 7
+B 3 2 8
+B 3 4 8
+B 2 4 8
+WT 11
+NET 28 acc=4 d=4
+P 0 3
+P 3 2
+P 4 3
+P 0 5
+WL 7
+TREE deg=4 len=7
+B 3 2 4
+B 0 3 5
+B 4 3 4
+B 0 5 5
+B 3 3 5
+B 0 3 5
+WT 7
+NET 29 acc=5 d=2
+P 1 1
+P 3 1
+WL 2
+TREE deg=2 len=2
+B 1 1 1
+B 3 1 1
+WT 2
+NET 30 acc=1 d=7
+P 1 1
+P 5 2
+P 4 2
+P 3 3
+P 0 2
+P 3 3
+P 5 3
+WL 8
+TREE deg=7 len=8
+B 1 1 7
+B 0 2 7
+B 4 2 9
+B 5 2 8
+B 3 3 11
+B 3 3 11
+B 5 3 8
+B 1 2 10
+B 5 2 9
+B 4 2 10
+B 3 2 11
+B 3 3 11
+WT 8
+NET 31 acc=2 d=8
+P 2 4
+P 2 5
+P 4 1
+P 1 5
+P 2 4
+P 0 3
+P 1 4
+P 0 5
+WL 11
+TREE deg=8 len=11
+B 4 1 8
+B 0 3 9
+B 1 4 9
+B 2 4 10
+B 2 4 11
+B 1 5 13
+B 2 5 12
+B 0 5 13
+B 2 4 10
+B 1 4 8
+B 2 4 11
+B 2 4 12
+B 2 5 12
+B 1 5 12
+WT 11
+NET 32 acc=3 d=5
+P 4 3
+P 2 4
+P 3 5
+P 3 5
+P 0 1
+WL 9
+TREE deg=5 len=9
+B 0 1 5
+B 4 3 5
+B 2 4 6
+B 3 5 7
+B 3 5 7
+B 3 3 6
+B 3 4 7
+B 3 5 7
+WT 9
+NET 33 acc=4 d=8
+P 5 2
+P 3 2
+P 2 5
+P 0 3
+P 1 3
+P 4 3
+P 0 3
+P 0 0
+WL 12
+TREE deg=8 len=12
+B 0 0 12
+B 3 2 8
+B 5 2 8
+B 1 3 11
+B 0 3 13
+B 4 3 9
+B 0 3 13
+B 2 5 10
+B 3 2 9
+B 3 3 10
+B 2 3 11
+B 1 3 12
+B 0 3 13
+B 0 3 13
+WT 12
+NET 34 acc=5 d=6
+P 5 2
+P 3 1
+P 2 2
+P 1 4
+P 4 0
+P 2 3
+WL 9
+TREE deg=6 len=9
+B 4 0 6
+B 3 1 6
+B 2 2 7
+B 5 2 8
+B 2 3 9
+B 1 4 9
+B 3 1 8
+B 2 2 8
+B 3 2 8
+B 2 3 7
+WT 9
+NET 35 acc=1 d=8
+P 0 3
+P 2 3
+P 2 1
+P 4 4
+P 2 2
+P 3 5
+P 3 2
+P 2 5
+WL 10
+TREE deg=8 len=10
+B 2 1 10
+B 2 2 9
+B 3 2 8
+B 2 3 11
+B 0 3 11
+B 4 4 12
+B 2 5 13
+B 3 5 13
+B 3 2 9
+B 2 2 10
+B 2 2 11
+B 2 3 11
+B 3 4 8
+B 3 5 12
+WT 10
+NET 36 acc=2 d=7
+P 0 5
+P 5 3
+P 1 0
+P 5 3
+P 3 2
+P 5 1
+P 1 5
+WL 12
+TREE deg=7 len=12
+B 1 0 9
+B 5 1 7
+B 3 2 8
+B 5 3 10
+B 5 3 10
+B 0 5 11
+B 1 5 11
+B 5 2 8
+B 3 2 8
+B 1 2 8
+B 5 3 7
+B 1 5 9
+WT 12
+NET 37 acc=3 d=3
+P 5 0
+P 3 1
+P 1 4
+WL 8
+TREE deg=3 len=8
+B 5 0 3
+B 3 1 3
+B 1 4 3
+B 3 1 3
+WT 8
+NET 38 acc=4 d=8
+P 5 4
+P 3 1
+P 1 4
+P 5 3
+P 5 0
+P 2 4
+P 5 3
+P 1 3
+WL 11
+TREE deg=8 len=11
+B 5 0 8
+B 3 1 8
+B 1 3 11
+B 5 3 9
+B 5 3 10
+B 5 4 13
+B 2 4 12
+B 1 4 11
+B 5 1 9
+B 5 3 10
+B 5 3 13
+B 1 4 12
+B 2 4 12
+B 5 4 12
+WT 11
+NET 39 acc=5 d=9
+P 3 4
+P 1 2
+P 5 0
+P 0 3
+P 0 0
+P 3 1
+P 4 1
+P 0 0
+P 3 5
+WL 13
+TREE deg=9 len=13
+B 0 0 9
+B 0 0 9
+B 5 0 10
+B 3 1 11
+B 4 1 10
+B 1 2 13
+B 0 3 14
+B 3 4 15
+B 3 5 15
+B 0 0 14
+B 4 1 11
+B 3 1 12
+B 3 2 13
+B 1 2 13
+B 0 2 13
+B 3 4 12
+WT 13
+NET 40 acc=1 d=3
+P 2 0
+P 0 3
+P 5 0
+WL 8
+TREE deg=3 len=8
+B 2 0 3
+B 5 0 3
+B 0 3 3
+B 2 0 3
+WT 8
+NET 41 acc=2 d=3
+P 5 0
+P 5 5
+P 2 1
+WL 8
+TREE deg=3 len=8
+B 5 0 3
+B 2 1 3
+B 5 5 3
+B 5 1 3
+WT 8
+NET 42 acc=3 d=2
+P 3 0
+P 1 0
+WL 2
+TREE deg=2 len=2
+B 3 0 1
+B 1 0 1
+WT 2
+NET 43 acc=4 d=7
+P 0 1
+P 1 0
+P 5 2
+P 5 0
+P 5 4
+P 5 1
+P 0 1
+WL 10
+TREE deg=7 len=10
+B 1 0 8
+B 5 0 9
+B 0 1 7
+B 0 1 7
+B 5 1 10
+B 5 2 11
+B 5 4 11
+B 0 1 8
+B 1 1 9
+B 5 1 10
+B 5 1 10
+B 5 2 10
+WT 10
+NET 44 acc=5 d=3
+P 2 4
+P 4 2
+P 0 4
+WL 6
+TREE deg=3 len=6
+B 4 2 3
+B 2 4 3
+B 0 4 3
+B 2 4 3
+WT 6
+NET 45 acc=1 d=9
+P 4 1
+P 3 5
+P 4 5
+P 1 4
+P 5 3
+P 4 1
+P 3 4
+P 3 3
+P 1 4
+WL 9
+TREE deg=9 len=9
+B 4 1 9
+B 4 1 9
+B 3 3 10
+B 5 3 11
+B 1 4 12
+B 1 4 12
+B 3 4 14
+B 3 5 15
+B 4 5 15
+B 4 1 11
+B 3 3 13
+B 4 3 10
+B 1 4 13
+B 3 4 14
+B 3 4 14
+B 3 5 14
+WT 9
+NET 46 acc=2 d=6
+P 0 2
+P 4 0
+P 0 5
+P 4 4
+P 4 3
+P 2 5
+WL 12
+TREE deg=6 len=12
+B 4 0 6
+B 0 2 7
+B 4 3 6
+B 4 4 9
+B 2 5 8
+B 0 5 7
+B 4 3 9
+B 0 4 8
+B 2 4 9
+B 4 4 9
+WT 12
+NET 47 acc=3 d=8
+P 3 1
+P 4 1
+P 5 3
+P 2 3
+P 2 5
+P 4 3
+P 3 1
+P 0 1
+WL 11
+TREE deg=8 len=11
+B 0 1 8
+B 3 1 8
+B 3 1 9
+B 4 1 10
+B 4 3 11
+B 2 3 13
+B 5 3 12
+B 2 5 13
+B 3 1 9
+B 3 1 10
+B 4 1 10
+B 4 3 10
+B 4 3 11
+B 2 3 12
+WT 11
+NET 48 acc=4 d=5
+P 0 4
+P 0 1
+P 0 2
+P 2 3
+P 3 0
+WL 9
+TREE deg=5 len=9
+B 3 0 5
+B 0 1 5
+B 0 2 6
+B 2 3 7
+B 0 4 7
+B 0 1 6
+B 0 2 7
+B 0 3 7
+WT 9
+NET 49 acc=5 d=7
+P 5 0
+P 2 2
+P 1 0
+P 2 1
+P 2 0
+P 4 5
+P 2 1
+WL 11
+TREE deg=7 len=11
+B 1 0 7
+B 2 0 7
+B 5 0 8
+B 2 1 9
+B 2 1 10
+B 2 2 11
+B 4 5 11
+B 2 0 8
+B 2 0 9
+B 2 1 10
+B 2 1 11
+B 2 2 11
+WT 11
+NET 50 acc=1 d=8
+P 1 2
+P 1 5
+P 0 3
+P 1 0
+P 4 1
+P 3 4
+P 0 1
+P 1 5
+WL 12
+TREE deg=8 len=12
+B 1 0 8
+B 0 1 8
+B 4 1 9
+B 1 2 10
+B 0 3 11
+B 3 4 12
+B 1 5 13
+B 1 5 13
+B 1 1 9
+B 1 1 10
+B 1 2 11
+B 1 3 11
+B 1 4 11
+B 1 5 12
+WT 12
+NET 51 acc=2 d=9
+P 2 0
+P 2 0
+P 4 5
+P 5 2
+P 3 1
+P 4 2
+P 3 1
+P 2 0
+P 0 0
+WL 10
+TREE deg=9 len=10
+B 0 0 9
+B 2 0 9
+B 2 0 10
+B 2 0 11
+B 3 1 12
+B 3 1 13
+B 4 2 14
+B 5 2 15
+B 4 5 15
+B 2 0 10
+B 2 0 11
+B 2 0 12
+B 3 1 12
+B 3 1 12
+B 4 2 13
+B 4 2 14
+WT 10
+NET 52 acc=3 d=8
+P 5 0
+P 3 3
+P 1 3
+P 2 5
+P 4 2
+P 3 2
+P 2 3
+P 0 1
+WL 12
+TREE deg=8 len=12
+B 5 0 8
+B 0 1 13
+B 3 2 9
+B 4 2 8
+B 3 3 10
+B 2 3 11
+B 1 3 13
+B 2 5 12
+B 4 2 9
+B 3 2 10
+B 3 3 10
+B 2 3 10
+B 2 3 11
+B 1 3 12
+WT 12
+NET 53 acc=4 d=8
+P 1 0
+P 5 0
+P 4 5
+P 4 3
+P 1 1
+P 2 3
+P 1 4
+P 1 1
+WL 13
+TREE deg=8 len=13
+B 1 0 8
+B 5 0 12
+B 1 1 9
+B 1 1 8
+B 2 3 11
+B 4 3 13
+B 1 4 10
+B 4 5 13
+B 1 1 9
+B 1 1 10
+B 1 3 11
+B 2 3 11
+B 4 3 11
+B 4 3 12
+WT 13
+NET 54 acc=5 d=4
+P 2 0
+P 4 4
+P 0 1
+P 1 5
+WL 10
+TREE deg=4 len=10
+B 2 0 4
+B 0 1 4
+B 4 4 5
+B 1 5 5
+B 2 1 5
+B 2 4 5
+WT 10
+NET 55 acc=1 d=8
+P 5 2
+P 3 3
+P 0 2
+P 3 2
+P 4 3
+P 0 3
+P 3 3
+P 1 1
+WL 9
+TREE deg=8 len=9
+B 1 1 9
+B 0 2 10
+B 3 2 8
+B 5 2 11
+B 3 3 12
+B 3 3 13
+B 4 3 13
+B 0 3 10
+B 3 2 11
+B 1 2 8
+B 0 2 9
+B 3 2 11
+B 3 3 11
+B 3 3 12
+WT 9
+NET 56 acc=2 d=9
+P 2 5
+P 1 3
+P 1 0
+P 4 5
+P 4 1
+P 5 0
+P 0 5
+P 0 1
+P 3 0
+WL 15
+TREE deg=9 len=15
+B 1 0 11
+B 3 0 10
+B 5 0 9
+B 0 1 12
+B 4 1 9
+B 1 3 13
+B 2 5 14
+B 4 5 14
+B 0 5 15
+B 4 0 10
+B 3 0 11
+B 1 0 12
+B 1 1 13
+B 1 3 13
+B 2 5 15
+B 1 5 13
+WT 15
+NET 57 acc=3 d=7
+P 3 1
+P 3 4
+P 1 1
+P 5 0
+P 2 1
+P 0 0
+P 3 1
+WL 10
+TREE deg=7 len=10
+B 0 0 9
+B 5 0 7
+B 2 1 8
+B 3 1 10
+B 3 1 11
+B 1 1 9
+B 3 4 11
+B 3 1 8
+B 2 1 9
+B 1 1 9
+B 3 1 7
+B 3 1 10
+WT 10
+NET 58 acc=4 d=2
+P 4 0
+P 1 1
+WL 4
+TREE deg=2 len=4
+B 4 0 1
+B 1 1 1
+WT 4
+NET 59 acc=5 d=7
+P 3 2
+P 0 4
+P 4 1
+P 4 0
+P 1 3
+P 3 2
+P 4 4
+WL 10
+TREE deg=7 len=10
+B 4 0 7
+B 4 1 7
+B 3 2 8
+B 3 2 9
+B 1 3 10
+B 0 4 10
+B 4 4 11
+B 4 1 8
+B 3 2 9
+B 3 2 11
+B 1 3 11
+B 3 3 11
+WT 10
+NET 60 acc=1 d=8
+P 1 4
+P 0 3
+P 2 0
+P 4 5
+P 4 3
+P 2 0
+P 2 1
+P 2 4
+WL 11
+TREE deg=8 len=11
+B 2 0 8
+B 2 0 8
+B 2 1 9
+B 0 3 11
+B 4 3 12
+B 2 4 13
+B 1 4 11
+B 4 5 12
+B 2 0 9
+B 2 1 10
+B 2 3 13
+B 1 3 10
+B 4 3 13
+B 2 3 13
+WT 11
+NET 61 acc=2 d=4
+P 3 5
+P 4 1
+P 0 0
+P 1 1
+WL 9
+TREE deg=4 len=9
+B 0 0 4
+B 1 1 4
+B 4 1 5
+B 3 5 5
+B 1 1 5
+B 3 1 5
+WT 9
+NET 62 acc=3 d=4
+P 4 0
+P 3 0
+P 1 2
+P 1 0
+WL 5
+TREE deg=4 len=5
+B 1 0 5
+B 3 0 4
+B 4 0 4
+B 1 2 5
+B 3 0 5
+B 1 0 5
+WT 5
+NET 63 acc=4 d=3
+P 5 1
+P 4 1
+P 5 1
+WL 1
+TREE deg=3 len=1
+B 4 1 3
+B 5 1 3
+B 5 1 3
+B 5 1 3
+WT 1
+NET 64 acc=5 d=3
+P 4 4
+P 0 0
+P 0 5
+WL 9
+TREE deg=3 len=9
+B 0 0 3
+B 4 4 3
+B 0 5 3
+B 0 4 3
+WT 9
+NET 65 acc=1 d=5
+P 2 0
+P 0 1
+P 3 0
+P 3 0
+P 1 2
+WL 5
+TREE deg=5 len=5
+B 2 0 6
+B 3 0 5
+B 3 0 5
+B 0 1 7
+B 1 2 7
+B 3 0 6
+B 2 0 7
+B 1 1 7
+WT 5
+NET 66 acc=2 d=4
+P 1 4
+P 0 5
+P 4 1
+P 4 5
+WL 9
+TREE deg=4 len=9
+B 4 1 5
+B 1 4 4
+B 0 5 4
+B 4 5 5
+B 1 4 5
+B 4 4 5
+WT 9
+NET 67 acc=3 d=5
+P 3 3
+P 4 4
+P 2 3
+P 4 4
+P 5 3
+WL 4
+TREE deg=5 len=4
+B 2 3 5
+B 3 3 5
+B 5 3 6
+B 4 4 7
+B 4 4 7
+B 3 3 6
+B 4 3 7
+B 4 4 7
+WT 4
+NET 68 acc=4 d=5
+P 3 3
+P 1 3
+P 5 1
+P 4 4
+P 0 2
+WL 9
+TREE deg=5 len=9
+B 5 1 7
+B 0 2 5
+B 3 3 6
+B 1 3 5
+B 4 4 7
+B 1 3 6
+B 3 3 7
+B 4 3 7
+WT 9
+NET 69 acc=5 d=5
+P 3 3
+P 3 1
+P 1 5
+P 5 5
+P 4 5
+WL 8
+TREE deg=5 len=8
+B 3 1 5
+B 3 3 5
+B 1 5 6
+B 4 5 7
+B 5 5 7
+B 3 3 6
+B 3 5 7
+B 4 5 7
+WT 8
+NET 70 acc=1 d=9
+P 0 1
+P 4 0
+P 2 2
+P 4 3
+P 5 3
+P 2 5
+P 3 4
+P 1 2
+P 3 5
+WL 13
+TREE deg=9 len=13
+B 4 0 12
+B 0 1 9
+B 2 2 10
+B 1 2 9
+B 4 3 13
+B 5 3 13
+B 3 4 14
+B 2 5 15
+B 3 5 15
+B 1 2 10
+B 2 2 11
+B 3 3 12
+B 4 3 12
+B 4 3 12
+B 3 4 11
+B 3 5 14
+WT 13
+NET 71 acc=2 d=3
+P 0 0
+P 5 0
+P 2 5
+WL 10
+TREE deg=3 len=10
+B 0 0 3
+B 5 0 3
+B 2 5 3
+B 2 0 3
+WT 10
+NET 72 acc=3 d=5
+P 0 1
+P 0 0
+P 3 3
+P 1 5
+P 0 1
+WL 8
+TREE deg=5 len=8
+B 0 0 5
+B 0 1 5
+B 0 1 6
+B 3 3 7
+B 1 5 7
+B 0 1 6
+B 0 1 6
+B 1 3 6
+WT 8
+NET 73 acc=4 d=9
+P 0 2
+P 0 1
+P 1 0
+P 2 0
+P 3 0
+P 5 2
+P 3 4
+P 2 5
+P 2 4
+WL 13
+TREE deg=9 len=13
+B 1 0 11
+B 2 0 10
+B 3 0 9
+B 0 1 12
+B 0 2 12
+B 5 2 13
+B 3 4 14
+B 2 4 15
+B 2 5 15
+B 3 0 10
+B 2 0 10
+B 1 0 10
+B 0 1 11
+B 3 2 9
+B 3 4 13
+B 2 4 14
+WT 13
+NET 74 acc=5 d=6
+P 2 1
+P 0 2
+P 1 5
+P 2 4
+P 0 1
+P 4 2
+WL 10
+TREE deg=6 len=10
+B 0 1 6
+B 2 1 7
+B 0 2 6
+B 4 2 8
+B 2 4 9
+B 1 5 9
+B 0 2 7
+B 2 2 8
+B 2 2 8
+B 2 4 8
+WT 10
+NET 75 acc=1 d=9
+P 1 0
+P 1 3
+P 5 4
+P 1 4
+P 0 0
+P 4 1
+P 5 1
+P 2 2
+P 5 0
+WL 14
+TREE deg=9 len=14
+B 0 0 9
+B 1 0 9
+B 5 0 10
+B 4 1 10
+B 5 1 11
+B 2 2 13
+B 1 3 15
+B 5 4 12
+B 1 4 15
+B 1 0 14
+B 5 1 11
+B 5 1 11
+B 5 2 11
+B 2 2 12
+B 1 2 13
+B 1 3 14
+WT 14
+NET 76 acc=2 d=2
+P 3 3
+P 3 1
+WL 2
+TREE deg=2 len=2
+B 3 3 1
+B 3 1 1
+WT 2
+NET 77 acc=3 d=9
+P 2 0
+P 1 0
+P 5 5
+P 3 1
+P 4 3
+P 5 3
+P 5 2
+P 3 5
+P 4 1
+WL 12
+TREE deg=9 len=12
+B 1 0 9
+B 2 0 9
+B 3 1 10
+B 4 1 11
+B 5 2 12
+B 4 3 13
+B 5 3 14
+B 5 5 15
+B 3 5 15
+B 2 0 10
+B 3 1 11
+B 4 1 12
+B 4 2 13
+B 4 3 14
+B 4 3 15
+B 4 5 15
+WT 12
+NET 78 acc=4 d=2
+P 4 0
+P 2 1
+WL 3
+TREE deg=2 len=3
+B 4 0 1
+B 2 1 1
+WT 3
+NET 79 acc=5 d=2
+P 5 1
+P 4 1
+WL 1
+TREE deg=2 len=1
+B 5 1 1
+B 4 1 1
+WT 1
+NET 80 acc=1 d=9
+P 1 4
+P 4 0
+P 5 0
+P 0 2
+P 3 2
+P 3 5
+P 3 4
+P 0 5
+P 0 1
+WL 14
+TREE deg=9 len=14
+B 4 0 9
+B 5 0 9
+B 0 1 11
+B 3 2 10
+B 0 2 11
+B 3 4 12
+B 1 4 14
+B 3 5 15
+B 0 5 13
+B 4 0 10
+B 3 2 12
+B 0 2 13
+B 3 4 15
+B 0 4 13
+B 1 4 13
+B 3 4 14
+WT 14
+NET 81 acc=2 d=3
+P 0 2
+P 0 3
+P 1 5
+WL 4
+TREE deg=3 len=4
+B 0 2 3
+B 0 3 3
+B 1 5 3
+B 0 3 3
+WT 4
+NET 82 acc=3 d=3
+P 5 1
+P 4 1
+P 1 2
+WL 5
+TREE deg=3 len=5
+B 4 1 3
+B 5 1 3
+B 1 2 3
+B 4 1 3
+WT 5
+NET 83 acc=4 d=5
+P 0 1
+P 4 0
+P 3 2
+P 5 0
+P 5 2
+WL 9
+TREE deg=5 len=9
+B 4 0 5
+B 5 0 5
+B 0 1 6
+B 3 2 7
+B 5 2 7
+B 4 0 6
+B 4 1 7
+B 4 2 7
+WT 9
+NET 84 acc=5 d=8
+P 1 3
+P 1 1
+P 0 2
+P 5 0
+P 0 0
+P 5 2
+P 0 5
+P 0 5
+WL 13
+TREE deg=8 len=13
+B 0 0 10
+B 5 0 8
+B 1 1 9
+B 5 2 8
+B 0 2 11
+B 1 3 12
+B 0 5 13
+B 0 5 13
+B 5 1 9
+B 1 1 10
+B 0 1 11
+B 0 2 12
+B 0 3 12
+B 0 5 12
+WT 13
+NET 85 acc=1 d=8
+P 4 5
+P 1 1
+P 4 5
+P 1 5
+P 3 0
+P 0 1
+P 2 3
+P 0 1
+WL 11
+TREE deg=8 len=11
+B 3 0 10
+B 0 1 8
+B 1 1 9
+B 0 1 8
+B 2 3 11
+B 1 5 12
+B 4 5 13
+B 4 5 13
+B 0 1 9
+B 1 1 10
+B 2 1 11
+B 2 3 12
+B 2 5 12
+B 4 5 12
+WT 11
+NET 86 acc=2 d=2
+P 0 3
+P 0 0
+WL 3
+TREE deg=2 len=3
+B 0 3 1
+B 0 0 1
+WT 3
+NET 87 acc=3 d=2
+P 5 5
+P 1 5
+WL 4
+TREE deg=2 len=4
+B 5 5 1
+B 1 5 1
+WT 4
+NET 88 acc=4 d=9
+P 2 0
+P 0 0
+P 2 0
+P 4 3
+P 5 0
+P 4 5
+P 2 0
+P 2 1
+P 4 2
+WL 11
+TREE deg=9 len=11
+B 0 0 9
+B 2 0 9
+B 2 0 10
+B 2 0 11
+B 5 0 12
+B 2 1 13
+B 4 2 14
+B 4 3 15
+B 4 5 15
+B 2 0 10
+B 2 0 11
+B 2 0 13
+B 4 1 14
+B 2 1 12
+B 4 2 14
+B 4 3 14
+WT 11
+NET 89 acc=5 d=2
+P 3 0
+P 3 5
+WL 5
+TREE deg=2 len=5
+B 3 0 1
+B 3 5 1
+WT 5
+NET 90 acc=1 d=2
+P 0 0
+P 0 2
+WL 2
+TREE deg=2 len=2
+B 0 0 1
+B 0 2 1
+WT 2
+NET 91 acc=2 d=7
+P 5 5
+P 4 5
+P 4 0
+P 2 0
+P 2 2
+P 0 0
+P 2 4
+WL 12
+TREE deg=7 len=12
+B 0 0 7
+B 2 0 7
+B 4 0 8
+B 2 2 9
+B 2 4 10
+B 4 5 11
+B 5 5 11
+B 2 0 8
+B 2 0 9
+B 2 2 10
+B 2 4 10
+B 4 5 10
+WT 12
+NET 92 acc=3 d=2
+P 5 4
+P 3 2
+WL 4
+TREE deg=2 len=4
+B 5 4 1
+B 3 2 1
+WT 4
+NET 93 acc=4 d=3
+P 5 2
+P 1 1
+P 4 3
+WL 6
+TREE deg=3 len=6
+B 1 1 3
+B 5 2 3
+B 4 3 3
+B 4 2 3
+WT 6
+NET 94 acc=5 d=4
+P 4 3
+P 3 0
+P 4 2
+P 4 0
+WL 4
+TREE deg=4 len=4
+B 3 0 4
+B 4 0 4
+B 4 2 5
+B 4 3 5
+B 4 0 5
+B 4 2 5
+WT 4
+NET 95 acc=1 d=3
+P 3 0
+P 4 2
+P 5 2
+WL 4
+TREE deg=3 len=4
+B 3 0 3
+B 4 2 3
+B 5 2 3
+B 4 2 3
+WT 4
+NET 96 acc=2 d=8
+P 4 0
+P 2 2
+P 4 2
+P 1 1
+P 0 3
+P 2 1
+P 5 2
+P 3 4
+WL 12
+TREE deg=8 len=12
+B 4 0 10
+B 1 1 8
+B 2 1 9
+B 2 2 11
+B 4 2 12
+B 5 2 12
+B 0 3 13
+B 3 4 13
+B 2 1 9
+B 2 1 10
+B 4 1 12
+B 2 2 8
+B 4 2 12
+B 2 3 11
+WT 12
+NET 97 acc=3 d=4
+P 4 3
+P 2 5
+P 5 2
+P 1 3
+WL 7
+TREE deg=4 len=7
+B 5 2 4
+B 4 3 4
+B 1 3 5
+B 2 5 5
+B 4 3 5
+B 2 3 5
+WT 7
+NET 98 acc=4 d=5
+P 5 2
+P 1 5
+P 4 1
+P 2 3
+P 2 0
+WL 10
+TREE deg=5 len=10
+B 2 0 6
+B 4 1 5
+B 5 2 5
+B 2 3 7
+B 1 5 7
+B 4 1 6
+B 2 1 7
+B 2 3 7
+WT 10
+NET 99 acc=5 d=4
+P 3 4
+P 0 5
+P 2 0
+P 0 0
+WL 10
+TREE deg=4 len=10
+B 0 0 4
+B 2 0 4
+B 3 4 5
+B 0 5 5
+B 2 0 5
+B 2 4 5
+WT 10
+NET 100 acc=1 d=6
+P 4 0
+P 2 5
+P 1 1
+P 5 2
+P 4 3
+P 0 4
+WL 13
+TREE deg=6 len=13
+B 4 0 6
+B 1 1 6
+B 5 2 7
+B 4 3 8
+B 0 4 9
+B 2 5 9
+B 4 1 7
+B 4 2 8
+B 4 3 9
+B 2 4 9
+WT 13
+NET 101 acc=2 d=2
+P 4 2
+P 2 5
+WL 5
+TREE deg=2 len=5
+B 4 2 1
+B 2 5 1
+WT 5
+NET 102 acc=3 d=6
+P 0 2
+P 5 3
+P 1 0
+P 5 4
+P 4 5
+P 0 2
+WL 11
+TREE deg=6 len=11
+B 1 0 7
+B 0 2 6
+B 0 2 6
+B 5 3 8
+B 5 4 9
+B 4 5 9
+B 0 2 7
+B 1 2 8
+B 4 3 9
+B 4 4 9
+WT 11
+NET 103 acc=4 d=5
+P 5 4
+P 1 0
+P 5 2
+P 1 3
+P 5 5
+WL 10
+TREE deg=5 len=10
+B 1 0 6
+B 5 2 5
+B 1 3 6
+B 5 4 7
+B 5 5 7
+B 5 2 6
+B 1 2 6
+B 5 4 5
+WT 10
+NET 104 acc=5 d=4
+P 3 3
+P 5 5
+P 1 4
+P 4 2
+WL 8
+TREE deg=4 len=8
+B 4 2 4
+B 3 3 4
+B 1 4 5
+B 5 5 5
+B 3 3 5
+B 3 4 5
+WT 8
+NET 105 acc=1 d=2
+P 2 1
+P 1 0
+WL 2
+TREE deg=2 len=2
+B 2 1 1
+B 1 0 1
+WT 2
+NET 106 acc=2 d=6
+P 3 4
+P 4 5
+P 5 2
+P 4 4
+P 0 2
+P 3 5
+WL 10
+TREE deg=6 len=10
+B 0 2 6
+B 5 2 6
+B 4 4 7
+B 3 4 8
+B 4 5 9
+B 3 5 9
+B 4 2 7
+B 4 4 8
+B 4 4 9
+B 4 5 9
+WT 10
+NET 107 acc=3 d=2
+P 3 0
+P 0 3
+WL 6
+TREE deg=2 len=6
+B 3 0 1
+B 0 3 1
+WT 6
+NET 108 acc=4 d=6
+P 4 3
+P 4 3
+P 5 4
+P 0 0
+P 2 2
+P 0 1
+WL 9
+TREE deg=6 len=9
+B 0 0 6
+B 0 1 6
+B 2 2 7
+B 4 3 8
+B 4 3 9
+B 5 4 9
+B 0 1 7
+B 2 2 8
+B 4 3 8
+B 4 3 8
+WT 9
+NET 109 acc=5 d=7
+P 2 0
+P 3 2
+P 0 4
+P 4 4
+P 0 5
+P 1 3
+P 4 5
+WL 12
+TREE deg=7 len=12
+B 2 0 7
+B 3 2 7
+B 1 3 8
+B 0 4 9
+B 4 4 11
+B 0 5 9
+B 4 5 11
+B 2 2 8
+B 1 3 8
+B 0 4 10
+B 1 4 8
+B 4 4 10
+WT 12
+NET 110 acc=1 d=8
+P 1 1
+P 1 0
+P 5 1
+P 3 3
+P 5 0
+P 3 4
+P 1 1
+P 1 3
+WL 11
+TREE deg=8 len=11
+B 1 0 8
+B 5 0 9
+B 1 1 8
+B 5 1 9
+B 1 1 11
+B 3 3 12
+B 1 3 13
+B 3 4 13
+B 1 1 11
+B 5 1 10
+B 3 1 12
+B 1 1 10
+B 3 3 12
+B 3 3 12
+WT 11
+NET 111 acc=2 d=5
+P 0 2
+P 1 4
+P 0 4
+P 1 0
+P 4 2
+WL 9
+TREE deg=5 len=9
+B 1 0 5
+B 0 2 5
+B 4 2 6
+B 0 4 7
+B 1 4 7
+B 1 2 6
+B 1 2 7
+B 1 4 7
+WT 9
+NET 112 acc=3 d=8
+P 0 2
+P 2 1
+P 0 1
+P 0 5
+P 0 4
+P 0 3
+P 4 0
+P 0 4
+WL 9
+TREE deg=8 len=9
+B 4 0 9
+B 0 1 8
+B 2 1 9
+B 0 2 10
+B 0 3 11
+B 0 4 12
+B 0 4 13
+B 0 5 13
+B 0 1 10
+B 2 1 8
+B 0 2 11
+B 0 3 11
+B 0 4 11
+B 0 4 12
+WT 9
+NET 113 acc=4 d=2
+P 3 4
+P 2 2
+WL 3
+TREE deg=2 len=3
+B 3 4 1
+B 2 2 1
+WT 3
+NET 114 acc=5 d=8
+P 3 2
+P 4 2
+P 4 2
+P 1 3
+P 5 2
+P 0 5
+P 1 1
+P 1 3
+WL 9
+TREE deg=8 len=9
+B 1 1 10
+B 3 2 9
+B 4 2 8
+B 4 2 11
+B 5 2 11
+B 1 3 12
+B 1 3 13
+B 0 5 13
+B 4 2 9
+B 3 2 9
+B 1 2 9
+B 4 2 8
+B 1 3 10
+B 1 3 12
+WT 9
+NET 115 acc=1 d=2
+P 5 1
+P 4 1
+WL 1
+TREE deg=2 len=1
+B 5 1 1
+B 4 1 1
+WT 1
+NET 116 acc=2 d=2
+P 0 3
+P 3 3
+WL 3
+TREE deg=2 len=3
+B 0 3 1
+B 3 3 1
+WT 3
+NET 117 acc=3 d=5
+P 5 3
+P 3 5
+P 1 1
+P 2 0
+P 2 4
+WL 10
+TREE deg=5 len=10
+B 2 0 5
+B 1 1 5
+B 5 3 6
+B 2 4 7
+B 3 5 7
+B 2 1 6
+B 3 3 7
+B 3 4 7
+WT 10
+NET 118 acc=4 d=6
+P 2 3
+P 0 5
+P 4 2
+P 2 2
+P 2 4
+P 3 3
+WL 8
+TREE deg=6 len=8
+B 2 2 6
+B 4 2 7
+B 3 3 7
+B 2 3 8
+B 2 4 9
+B 0 5 9
+B 2 3 8
+B 3 3 6
+B 2 3 8
+B 2 4 8
+WT 8
+NET 119 acc=5 d=5
+P 4 1
+P 5 1
+P 0 2
+P 4 4
+P 4 5
+WL 9
+TREE deg=5 len=9
+B 4 1 5
+B 5 1 5
+B 0 2 6
+B 4 4 7
+B 4 5 7
+B 4 1 6
+B 4 2 7
+B 4 4 7
+WT 9
+NET 120 acc=1 d=4
+P 3 2
+P 0 0
+P 5 2
+P 5 3
+WL 8
+TREE deg=4 len=8
+B 0 0 4
+B 3 2 4
+B 5 2 5
+B 5 3 5
+B 3 2 5
+B 5 2 5
+WT 8
+NET 121 acc=2 d=4
+P 0 4
+P 0 1
+P 0 5
+P 4 1
+WL 8
+TREE deg=4 len=8
+B 0 1 4
+B 4 1 4
+B 0 4 5
+B 0 5 5
+B 0 1 5
+B 0 4 5
+WT 8
+NET 122 acc=3 d=4
+P 3 4
+P 4 3
+P 3 5
+P 0 4
+WL 6
+TREE deg=4 len=6
+B 4 3 4
+B 3 4 4
+B 0 4 5
+B 3 5 5
+B 3 4 5
+B 3 4 5
+WT 6
+NET 123 acc=4 d=3
+P 2 4
+P 3 0
+P 5 4
+WL 7
+TREE deg=3 len=7
+B 3 0 3
+B 2 4 3
+B 5 4 3
+B 3 4 3
+WT 7
+NET 124 acc=5 d=8
+P 1 2
+P 3 1
+P 3 1
+P 2 2
+P 1 5
+P 0 1
+P 2 3
+P 5 2
+WL 11
+TREE deg=8 len=11
+B 0 1 11
+B 3 1 8
+B 3 1 8
+B 2 2 10
+B 1 2 12
+B 5 2 9
+B 2 3 13
+B 1 5 13
+B 3 1 9
+B 3 2 10
+B 2 2 11
+B 1 2 12
+B 1 2 13
+B 1 3 13
+WT 11
+NET 125 acc=1 d=4
+P 5 3
+P 4 1
+P 3 2
+P 0 1
+WL 8
+TREE deg=4 len=8
+B 0 1 4
+B 4 1 4
+B 3 2 5
+B 5 3 5
+B 4 1 5
+B 4 2 5
+WT 8
+NET 126 acc=2 d=5
+P 2 4
+P 5 4
+P 3 1
+P 1 4
+P 4 3
+WL 8
+TREE deg=5 len=8
+B 3 1 5
+B 4 3 5
+B 1 4 6
+B 2 4 6
+B 5 4 7
+B 3 3 7
+B 2 4 7
+B 3 4 7
+WT 8
+NET 127 acc=3 d=4
+P 4 2
+P 2 2
+P 4 1
+P 2 4
+WL 5
+TREE deg=4 len=5
+B 4 1 4
+B 2 2 5
+B 4 2 4
+B 2 4 5
+B 4 2 5
+B 2 2 5
+WT 5
+NET 128 acc=4 d=7
+P 3 1
+P 3 1
+P 0 5
+P 0 0
+P 1 0
+P 1 5
+P 0 3
+WL 10
+TREE deg=7 len=10
+B 0 0 7
+B 1 0 7
+B 3 1 8
+B 3 1 8
+B 0 3 10
+B 1 5 11
+B 0 5 11
+B 1 0 9
+B 3 1 9
+B 1 1 10
+B 1 3 10
+B 1 5 10
+WT 10
+NET 129 acc=5 d=7
+P 0 3
+P 0 1
+P 3 0
+P 2 5
+P 4 3
+P 1 3
+P 4 5
+WL 13
+TREE deg=7 len=13
+B 3 0 9
+B 0 1 7
+B 1 3 8
+B 0 3 7
+B 4 3 10
+B 2 5 11
+B 4 5 11
+B 0 3 8
+B 1 3 9
+B 3 3 10
+B 3 3 11
+B 3 5 11
+WT 13
+NET 130 acc=1 d=8
+P 0 1
+P 4 5
+P 3 1
+P 2 2
+P 1 3
+P 0 5
+P 4 3
+P 2 5
+WL 14
+TREE deg=8 len=14
+B 0 1 8
+B 3 1 8
+B 2 2 9
+B 1 3 10
+B 4 3 13
+B 0 5 11
+B 2 5 12
+B 4 5 13
+B 2 1 9
+B 2 2 10
+B 2 3 11
+B 2 5 12
+B 2 5 13
+B 4 5 13
+WT 14
+NET 131 acc=2 d=2
+P 2 5
+P 4 0
+WL 7
+TREE deg=2 len=7
+B 2 5 1
+B 4 0 1
+WT 7
+NET 132 acc=3 d=2
+P 5 5
+P 5 0
+WL 5
+TREE deg=2 len=5
+B 5 5 1
+B 5 0 1
+WT 5
+NET 133 acc=4 d=3
+P 0 0
+P 2 2
+P 5 2
+WL 7
+TREE deg=3 len=7
+B 0 0 3
+B 2 2 3
+B 5 2 3
+B 2 2 3
+WT 7
+NET 134 acc=5 d=3
+P 0 4
+P 5 3
+P 5 3
+WL 6
+TREE deg=3 len=6
+B 5 3 3
+B 5 3 3
+B 0 4 3
+B 5 3 3
+WT 6
+NET 135 acc=1 d=9
+P 3 1
+P 1 4
+P 1 0
+P 0 2
+P 3 1
+P 2 2
+P 0 2
+P 3 4
+P 1 3
+WL 10
+TREE deg=9 len=10
+B 1 0 12
+B 3 1 9
+B 3 1 9
+B 2 2 10
+B 0 2 13
+B 0 2 13
+B 1 3 14
+B 3 4 15
+B 1 4 15
+B 3 1 10
+B 2 2 11
+B 1 2 12
+B 1 2 12
+B 0 2 12
+B 1 3 11
+B 1 4 14
+WT 10
+NET 136 acc=2 d=4
+P 5 4
+P 4 5
+P 1 2
+P 4 0
+WL 9
+TREE deg=4 len=9
+B 4 0 4
+B 1 2 4
+B 5 4 5
+B 4 5 5
+B 4 2 5
+B 4 4 5
+WT 9
+NET 137 acc=3 d=2
+P 0 3
+P 0 0
+WL 3
+TREE deg=2 len=3
+B 0 3 1
+B 0 0 1
+WT 3
+NET 138 acc=4 d=6
+P 4 5
+P 2 0
+P 1 0
+P 2 5
+P 1 1
+P 1 4
+WL 9
+TREE deg=6 len=9
+B 1 0 6
+B 2 0 6
+B 1 1 7
+B 1 4 8
+B 2 5 9
+B 4 5 9
+B 1 0 7
+B 1 1 8
+B 1 4 8
+B 2 5 8
+WT 9
+NET 139 acc=5 d=8
+P 0 0
+P 1 1
+P 2 4
+P 5 3
+P 1 1
+P 1 0
+P 3 4
+P 0 5
+WL 12
+TREE deg=8 len=12
+B 0 0 8
+B 1 0 8
+B 1 1 9
+B 1 1 10
+B 5 3 11
+B 2 4 12
+B 3 4 11
+B 0 5 13
+B 1 0 9
+B 1 1 10
+B 1 1 13
+B 3 4 12
+B 2 4 13
+B 1 4 13
+WT 12
+NET 140 acc=1 d=7
+P 1 3
+P 0 4
+P 0 0
+P 1 3
+P 2 5
+P 0 5
+P 3 1
+WL 11
+TREE deg=7 len=11
+B 0 0 7
+B 3 1 7
+B 1 3 8
+B 1 3 9
+B 0 4 10
+B 2 5 11
+B 0 5 11
+B 1 1 8
+B 1 3 9
+B 1 3 10
+B 1 4 11
+B 1 5 11
+WT 11
+NET 141 acc=2 d=5
+P 3 5
+P 0 1
+P 5 5
+P 4 1
+P 0 3
+WL 12
+TREE deg=5 len=12
+B 0 1 6
+B 4 1 5
+B 0 3 6
+B 3 5 7
+B 5 5 7
+B 3 1 7
+B 0 1 5
+B 3 5 7
+WT 12
+NET 142 acc=3 d=5
+P 3 1
+P 1 0
+P 4 0
+P 0 2
+P 4 3
+WL 9
+TREE deg=5 len=9
+B 1 0 5
+B 4 0 7
+B 3 1 6
+B 0 2 5
+B 4 3 7
+B 1 1 6
+B 3 1 7
+B 4 1 7
+WT 9
+NET 143 acc=4 d=7
+P 4 1
+P 5 1
+P 1 1
+P 1 5
+P 3 2
+P 4 0
+P 1 2
+WL 10
+TREE deg=7 len=10
+B 4 0 7
+B 1 1 11
+B 4 1 7
+B 5 1 8
+B 1 2 10
+B 3 2 9
+B 1 5 11
+B 4 1 8
+B 4 1 9
+B 3 2 9
+B 1 2 9
+B 1 2 10
+WT 10
+NET 144 acc=5 d=8
+P 0 3
+P 4 5
+P 3 0
+P 0 1
+P 5 0
+P 0 3
+P 3 0
+P 4 3
+WL 13
+TREE deg=8 len=13
+B 3 0 8
+B 3 0 8
+B 5 0 9
+B 0 1 12
+B 0 3 12
+B 4 3 13
+B 0 3 11
+B 4 5 13
+B 3 0 9
+B 3 0 9
+B 3 3 9
+B 0 3 10
+B 0 3 11
+B 4 3 10
+WT 13
+NET 145 acc=1 d=8
+P 2 5
+P 1 5
+P 2 4
+P 2 1
+P 3 0
+P 3 3
+P 5 0
+P 2 5
+WL 10
+TREE deg=8 len=10
+B 3 0 8
+B 5 0 8
+B 2 1 9
+B 3 3 10
+B 2 4 11
+B 2 5 12
+B 1 5 13
+B 2 5 13
+B 3 0 9
+B 2 1 10
+B 2 3 11
+B 2 4 12
+B 2 5 12
+B 2 5 12
+WT 10
+NET 146 acc=2 d=4
+P 2 1
+P 4 5
+P 0 5
+P 0 3
+WL 10
+TREE deg=4 len=10
+B 2 1 4
+B 0 3 4
+B 0 5 5
+B 4 5 5
+B 0 3 5
+B 0 5 5
+WT 10
+NET 147 acc=3 d=5
+P 1 4
+P 5 5
+P 4 4
+P 2 3
+P 2 2
+WL 7
+TREE deg=5 len=7
+B 2 2 5
+B 2 3 5
+B 1 4 6
+B 4 4 7
+B 5 5 7
+B 2 3 6
+B 2 4 7
+B 4 4 7
+WT 7
+NET 148 acc=4 d=2
+P 0 3
+P 1 3
+WL 1
+TREE deg=2 len=1
+B 0 3 1
+B 1 3 1
+WT 1
+NET 149 acc=5 d=6
+P 3 5
+P 2 5
+P 1 3
+P 4 0
+P 0 5
+P 2 4
+WL 11
+TREE deg=6 len=11
+B 4 0 6
+B 1 3 6
+B 2 4 7
+B 2 5 8
+B 3 5 9
+B 0 5 9
+B 2 3 7
+B 2 4 8
+B 2 5 9
+B 2 5 9
+WT 11
+NET 150 acc=1 d=6
+P 2 5
+P 5 1
+P 1 1
+P 3 5
+P 3 2
+P 5 5
+WL 11
+TREE deg=6 len=11
+B 1 1 6
+B 5 1 6
+B 3 2 7
+B 3 5 8
+B 2 5 9
+B 5 5 9
+B 3 1 7
+B 3 2 8
+B 3 5 9
+B 3 5 9
+WT 11
+NET 151 acc=2 d=4
+P 2 3
+P 1 4
+P 1 1
+P 2 2
+WL 5
+TREE deg=4 len=5
+B 1 1 4
+B 2 2 4
+B 2 3 5
+B 1 4 5
+B 1 2 5
+B 1 3 5
+WT 5
+NET 152 acc=3 d=8
+P 1 3
+P 4 5
+P 3 3
+P 4 3
+P 2 3
+P 4 3
+P 5 1
+P 0 2
+WL 10
+TREE deg=8 len=10
+B 5 1 8
+B 0 2 12
+B 2 3 11
+B 3 3 10
+B 4 3 9
+B 4 3 13
+B 1 3 12
+B 4 5 13
+B 4 3 9
+B 4 3 10
+B 3 3 11
+B 2 3 11
+B 1 3 11
+B 4 3 8
+WT 10
+NET 153 acc=4 d=5
+P 5 0
+P 4 0
+P 2 3
+P 2 0
+P 4 4
+WL 9
+TREE deg=5 len=9
+B 2 0 5
+B 4 0 5
+B 5 0 6
+B 2 3 7
+B 4 4 7
+B 4 0 6
+B 4 0 7
+B 4 3 7
+WT 9
+NET 154 acc=5 d=9
+P 4 1
+P 3 2
+P 0 2
+P 0 1
+P 3 5
+P 0 2
+P 5 3
+P 0 2
+P 0 5
+WL 14
+TREE deg=9 len=14
+B 0 1 9
+B 4 1 10
+B 0 2 9
+B 0 2 11
+B 3 2 13
+B 0 2 12
+B 5 3 14
+B 0 5 15
+B 3 5 15
+B 0 2 12
+B 3 2 13
+B 0 2 10
+B 0 2 11
+B 3 2 14
+B 3 3 14
+B 3 5 14
+WT 14
+NET 155 acc=1 d=7
+P 3 2
+P 0 3
+P 4 3
+P 5 2
+P 0 5
+P 5 5
+P 5 1
+WL 12
+TREE deg=7 len=12
+B 5 1 7
+B 3 2 8
+B 5 2 7
+B 4 3 9
+B 0 3 11
+B 5 5 10
+B 0 5 11
+B 5 2 10
+B 3 3 9
+B 4 3 9
+B 5 3 9
+B 0 3 8
+WT 12
+NET 156 acc=2 d=3
+P 0 5
+P 4 3
+P 1 3
+WL 6
+TREE deg=3 len=6
+B 1 3 3
+B 4 3 3
+B 0 5 3
+B 1 3 3
+WT 6
+NET 157 acc=3 d=8
+P 2 4
+P 2 1
+P 1 5
+P 3 1
+P 0 1
+P 2 0
+P 0 4
+P 0 1
+WL 10
+TREE deg=8 len=10
+B 2 0 10
+B 0 1 8
+B 0 1 8
+B 2 1 11
+B 3 1 11
+B 0 4 12
+B 2 4 13
+B 1 5 13
+B 0 1 9
+B 1 1 10
+B 2 1 10
+B 2 1 10
+B 1 4 9
+B 1 4 12
+WT 10
+NET 158 acc=4 d=3
+P 3 3
+P 1 5
+P 5 0
+WL 9
+TREE deg=3 len=9
+B 5 0 3
+B 3 3 3
+B 1 5 3
+B 3 3 3
+WT 9
+NET 159 acc=5 d=3
+P 4 4
+P 5 5
+P 3 0
+WL 7
+TREE deg=3 len=7
+B 3 0 3
+B 4 4 3
+B 5 5 3
+B 4 4 3
+WT 7
+NET 160 acc=1 d=8
+P 2 5
+P 3 4
+P 2 3
+P 0 4
+P 2 3
+P 3 0
+P 3 3
+P 1 2
+WL 11
+TREE deg=8 len=11
+B 3 0 9
+B 1 2 8
+B 2 3 8
+B 2 3 10
+B 3 3 12
+B 0 4 13
+B 3 4 12
+B 2 5 13
+B 2 3 11
+B 3 3 10
+B 2 3 11
+B 2 3 11
+B 3 3 9
+B 2 4 11
+WT 11
+NET 161 acc=2 d=8
+P 3 0
+P 0 3
+P 0 4
+P 3 2
+P 5 3
+P 4 4
+P 1 0
+P 0 4
+WL 12
+TREE deg=8 len=12
+B 1 0 8
+B 3 0 8
+B 3 2 9
+B 0 3 10
+B 5 3 12
+B 0 4 13
+B 4 4 12
+B 0 4 13
+B 3 0 9
+B 3 2 11
+B 0 3 11
+B 3 3 12
+B 4 3 12
+B 0 4 10
+WT 12
+NET 162 acc=3 d=8
+P 1 3
+P 5 1
+P 4 2
+P 3 4
+P 4 4
+P 4 1
+P 1 1
+P 2 1
+WL 10
+TREE deg=8 len=10
+B 1 1 10
+B 2 1 9
+B 4 1 8
+B 5 1 11
+B 4 2 12
+B 1 3 10
+B 4 4 13
+B 3 4 13
+B 4 1 9
+B 2 1 10
+B 1 1 10
+B 4 1 8
+B 4 2 11
+B 4 4 12
+WT 10
+NET 163 acc=4 d=6
+P 2 2
+P 1 4
+P 4 1
+P 2 2
+P 0 2
+P 0 4
+WL 8
+TREE deg=6 len=8
+B 4 1 6
+B 2 2 6
+B 2 2 7
+B 0 2 8
+B 1 4 9
+B 0 4 9
+B 2 2 7
+B 2 2 8
+B 1 2 8
+B 1 4 8
+WT 8
+NET 164 acc=5 d=9
+P 4 1
+P 2 0
+P 1 2
+P 2 4
+P 1 3
+P 1 1
+P 4 2
+P 5 3
+P 1 2
+WL 11
+TREE deg=9 len=11
+B 2 0 9
+B 1 1 9
+B 4 1 12
+B 1 2 10
+B 1 2 11
+B 4 2 12
+B 1 3 15
+B 5 3 13
+B 2 4 14
+B 1 1 10
+B 1 2 11
+B 1 2 11
+B 4 2 13
+B 4 3 14
+B 2 3 15
+B 1 3 11
+WT 11
+NET 165 acc=1 d=9
+P 4 2
+P 2 0
+P 1 5
+P 5 4
+P 2 5
+P 2 1
+P 5 1
+P 1 1
+P 2 3
+WL 13
+TREE deg=9 len=13
+B 2 0 9
+B 1 1 9
+B 2 1 10
+B 5 1 11
+B 4 2 12
+B 2 3 14
+B 5 4 11
+B 2 5 15
+B 1 5 15
+B 2 1 10
+B 2 1 13
+B 5 2 12
+B 4 2 13
+B 2 2 13
+B 2 3 13
+B 2 5 14
+WT 13
+NET 166 acc=2 d=3
+P 1 3
+P 4 1
+P 0 5
+WL 8
+TREE deg=3 len=8
+B 4 1 3
+B 1 3 3
+B 0 5 3
+B 1 3 3
+WT 8
+NET 167 acc=3 d=8
+P 5 0
+P 0 5
+P 4 4
+P 5 0
+P 1 0
+P 3 1
+P 4 2
+P 1 1
+WL 14
+TREE deg=8 len=14
+B 1 0 11
+B 5 0 8
+B 5 0 8
+B 3 1 10
+B 1 1 11
+B 4 2 12
+B 4 4 13
+B 0 5 13
+B 5 0 9
+B 4 1 10
+B 3 1 11
+B 1 1 11
+B 4 2 9
+B 4 4 12
+WT 14
+NET 168 acc=4 d=2
+P 3 2
+P 0 3
+WL 4
+TREE deg=2 len=4
+B 3 2 1
+B 0 3 1
+WT 4
+NET 169 acc=5 d=9
+P 0 2
+P 1 1
+P 0 3
+P 0 2
+P 4 2
+P 5 3
+P 1 5
+P 1 1
+P 5 3
+WL 11
+TREE deg=9 len=11
+B 1 1 9
+B 1 1 9
+B 0 2 10
+B 0 2 11
+B 4 2 14
+B 0 3 12
+B 5 3 15
+B 5 3 15
+B 1 5 13
+B 1 1 10
+B 0 2 11
+B 0 2 12
+B 0 3 13
+B 1 3 13
+B 4 3 13
+B 5 3 14
+WT 11
+NET 170 acc=1 d=2
+P 0 5
+P 2 0
+WL 7
+TREE deg=2 len=7
+B 0 5 1
+B 2 0 1
+WT 7
+NET 171 acc=2 d=4
+P 5 1
+P 3 5
+P 2 1
+P 5 3
+WL 9
+TREE deg=4 len=9
+B 2 1 4
+B 5 1 4
+B 5 3 5
+B 3 5 5
+B 5 1 5
+B 5 3 5
+WT 9
+NET 172 acc=3 d=5
+P 5 1
+P 1 1
+P 5 3
+P 5 3
+P 3 0
+WL 7
+TREE deg=5 len=7
+B 3 0 5
+B 1 1 5
+B 5 1 6
+B 5 3 7
+B 5 3 7
+B 3 1 6
+B 5 1 7
+B 5 3 7
+WT 7
+NET 173 acc=4 d=2
+P 1 4
+P 1 5
+WL 1
+TREE deg=2 len=1
+B 1 4 1
+B 1 5 1
+WT 1
+NET 174 acc=5 d=8
+P 0 0
+P 4 4
+P 0 0
+P 0 2
+P 5 1
+P 4 3
+P 5 3
+P 3 4
+WL 12
+TREE deg=8 len=12
+B 0 0 8
+B 0 0 8
+B 5 1 9
+B 0 2 10
+B 4 3 11
+B 5 3 12
+B 4 4 13
+B 3 4 13
+B 0 0 10
+B 4 2 11
+B 0 2 9
+B 4 3 12
+B 4 3 12
+B 4 4 12
+WT 12
+NET 175 acc=1 d=9
+P 4 1
+P 3 1
+P 5 0
+P 1 0
+P 2 5
+P 1 0
+P 5 0
+P 2 5
+P 5 2
+WL 11
+TREE deg=9 len=11
+B 1 0 9
+B 1 0 9
+B 5 0 10
+B 5 0 10
+B 3 1 13
+B 4 1 12
+B 5 2 11
+B 2 5 15
+B 2 5 15
+B 1 0 14
+B 5 0 11
+B 5 1 12
+B 4 1 13
+B 3 1 13
+B 2 1 13
+B 2 5 14
+WT 11
+NET 176 acc=2 d=4
+P 0 0
+P 0 4
+P 3 3
+P 0 2
+WL 7
+TREE deg=4 len=7
+B 0 0 4
+B 0 2 4
+B 3 3 5
+B 0 4 5
+B 0 2 5
+B 0 3 5
+WT 7
+NET 177 acc=3 d=3
+P 0 1
+P 5 2
+P 4 3
+WL 7
+TREE deg=3 len=7
+B 0 1 3
+B 5 2 3
+B 4 3 3
+B 4 2 3
+WT 7
+NET 178 acc=4 d=9
+P 0 2
+P 5 1
+P 4 0
+P 4 1
+P 2 0
+P 0 1
+P 4 3
+P 1 2
+P 1 1
+WL 11
+TREE deg=9 len=11
+B 2 0 10
+B 4 0 11
+B 1 1 9
+B 0 1 12
+B 4 1 14
+B 5 1 14
+B 1 2 15
+B 0 2 15
+B 4 3 13
+B 1 1 10
+B 2 1 11
+B 4 1 13
+B 1 1 9
+B 4 1 13
+B 4 1 13
+B 1 2 12
+WT 11
+NET 179 acc=5 d=4
+P 5 0
+P 0 0
+P 2 3
+P 2 4
+WL 9
+TREE deg=4 len=9
+B 0 0 4
+B 5 0 4
+B 2 3 5
+B 2 4 5
+B 2 0 5
+B 2 3 5
+WT 9
+NET 180 acc=1 d=6
+P 2 3
+P 1 5
+P 0 4
+P 3 3
+P 4 1
+P 2 0
+WL 10
+TREE deg=6 len=10
+B 2 0 6
+B 4 1 6
+B 2 3 7
+B 3 3 8
+B 0 4 9
+B 1 5 9
+B 2 1 7
+B 2 3 8
+B 2 3 8
+B 1 4 8
+WT 10
+NET 181 acc=2 d=2
+P 1 4
+P 4 0
+WL 7
+TREE deg=2 len=7
+B 1 4 1
+B 4 0 1
+WT 7
+NET 182 acc=3 d=8
+P 2 1
+P 3 5
+P 0 3
+P 0 1
+P 5 3
+P 4 1
+P 5 1
+P 2 0
+WL 14
+TREE deg=8 len=14
+B 2 0 8
+B 0 1 10
+B 2 1 9
+B 4 1 11
+B 5 1 12
+B 0 3 10
+B 5 3 13
+B 3 5 13
+B 2 1 11
+B 2 1 8
+B 0 1 9
+B 4 1 11
+B 4 1 11
+B 4 3 12
+WT 14
+NET 183 acc=4 d=8
+P 4 3
+P 5 5
+P 3 0
+P 1 3
+P 1 1
+P 0 2
+P 4 3
+P 4 1
+WL 12
+TREE deg=8 len=12
+B 3 0 9
+B 1 1 10
+B 4 1 8
+B 0 2 11
+B 4 3 12
+B 4 3 13
+B 1 3 11
+B 5 5 13
+B 4 1 9
+B 3 1 10
+B 1 1 10
+B 1 2 10
+B 4 3 8
+B 4 3 12
+WT 12
+NET 184 acc=5 d=5
+P 2 3
+P 1 1
+P 3 1
+P 0 0
+P 2 1
+WL 6
+TREE deg=5 len=6
+B 0 0 5
+B 1 1 5
+B 2 1 6
+B 3 1 7
+B 2 3 7
+B 1 1 6
+B 2 1 7
+B 2 1 7
+WT 6
+NET 185 acc=1 d=2
+P 4 4
+P 2 2
+WL 4
+TREE deg=2 len=4
+B 4 4 1
+B 2 2 1
+WT 4
+NET 186 acc=2 d=7
+P 3 4
+P 0 2
+P 3 4
+P 3 2
+P 4 0
+P 1 4
+P 2 4
+WL 10
+TREE deg=7 len=10
+B 4 0 7
+B 3 2 7
+B 0 2 8
+B 1 4 9
+B 3 4 11
+B 3 4 11
+B 2 4 10
+B 3 2 8
+B 2 2 9
+B 2 4 10
+B 2 4 10
+B 3 4 10
+WT 10
+NET 187 acc=3 d=4
+P 1 3
+P 1 4
+P 2 1
+P 3 2
+WL 5
+TREE deg=4 len=5
+B 2 1 4
+B 3 2 4
+B 1 3 5
+B 1 4 5
+B 2 2 5
+B 1 3 5
+WT 5
+NET 188 acc=4 d=9
+P 3 4
+P 3 5
+P 1 5
+P 3 2
+P 2 5
+P 5 5
+P 2 3
+P 3 4
+P 3 2
+WL 8
+TREE deg=9 len=8
+B 3 2 9
+B 3 2 9
+B 2 3 10
+B 3 4 11
+B 3 4 12
+B 1 5 13
+B 3 5 14
+B 2 5 13
+B 5 5 15
+B 3 2 10
+B 3 3 11
+B 3 4 12
+B 3 4 15
+B 2 5 14
+B 3 5 15
+B 3 5 15
+WT 8
+NET 189 acc=5 d=2
+P 3 5
+P 5 5
+WL 2
+TREE deg=2 len=2
+B 3 5 1
+B 5 5 1
+WT 2
+NET 190 acc=1 d=8
+P 0 5
+P 5 2
+P 5 0
+P 2 0
+P 0 4
+P 0 0
+P 0 4
+P 3 2
+WL 14
+TREE deg=8 len=14
+B 0 0 8
+B 2 0 8
+B 5 0 9
+B 3 2 10
+B 5 2 9
+B 0 4 12
+B 0 4 13
+B 0 5 13
+B 2 0 11
+B 5 2 10
+B 3 2 11
+B 2 2 11
+B 0 4 11
+B 0 4 12
+WT 14
+NET 191 acc=2 d=7
+P 4 3
+P 5 1
+P 5 0
+P 4 5
+P 4 1
+P 1 5
+P 1 1
+WL 12
+TREE deg=7 len=12
+B 5 0 7
+B 1 1 9
+B 4 1 9
+B 5 1 7
+B 4 3 10
+B 1 5 11
+B 4 5 11
+B 5 1 8
+B 4 1 9
+B 4 1 9
+B 4 3 8
+B 4 5 10
+WT 12
+NET 192 acc=3 d=7
+P 1 5
+P 1 0
+P 5 3
+P 4 0
+P 0 5
+P 2 3
+P 2 5
+WL 13
+TREE deg=7 len=13
+B 1 0 7
+B 4 0 7
+B 2 3 8
+B 5 3 9
+B 2 5 10
+B 0 5 11
+B 1 5 11
+B 2 0 8
+B 2 3 9
+B 2 3 10
+B 2 5 11
+B 1 5 11
+WT 13
+NET 193 acc=4 d=6
+P 3 0
+P 1 4
+P 1 0
+P 1 2
+P 5 2
+P 1 0
+WL 10
+TREE deg=6 len=10
+B 1 0 6
+B 1 0 6
+B 3 0 7
+B 1 2 8
+B 5 2 9
+B 1 4 9
+B 1 0 7
+B 1 0 8
+B 1 2 9
+B 1 2 9
+WT 10
+NET 194 acc=5 d=5
+P 3 0
+P 0 0
+P 0 4
+P 1 3
+P 4 1
+WL 10
+TREE deg=5 len=10
+B 0 0 6
+B 3 0 5
+B 4 1 5
+B 1 3 7
+B 0 4 7
+B 3 0 6
+B 1 0 7
+B 1 3 7
+WT 10
+NET 195 acc=1 d=6
+P 2 1
+P 2 4
+P 0 0
+P 0 4
+P 0 3
+P 4 0
+WL 11
+TREE deg=6 len=11
+B 0 0 6
+B 4 0 7
+B 2 1 7
+B 0 3 8
+B 2 4 9
+B 0 4 9
+B 0 1 8
+B 2 1 6
+B 0 3 8
+B 0 4 8
+WT 11
+NET 196 acc=2 d=3
+P 0 1
+P 2 1
+P 5 4
+WL 8
+TREE deg=3 len=8
+B 0 1 3
+B 2 1 3
+B 5 4 3
+B 2 1 3
+WT 8
+NET 197 acc=3 d=8
+P 0 2
+P 0 5
+P 1 1
+P 4 0
+P 4 5
+P 1 0
+P 3 4
+P 0 1
+WL 14
+TREE deg=8 len=14
+B 1 0 8
+B 4 0 8
+B 0 1 9
+B 1 1 10
+B 0 2 11
+B 3 4 13
+B 0 5 12
+B 4 5 13
+B 1 0 10
+B 0 1 10
+B 1 1 10
+B 0 2 9
+B 0 4 11
+B 3 4 12
+WT 14
+NET 198 acc=4 d=7
+P 2 5
+P 0 4
+P 0 2
+P 1 1
+P 2 4
+P 4 3
+P 2 0
+WL 12
+TREE deg=7 len=12
+B 2 0 8
+B 1 1 7
+B 0 2 7
+B 4 3 9
+B 2 4 10
+B 0 4 11
+B 2 5 11
+B 1 2 8
+B 2 2 9
+B 2 3 10
+B 2 4 10
+B 2 4 10
+WT 12
+NET 199 acc=5 d=5
+P 1 2
+P 0 5
+P 4 3
+P 4 1
+P 1 5
+WL 9
+TREE deg=5 len=9
+B 4 1 5
+B 1 2 6
+B 4 3 5
+B 0 5 7
+B 1 5 7
+B 4 2 6
+B 1 2 7
+B 1 5 7
+WT 9
+NET 200 acc=1 d=7
+P 2 2
+P 3 1
+P 0 3
+P 4 2
+P 3 0
+P 0 2
+P 5 4
+WL 10
+TREE deg=7 len=10
+B 3 0 7
+B 3 1 7
+B 2 2 9
+B 0 2 8
+B 4 2 11
+B 0 3 8
+B 5 4 11
+B 3 1 10
+B 0 2 9
+B 2 2 10
+B 3 2 10
+B 4 2 10
+WT 10
+NET 201 acc=2 d=4
+P 4 3
+P 4 1
+P 5 3
+P 2 3
+WL 5
+TREE deg=4 len=5
+B 4 1 4
+B 2 3 4
+B 4 3 5
+B 5 3 5
+B 4 3 5
+B 4 3 5
+WT 5
+NET 202 acc=3 d=7
+P 1 5
+P 0 1
+P 1 0
+P 4 2
+P 3 2
+P 1 3
+P 0 5
+WL 10
+TREE deg=7 len=10
+B 1 0 7
+B 0 1 7
+B 3 2 8
+B 4 2 8
+B 1 3 10
+B 0 5 11
+B 1 5 11
+B 1 1 9
+B 3 2 9
+B 1 2 10
+B 1 3 10
+B 1 5 10
+WT 10
+NET 203 acc=4 d=4
+P 3 1
+P 2 3
+P 0 0
+P 0 1
+WL 6
+TREE deg=4 len=6
+B 0 0 4
+B 0 1 4
+B 3 1 5
+B 2 3 5
+B 0 1 5
+B 2 1 5
+WT 6
+NET 204 acc=5 d=5
+P 4 2
+P 3 5
+P 3 3
+P 2 1
+P 0 0
+WL 9
+TREE deg=5 len=9
+B 0 0 5
+B 2 1 5
+B 4 2 6
+B 3 3 7
+B 3 5 7
+B 2 1 6
+B 3 2 7
+B 3 3 7
+WT 9
+NET 205 acc=1 d=6
+P 0 4
+P 5 0
+P 2 3
+P 0 0
+P 3 1
+P 5 4
+WL 15
+TREE deg=6 len=15
+B 0 0 6
+B 5 0 6
+B 3 1 7
+B 2 3 8
+B 0 4 9
+B 5 4 9
+B 3 0 7
+B 3 1 8
+B 3 3 9
+B 3 4 9
+WT 15
+NET 206 acc=2 d=4
+P 3 2
+P 5 1
+P 0 0
+P 0 5
+WL 11
+TREE deg=4 len=11
+B 0 0 4
+B 5 1 5
+B 3 2 5
+B 0 5 4
+B 0 1 5
+B 3 1 5
+WT 11
+NET 207 acc=3 d=2
+P 0 2
+P 2 4
+WL 4
+TREE deg=2 len=4
+B 0 2 1
+B 2 4 1
+WT 4
+NET 208 acc=4 d=7
+P 5 2
+P 2 5
+P 2 2
+P 5 4
+P 4 3
+P 0 1
+P 1 4
+WL 12
+TREE deg=7 len=12
+B 0 1 7
+B 2 2 7
+B 5 2 8
+B 4 3 9
+B 1 4 11
+B 5 4 8
+B 2 5 11
+B 2 2 10
+B 5 3 9
+B 4 3 10
+B 2 3 11
+B 2 4 11
+WT 12
+NET 209 acc=5 d=7
+P 1 3
+P 3 3
+P 1 1
+P 4 3
+P 2 4
+P 2 4
+P 5 3
+WL 7
+TREE deg=7 len=7
+B 1 1 7
+B 1 3 7
+B 3 3 9
+B 4 3 8
+B 5 3 8
+B 2 4 11
+B 2 4 11
+B 1 3 10
+B 4 3 9
+B 3 3 10
+B 2 3 11
+B 2 4 11
+WT 7
+NET 210 acc=1 d=2
+P 1 0
+P 5 1
+WL 5
+TREE deg=2 len=5
+B 1 0 1
+B 5 1 1
+WT 5
+NET 211 acc=2 d=5
+P 3 1
+P 2 3
+P 1 1
+P 1 3
+P 4 5
+WL 9
+TREE deg=5 len=9
+B 1 1 5
+B 3 1 5
+B 2 3 6
+B 1 3 7
+B 4 5 7
+B 2 1 6
+B 2 3 7
+B 2 3 7
+WT 9
+NET 212 acc=3 d=6
+P 1 2
+P 3 2
+P 0 3
+P 0 1
+P 1 2
+P 4 0
+WL 8
+TREE deg=6 len=8
+B 4 0 6
+B 0 1 9
+B 1 2 8
+B 1 2 7
+B 3 2 6
+B 0 3 9
+B 3 2 7
+B 1 2 8
+B 1 2 9
+B 0 2 9
+WT 8
+NET 213 acc=4 d=2
+P 2 3
+P 3 5
+WL 3
+TREE deg=2 len=3
+B 2 3 1
+B 3 5 1
+WT 3
+NET 214 acc=5 d=7
+P 2 3
+P 0 2
+P 5 0
+P 2 5
+P 1 4
+P 1 1
+P 1 5
+WL 12
+TREE deg=7 len=12
+B 5 0 7
+B 1 1 7
+B 0 2 8
+B 2 3 9
+B 1 4 10
+B 2 5 11
+B 1 5 11
+B 1 1 8
+B 1 2 9
+B 1 3 10
+B 1 4 11
+B 1 5 11
+WT 12
+NET 215 acc=1 d=8
+P 0 3
+P 2 5
+P 0 0
+P 2 5
+P 4 0
+P 5 1
+P 4 1
+P 0 0
+WL 13
+TREE deg=8 len=13
+B 0 0 8
+B 0 0 8
+B 4 0 9
+B 4 1 10
+B 5 1 9
+B 0 3 12
+B 2 5 13
+B 2 5 13
+B 0 0 11
+B 4 1 10
+B 4 1 11
+B 2 1 12
+B 2 3 13
+B 2 5 13
+WT 13
+NET 216 acc=2 d=2
+P 5 3
+P 5 4
+WL 1
+TREE deg=2 len=1
+B 5 3 1
+B 5 4 1
+WT 1
+NET 217 acc=3 d=3
+P 0 4
+P 2 0
+P 1 3
+WL 6
+TREE deg=3 len=6
+B 2 0 3
+B 1 3 3
+B 0 4 3
+B 1 3 3
+WT 6
+NET 218 acc=4 d=4
+P 5 3
+P 5 4
+P 3 0
+P 2 2
+WL 7
+TREE deg=4 len=7
+B 3 0 4
+B 2 2 4
+B 5 3 5
+B 5 4 5
+B 3 2 5
+B 5 3 5
+WT 7
+NET 219 acc=5 d=8
+P 2 4
+P 4 1
+P 3 5
+P 0 4
+P 4 5
+P 4 1
+P 3 0
+P 0 1
+WL 13
+TREE deg=8 len=13
+B 3 0 9
+B 0 1 10
+B 4 1 8
+B 4 1 8
+B 0 4 11
+B 2 4 12
+B 4 5 13
+B 3 5 13
+B 4 1 9
+B 3 1 10
+B 2 1 11
+B 2 4 12
+B 2 4 12
+B 3 5 12
+WT 13
+NET 220 acc=1 d=5
+P 1 5
+P 4 0
+P 2 5
+P 5 0
+P 4 5
+WL 9
+TREE deg=5 len=9
+B 4 0 5
+B 5 0 5
+B 1 5 6
+B 4 5 7
+B 2 5 6
+B 4 0 7
+B 2 5 7
+B 4 5 7
+WT 9
+NET 221 acc=2 d=8
+P 5 0
+P 2 0
+P 4 0
+P 3 5
+P 5 4
+P 1 1
+P 3 1
+P 0 2
+WL 14
+TREE deg=8 len=14
+B 2 0 9
+B 4 0 8
+B 5 0 8
+B 3 1 10
+B 1 1 12
+B 0 2 12
+B 5 4 13
+B 3 5 13
+B 4 0 9
+B 3 0 10
+B 3 1 11
+B 3 1 13
+B 1 1 11
+B 3 4 13
+WT 14
+NET 222 acc=3 d=2
+P 1 3
+P 5 5
+WL 6
+TREE deg=2 len=6
+B 1 3 1
+B 5 5 1
+WT 6
+NET 223 acc=4 d=8
+P 4 1
+P 4 1
+P 1 3
+P 0 5
+P 0 3
+P 5 0
+P 3 1
+P 0 2
+WL 11
+TREE deg=8 len=11
+B 5 0 8
+B 3 1 10
+B 4 1 9
+B 4 1 8
+B 0 2 11
+B 0 3 12
+B 1 3 13
+B 0 5 13
+B 4 1 9
+B 4 1 10
+B 3 1 10
+B 0 2 10
+B 0 3 11
+B 0 3 12
+WT 11
+NET 224 acc=5 d=9
+P 0 1
+P 0 0
+P 2 5
+P 1 5
+P 5 1
+P 4 4
+P 2 5
+P 3 3
+P 1 4
+WL 14
+TREE deg=9 len=14
+B 0 0 9
+B 0 1 9
+B 5 1 10
+B 3 3 11
+B 1 4 13
+B 4 4 10
+B 2 5 14
+B 2 5 14
+B 1 5 15
+B 0 1 12
+B 4 3 11
+B 3 3 12
+B 1 3 13
+B 1 4 15
+B 2 5 15
+B 1 5 15
+WT 14
+NET 225 acc=1 d=9
+P 5 1
+P 2 3
+P 4 5
+P 1 1
+P 3 5
+P 0 5
+P 2 5
+P 2 0
+P 4 1
+WL 13
+TREE deg=9 len=13
+B 2 0 9
+B 1 1 9
+B 4 1 10
+B 5 1 10
+B 2 3 12
+B 3 5 13
+B 4 5 13
+B 0 5 15
+B 2 5 15
+B 2 1 11
+B 4 1 11
+B 2 1 12
+B 2 3 14
+B 3 5 14
+B 2 5 14
+B 2 5 14
+WT 13
+NET 226 acc=2 d=4
+P 2 4
+P 1 3
+P 3 2
+P 1 0
+WL 7
+TREE deg=4 len=7
+B 1 0 4
+B 3 2 4
+B 1 3 5
+B 2 4 5
+B 1 2 5
+B 1 3 5
+WT 7
+NET 227 acc=3 d=8
+P 3 0
+P 3 0
+P 4 1
+P 1 2
+P 5 1
+P 4 2
+P 3 2
+P 0 4
+WL 10
+TREE deg=8 len=10
+B 3 0 8
+B 3 0 8
+B 4 1 9
+B 5 1 10
+B 1 2 13
+B 4 2 11
+B 3 2 12
+B 0 4 13
+B 3 0 9
+B 4 1 10
+B 4 1 11
+B 4 2 11
+B 3 2 11
+B 1 2 12
+WT 10
+NET 228 acc=4 d=8
+P 4 0
+P 1 3
+P 5 1
+P 5 5
+P 0 2
+P 5 3
+P 4 1
+P 2 3
+WL 12
+TREE deg=8 len=12
+B 4 0 8
+B 4 1 8
+B 5 1 9
+B 0 2 12
+B 1 3 12
+B 5 3 13
+B 2 3 11
+B 5 5 13
+B 4 1 9
+B 4 1 9
+B 4 3 9
+B 2 3 10
+B 1 3 11
+B 5 3 10
+WT 12
+NET 229 acc=5 d=2
+P 3 2
+P 0 0
+WL 5
+TREE deg=2 len=5
+B 3 2 1
+B 0 0 1
+WT 5
+NET 230 acc=1 d=3
+P 4 0
+P 3 1
+P 3 2
+WL 3
+TREE deg=3 len=3
+B 4 0 3
+B 3 1 3
+B 3 2 3
+B 3 1 3
+WT 3
+NET 231 acc=2 d=4
+P 1 4
+P 3 2
+P 5 0
+P 3 1
+WL 8
+TREE deg=4 len=8
+B 5 0 4
+B 3 1 4
+B 3 2 5
+B 1 4 5
+B 3 1 5
+B 3 2 5
+WT 8
+NET 232 acc=3 d=7
+P 2 2
+P 2 0
+P 0 3
+P 5 4
+P 5 1
+P 3 5
+P 5 2
+WL 13
+TREE deg=7 len=13
+B 2 0 7
+B 5 1 8
+B 2 2 7
+B 5 2 8
+B 0 3 11
+B 5 4 9
+B 3 5 10
+B 2 2 11
+B 5 2 9
+B 5 3 10
+B 3 3 11
+B 2 3 11
+WT 13
+NET 233 acc=4 d=2
+P 0 2
+P 5 2
+WL 5
+TREE deg=2 len=5
+B 0 2 1
+B 5 2 1
+WT 5
+NET 234 acc=5 d=4
+P 1 0
+P 1 5
+P 3 1
+P 2 1
+WL 7
+TREE deg=4 len=7
+B 1 0 5
+B 2 1 4
+B 3 1 4
+B 1 5 5
+B 2 1 5
+B 1 1 5
+WT 7
+NET 235 acc=1 d=9
+P 5 2
+P 0 0
+P 5 3
+P 3 1
+P 4 3
+P 4 2
+P 0 5
+P 3 1
+P 4 0
+WL 14
+TREE deg=9 len=14
+B 0 0 12
+B 4 0 9
+B 3 1 11
+B 3 1 10
+B 4 2 13
+B 5 2 14
+B 5 3 15
+B 4 3 15
+B 0 5 12
+B 4 1 13
+B 3 1 9
+B 3 1 10
+B 0 1 11
+B 4 2 13
+B 4 2 13
+B 4 3 14
+WT 14
+NET 236 acc=2 d=3
+P 1 0
+P 4 1
+P 1 2
+WL 5
+TREE deg=3 len=5
+B 1 0 3
+B 4 1 3
+B 1 2 3
+B 1 1 3
+WT 5
+NET 237 acc=3 d=7
+P 4 2
+P 5 3
+P 2 2
+P 4 2
+P 5 3
+P 5 3
+P 3 5
+WL 7
+TREE deg=7 len=7
+B 2 2 7
+B 4 2 7
+B 4 2 8
+B 5 3 10
+B 5 3 9
+B 5 3 9
+B 3 5 11
+B 4 2 8
+B 4 2 11
+B 5 3 10
+B 5 3 11
+B 4 3 11
+WT 7
+NET 238 acc=4 d=9
+P 0 5
+P 3 5
+P 5 0
+P 5 1
+P 0 5
+P 3 4
+P 2 0
+P 3 0
+P 3 4
+WL 12
+TREE deg=9 len=12
+B 2 0 9
+B 3 0 9
+B 5 0 10
+B 5 1 10
+B 3 4 13
+B 3 4 12
+B 0 5 15
+B 3 5 14
+B 0 5 15
+B 3 0 11
+B 5 0 11
+B 3 0 12
+B 3 4 12
+B 3 4 12
+B 3 5 13
+B 0 5 14
+WT 12
+NET 239 acc=5 d=4
+P 5 1
+P 3 3
+P 4 5
+P 2 4
+WL 8
+TREE deg=4 len=8
+B 5 1 4
+B 3 3 4
+B 2 4 5
+B 4 5 5
+B 3 3 5
+B 3 4 5
+WT 8
+NET 240 acc=1 d=9
+P 0 5
+P 5 4
+P 2 0
+P 2 4
+P 4 1
+P 3 1
+P 1 0
+P 5 5
+P 3 5
+WL 14
+TREE deg=9 len=14
+B 1 0 9
+B 2 0 9
+B 3 1 10
+B 4 1 10
+B 2 4 12
+B 5 4 13
+B 0 5 15
+B 5 5 13
+B 3 5 14
+B 2 0 11
+B 3 1 11
+B 2 1 12
+B 2 4 15
+B 5 5 14
+B 3 5 15
+B 2 5 15
+WT 14
+NET 241 acc=2 d=9
+P 2 2
+P 2 2
+P 3 4
+P 0 4
+P 0 3
+P 2 5
+P 5 0
+P 2 5
+P 1 4
+WL 12
+TREE deg=9 len=12
+B 5 0 9
+B 2 2 9
+B 2 2 10
+B 0 3 11
+B 1 4 12
+B 3 4 14
+B 0 4 11
+B 2 5 15
+B 2 5 15
+B 2 2 10
+B 2 2 13
+B 0 4 12
+B 1 4 12
+B 2 4 12
+B 2 4 13
+B 2 5 14
+WT 12
+NET 242 acc=3 d=8
+P 0 1
+P 5 1
+P 2 2
+P 0 3
+P 0 3
+P 5 1
+P 4 5
+P 5 3
+WL 12
+TREE deg=8 len=12
+B 0 1 11
+B 5 1 8
+B 5 1 8
+B 2 2 10
+B 0 3 12
+B 0 3 12
+B 5 3 13
+B 4 5 13
+B 5 1 9
+B 4 2 10
+B 2 2 11
+B 0 2 11
+B 0 3 11
+B 4 3 9
+WT 12
+NET 243 acc=4 d=5
+P 4 0
+P 0 0
+P 1 1
+P 4 0
+P 2 4
+WL 9
+TREE deg=5 len=9
+B 0 0 6
+B 4 0 5
+B 4 0 5
+B 1 1 7
+B 2 4 7
+B 4 0 6
+B 2 0 7
+B 2 1 7
+WT 9
+NET 244 acc=5 d=3
+P 3 1
+P 2 5
+P 3 3
+WL 5
+TREE deg=3 len=5
+B 3 1 3
+B 3 3 3
+B 2 5 3
+B 3 3 3
+WT 5
+NET 245 acc=1 d=4
+P 1 1
+P 3 0
+P 2 0
+P 0 3
+WL 6
+TREE deg=4 len=6
+B 2 0 4
+B 3 0 4
+B 1 1 5
+B 0 3 5
+B 2 0 5
+B 1 1 5
+WT 6
+NET 246 acc=2 d=9
+P 2 5
+P 1 5
+P 2 3
+P 3 1
+P 0 4
+P 5 5
+P 1 0
+P 5 5
+P 2 3
+WL 13
+TREE deg=9 len=13
+B 1 0 9
+B 3 1 9
+B 2 3 10
+B 2 3 11
+B 0 4 14
+B 2 5 13
+B 1 5 14
+B 5 5 15
+B 5 5 15
+B 2 1 10
+B 2 3 11
+B 2 3 12
+B 2 5 13
+B 2 5 14
+B 1 5 14
+B 5 5 12
+WT 13
+NET 247 acc=3 d=8
+P 0 1
+P 0 2
+P 1 0
+P 3 5
+P 3 2
+P 1 5
+P 4 2
+P 1 1
+WL 12
+TREE deg=8 len=12
+B 1 0 9
+B 0 1 10
+B 1 1 8
+B 0 2 10
+B 3 2 11
+B 4 2 12
+B 1 5 13
+B 3 5 13
+B 1 1 9
+B 1 1 9
+B 0 1 9
+B 3 2 8
+B 3 2 11
+B 3 5 12
+WT 12
+NET 248 acc=4 d=8
+P 1 5
+P 0 4
+P 0 1
+P 4 5
+P 2 0
+P 4 2
+P 5 0
+P 3 1
+WL 16
+TREE deg=8 len=16
+B 2 0 8
+B 5 0 10
+B 3 1 9
+B 0 1 11
+B 4 2 12
+B 0 4 13
+B 4 5 12
+B 1 5 13
+B 2 1 9
+B 3 1 9
+B 4 1 9
+B 1 1 8
+B 4 2 10
+B 1 4 11
+WT 16
+NET 249 acc=5 d=5
+P 2 3
+P 3 1
+P 4 5
+P 1 1
+P 5 0
+WL 11
+TREE deg=5 len=11
+B 5 0 5
+B 3 1 5
+B 1 1 6
+B 2 3 7
+B 4 5 7
+B 3 1 6
+B 3 1 7
+B 3 3 7
+WT 11
+NET 250 acc=1 d=2
+P 3 2
+P 4 0
+WL 3
+TREE deg=2 len=3
+B 3 2 1
+B 4 0 1
+WT 3
+NET 251 acc=2 d=5
+P 4 5
+P 0 3
+P 0 1
+P 2 2
+P 2 3
+WL 9
+TREE deg=5 len=9
+B 0 1 5
+B 2 2 6
+B 0 3 5
+B 2 3 7
+B 4 5 7
+B 0 2 6
+B 2 2 7
+B 2 3 7
+WT 9
+NET 252 acc=3 d=6
+P 4 4
+P 3 4
+P 4 4
+P 2 2
+P 4 0
+P 4 0
+WL 7
+TREE deg=6 len=7
+B 4 0 6
+B 4 0 6
+B 2 2 7
+B 4 4 8
+B 4 4 9
+B 3 4 9
+B 4 0 7
+B 4 2 8
+B 4 4 9
+B 4 4 9
+WT 7
+NET 253 acc=4 d=9
+P 0 2
+P 2 2
+P 2 1
+P 3 1
+P 4 1
+P 4 1
+P 2 2
+P 0 2
+P 4 3
+WL 7
+TREE deg=9 len=7
+B 2 1 11
+B 3 1 10
+B 4 1 9
+B 4 1 12
+B 2 2 13
+B 0 2 15
+B 0 2 15
+B 2 2 14
+B 4 3 12
+B 4 1 10
+B 3 1 11
+B 2 1 11
+B 4 1 9
+B 2 2 11
+B 2 2 13
+B 0 2 14
+WT 7
+NET 254 acc=5 d=7
+P 1 2
+P 5 4
+P 0 0
+P 3 4
+P 0 5
+P 1 2
+P 5 5
+WL 12
+TREE deg=7 len=12
+B 0 0 7
+B 1 2 7
+B 1 2 8
+B 3 4 10
+B 5 4 9
+B 0 5 11
+B 5 5 9
+B 1 2 8
+B 1 2 11
+B 5 4 10
+B 3 4 11
+B 1 4 11
+WT 12
+NET 255 acc=1 d=9
+P 5 1
+P 2 3
+P 4 4
+P 1 5
+P 0 4
+P 5 3
+P 0 5
+P 1 5
+P 3 1
+WL 13
+TREE deg=9 len=13
+B 3 1 9
+B 5 1 9
+B 2 3 10
+B 5 3 12
+B 0 4 13
+B 4 4 12
+B 1 5 14
+B 0 5 15
+B 1 5 15
+B 3 1 11
+B 2 3 11
+B 3 3 11
+B 4 3 11
+B 1 4 10
+B 1 5 13
+B 1 5 14
+WT 13
+NET 256 acc=2 d=7
+P 3 5
+P 4 4
+P 2 0
+P 2 0
+P 1 0
+P 5 1
+P 1 5
+WL 12
+TREE deg=7 len=12
+B 1 0 7
+B 2 0 7
+B 2 0 8
+B 5 1 9
+B 4 4 10
+B 3 5 11
+B 1 5 11
+B 2 0 8
+B 2 0 9
+B 3 1 9
+B 3 4 9
+B 3 5 10
+WT 12
+NET 257 acc=3 d=9
+P 3 4
+P 1 5
+P 3 4
+P 1 5
+P 1 1
+P 2 4
+P 4 0
+P 1 3
+P 1 1
+WL 10
+TREE deg=9 len=10
+B 4 0 9
+B 1 1 9
+B 1 1 10
+B 1 3 11
+B 2 4 13
+B 3 4 14
+B 3 4 14
+B 1 5 15
+B 1 5 15
+B 1 1 10
+B 1 1 11
+B 1 3 12
+B 1 4 13
+B 2 4 14
+B 3 4 14
+B 1 5 12
+WT 10
+NET 258 acc=4 d=2
+P 2 5
+P 3 1
+WL 5
+TREE deg=2 len=5
+B 2 5 1
+B 3 1 1
+WT 5
+NET 259 acc=5 d=7
+P 0 0
+P 3 2
+P 4 1
+P 3 4
+P 1 2
+P 1 4
+P 3 1
+WL 11
+TREE deg=7 len=11
+B 0 0 9
+B 3 1 7
+B 4 1 7
+B 3 2 8
+B 1 2 10
+B 3 4 11
+B 1 4 11
+B 3 1 8
+B 3 2 9
+B 1 2 9
+B 1 2 9
+B 1 4 10
+WT 11
+NET 260 acc=1 d=7
+P 4 1
+P 1 3
+P 2 5
+P 4 0
+P 5 2
+P 0 0
+P 0 0
+WL 13
+TREE deg=7 len=13
+B 0 0 7
+B 0 0 7
+B 4 0 8
+B 4 1 9
+B 5 2 10
+B 1 3 11
+B 2 5 11
+B 0 0 8
+B 4 0 9
+B 4 1 10
+B 4 2 11
+B 2 3 11
+WT 13
+NET 261 acc=2 d=8
+P 0 4
+P 3 4
+P 4 3
+P 0 0
+P 5 0
+P 4 1
+P 4 0
+P 0 0
+WL 13
+TREE deg=8 len=13
+B 0 0 8
+B 0 0 8
+B 4 0 9
+B 5 0 10
+B 4 1 11
+B 4 3 12
+B 0 4 13
+B 3 4 13
+B 0 0 9
+B 4 0 10
+B 4 0 11
+B 4 1 12
+B 4 3 12
+B 3 4 12
+WT 13
+NET 262 acc=3 d=7
+P 4 5
+P 3 2
+P 2 3
+P 4 3
+P 5 0
+P 3 3
+P 4 0
+WL 9
+TREE deg=7 len=9
+B 4 0 7
+B 5 0 7
+B 3 2 8
+B 4 3 9
+B 2 3 10
+B 3 3 10
+B 4 5 11
+B 4 0 8
+B 4 2 9
+B 4 3 11
+B 3 3 11
+B 4 3 11
+WT 9
+NET 263 acc=4 d=5
+P 3 5
+P 4 4
+P 1 3
+P 2 3
+P 4 3
+WL 6
+TREE deg=5 len=6
+B 1 3 5
+B 2 3 5
+B 4 3 6
+B 4 4 7
+B 3 5 7
+B 2 3 6
+B 4 3 7
+B 4 4 7
+WT 6
+NET 264 acc=5 d=7
+P 0 1
+P 0 4
+P 0 0
+P 2 2
+P 4 2
+P 5 0
+P 0 3
+WL 11
+TREE deg=7 len=11
+B 0 0 7
+B 5 0 10
+B 0 1 7
+B 2 2 9
+B 4 2 10
+B 0 3 11
+B 0 4 11
+B 0 1 8
+B 0 2 9
+B 2 2 9
+B 4 2 9
+B 0 3 8
+WT 11
+NET 265 acc=1 d=3
+P 2 0
+P 1 4
+P 3 2
+WL 6
+TREE deg=3 len=6
+B 2 0 3
+B 3 2 3
+B 1 4 3
+B 2 2 3
+WT 6
+NET 266 acc=2 d=3
+P 4 2
+P 0 4
+P 1 2
+WL 6
+TREE deg=3 len=6
+B 1 2 3
+B 4 2 3
+B 0 4 3
+B 1 2 3
+WT 6
+NET 267 acc=3 d=6
+P 0 2
+P 2 2
+P 1 1
+P 5 2
+P 1 5
+P 1 2
+WL 9
+TREE deg=6 len=9
+B 1 1 6
+B 0 2 6
+B 1 2 7
+B 2 2 8
+B 5 2 8
+B 1 5 9
+B 1 2 7
+B 1 2 9
+B 2 2 9
+B 1 2 9
+WT 9
+NET 268 acc=4 d=5
+P 5 2
+P 5 1
+P 0 1
+P 4 5
+P 4 4
+WL 10
+TREE deg=5 len=10
+B 0 1 5
+B 5 1 5
+B 5 2 6
+B 4 4 7
+B 4 5 7
+B 4 1 6
+B 4 2 7
+B 4 4 7
+WT 10
+NET 269 acc=5 d=6
+P 1 2
+P 4 5
+P 2 1
+P 1 0
+P 0 0
+P 2 3
+WL 10
+TREE deg=6 len=10
+B 0 0 6
+B 1 0 6
+B 2 1 7
+B 1 2 8
+B 2 3 9
+B 4 5 9
+B 1 0 7
+B 2 1 8
+B 2 2 9
+B 2 3 9
+WT 10
+NET 270 acc=1 d=7
+P 0 2
+P 5 2
+P 2 3
+P 2 0
+P 1 5
+P 2 3
+P 5 1
+WL 12
+TREE deg=7 len=12
+B 2 0 7
+B 5 1 9
+B 0 2 7
+B 5 2 9
+B 2 3 10
+B 2 3 11
+B 1 5 11
+B 2 2 8
+B 2 2 8
+B 5 2 8
+B 2 3 8
+B 2 3 10
+WT 12
+NET 271 acc=2 d=2
+P 2 3
+P 3 1
+WL 3
+TREE deg=2 len=3
+B 2 3 1
+B 3 1 1
+WT 3
+NET 272 acc=3 d=3
+P 2 3
+P 0 4
+P 3 3
+WL 4
+TREE deg=3 len=4
+B 2 3 3
+B 3 3 3
+B 0 4 3
+B 2 3 3
+WT 4
+NET 273 acc=4 d=4
+P 4 4
+P 4 5
+P 0 3
+P 1 2
+WL 7
+TREE deg=4 len=7
+B 1 2 4
+B 0 3 4
+B 4 4 5
+B 4 5 5
+B 1 3 5
+B 4 4 5
+WT 7
+NET 274 acc=5 d=3
+P 4 0
+P 3 5
+P 0 0
+WL 9
+TREE deg=3 len=9
+B 0 0 3
+B 4 0 3
+B 3 5 3
+B 3 0 3
+WT 9
+NET 275 acc=1 d=6
+P 0 0
+P 5 5
+P 0 5
+P 4 1
+P 0 5
+P 3 1
+WL 14
+TREE deg=6 len=14
+B 0 0 7
+B 3 1 6
+B 4 1 6
+B 0 5 8
+B 0 5 9
+B 5 5 9
+B 3 1 7
+B 0 1 8
+B 0 5 8
+B 0 5 8
+WT 14
+NET 276 acc=2 d=9
+P 4 0
+P 3 1
+P 3 1
+P 0 2
+P 1 5
+P 0 2
+P 0 4
+P 3 3
+P 4 4
+WL 12
+TREE deg=9 len=12
+B 4 0 9
+B 3 1 9
+B 3 1 10
+B 0 2 11
+B 0 2 11
+B 3 3 12
+B 0 4 13
+B 4 4 15
+B 1 5 14
+B 3 1 10
+B 3 1 12
+B 0 2 13
+B 3 3 12
+B 0 4 14
+B 1 4 15
+B 3 4 12
+WT 12
+NET 277 acc=3 d=2
+P 5 0
+P 3 5
+WL 7
+TREE deg=2 len=7
+B 5 0 1
+B 3 5 1
+WT 7
+NET 278 acc=4 d=6
+P 0 0
+P 4 3
+P 0 3
+P 1 5
+P 4 1
+P 5 1
+WL 12
+TREE deg=6 len=12
+B 0 0 9
+B 4 1 6
+B 5 1 6
+B 4 3 7
+B 0 3 9
+B 1 5 8
+B 4 1 7
+B 4 3 7
+B 1 3 7
+B 0 3 8
+WT 12
+NET 279 acc=5 d=8
+P 4 0
+P 4 2
+P 3 0
+P 4 1
+P 0 4
+P 5 5
+P 5 4
+P 5 2
+WL 12
+TREE deg=8 len=12
+B 3 0 8
+B 4 0 8
+B 4 1 9
+B 4 2 10
+B 5 2 11
+B 5 4 12
+B 0 4 13
+B 5 5 13
+B 4 0 9
+B 4 1 10
+B 4 2 10
+B 5 2 10
+B 5 4 11
+B 5 4 12
+WT 12
+NET 280 acc=1 d=7
+P 2 5
+P 4 1
+P 0 1
+P 0 0
+P 3 5
+P 4 4
+P 4 2
+WL 11
+TREE deg=7 len=11
+B 0 0 7
+B 0 1 7
+B 4 1 8
+B 4 2 9
+B 4 4 10
+B 2 5 11
+B 3 5 11
+B 0 1 8
+B 4 1 9
+B 4 2 10
+B 4 4 11
+B 3 5 11
+WT 11
+NET 281 acc=2 d=7
+P 4 3
+P 3 5
+P 5 5
+P 1 3
+P 5 1
+P 5 1
+P 1 2
+WL 11
+TREE deg=7 len=11
+B 5 1 7
+B 5 1 7
+B 1 2 8
+B 4 3 10
+B 1 3 8
+B 3 5 11
+B 5 5 11
+B 5 1 10
+B 1 3 9
+B 3 3 10
+B 4 3 10
+B 3 5 9
+WT 11
+NET 282 acc=3 d=7
+P 1 0
+P 2 0
+P 5 1
+P 0 5
+P 5 0
+P 4 2
+P 3 4
+WL 14
+TREE deg=7 len=14
+B 1 0 7
+B 2 0 7
+B 5 0 8
+B 5 1 9
+B 4 2 10
+B 3 4 11
+B 0 5 11
+B 2 0 8
+B 4 0 9
+B 4 1 10
+B 4 2 10
+B 3 4 10
+WT 14
+NET 283 acc=4 d=9
+P 1 4
+P 0 1
+P 4 4
+P 0 2
+P 3 5
+P 5 1
+P 1 0
+P 2 5
+P 0 1
+WL 15
+TREE deg=9 len=15
+B 1 0 9
+B 0 1 9
+B 0 1 10
+B 5 1 12
+B 0 2 11
+B 4 4 12
+B 1 4 13
+B 2 5 14
+B 3 5 15
+B 0 1 10
+B 0 1 11
+B 0 2 13
+B 4 4 15
+B 1 4 14
+B 2 4 15
+B 3 4 15
+WT 15
+NET 284 acc=5 d=5
+P 1 2
+P 0 0
+P 4 5
+P 5 3
+P 0 3
+WL 11
+TREE deg=5 len=11
+B 0 0 5
+B 1 2 5
+B 0 3 6
+B 5 3 7
+B 4 5 7
+B 1 2 6
+B 1 3 7
+B 4 3 7
+WT 11
+NET 285 acc=1 d=7
+P 4 0
+P 4 4
+P 0 3
+P 5 5
+P 2 1
+P 2 0
+P 0 1
+WL 13
+TREE deg=7 len=13
+B 2 0 8
+B 4 0 9
+B 2 1 7
+B 0 1 10
+B 0 3 10
+B 4 4 11
+B 5 5 11
+B 2 1 8
+B 2 1 8
+B 4 1 8
+B 0 1 7
+B 4 4 9
+WT 13
+NET 286 acc=2 d=8
+P 3 3
+P 2 3
+P 4 3
+P 3 0
+P 5 2
+P 3 2
+P 1 2
+P 4 0
+WL 10
+TREE deg=8 len=10
+B 3 0 8
+B 4 0 8
+B 1 2 9
+B 3 2 10
+B 5 2 11
+B 4 3 12
+B 2 3 13
+B 3 3 13
+B 3 0 9
+B 3 2 10
+B 3 2 10
+B 3 2 10
+B 3 3 11
+B 3 3 12
+WT 10
+NET 287 acc=3 d=4
+P 2 0
+P 4 4
+P 2 1
+P 5 1
+WL 7
+TREE deg=4 len=7
+B 2 0 4
+B 2 1 4
+B 5 1 5
+B 4 4 5
+B 2 1 5
+B 4 1 5
+WT 7
+NET 288 acc=4 d=9
+P 4 3
+P 0 0
+P 0 2
+P 1 2
+P 1 3
+P 2 3
+P 0 4
+P 1 2
+P 2 2
+WL 10
+TREE deg=9 len=10
+B 0 0 9
+B 0 2 9
+B 1 2 10
+B 1 2 11
+B 2 2 12
+B 2 3 13
+B 1 3 15
+B 4 3 14
+B 0 4 15
+B 0 2 10
+B 1 2 11
+B 1 2 12
+B 2 2 13
+B 2 3 14
+B 2 3 14
+B 1 3 14
+WT 10
+NET 289 acc=5 d=7
+P 2 1
+P 1 0
+P 4 2
+P 0 5
+P 3 5
+P 3 4
+P 4 2
+WL 11
+TREE deg=7 len=11
+B 1 0 7
+B 2 1 7
+B 4 2 8
+B 4 2 8
+B 3 4 10
+B 0 5 11
+B 3 5 11
+B 2 1 9
+B 4 2 9
+B 3 2 10
+B 3 4 10
+B 3 5 10
+WT 11
+NET 290 acc=1 d=5
+P 2 2
+P 5 0
+P 0 2
+P 3 4
+P 5 1
+WL 9
+TREE deg=5 len=9
+B 5 0 5
+B 5 1 5
+B 0 2 6
+B 2 2 6
+B 3 4 7
+B 5 1 7
+B 2 2 7
+B 3 2 7
+WT 9
+NET 291 acc=2 d=9
+P 4 5
+P 3 4
+P 4 2
+P 0 5
+P 3 4
+P 1 4
+P 5 5
+P 0 2
+P 0 5
+WL 11
+TREE deg=9 len=11
+B 0 2 13
+B 4 2 9
+B 1 4 12
+B 3 4 11
+B 3 4 10
+B 0 5 14
+B 4 5 15
+B 0 5 14
+B 5 5 15
+B 4 4 10
+B 3 4 11
+B 3 4 12
+B 1 4 13
+B 0 4 13
+B 0 5 13
+B 4 5 9
+WT 11
+NET 292 acc=3 d=2
+P 2 4
+P 3 2
+WL 3
+TREE deg=2 len=3
+B 2 4 1
+B 3 2 1
+WT 3
+NET 293 acc=4 d=3
+P 4 3
+P 0 4
+P 0 5
+WL 6
+TREE deg=3 len=6
+B 4 3 3
+B 0 4 3
+B 0 5 3
+B 0 4 3
+WT 6
+NET 294 acc=5 d=3
+P 1 4
+P 3 4
+P 1 1
+WL 5
+TREE deg=3 len=5
+B 1 1 3
+B 1 4 3
+B 3 4 3
+B 1 4 3
+WT 5
+NET 295 acc=1 d=2
+P 2 3
+P 5 5
+WL 5
+TREE deg=2 len=5
+B 2 3 1
+B 5 5 1
+WT 5
+NET 296 acc=2 d=9
+P 4 3
+P 0 1
+P 1 3
+P 4 2
+P 3 4
+P 2 4
+P 2 5
+P 5 3
+P 1 4
+WL 11
+TREE deg=9 len=11
+B 0 1 9
+B 4 2 10
+B 1 3 9
+B 4 3 10
+B 5 3 11
+B 3 4 12
+B 1 4 14
+B 2 4 15
+B 2 5 15
+B 1 3 14
+B 4 3 11
+B 4 3 12
+B 3 4 12
+B 2 4 12
+B 1 4 13
+B 2 4 13
+WT 11
+NET 297 acc=3 d=3
+P 1 2
+P 5 3
+P 3 5
+WL 7
+TREE deg=3 len=7
+B 1 2 3
+B 5 3 3
+B 3 5 3
+B 3 3 3
+WT 7
+NET 298 acc=4 d=3
+P 5 1
+P 5 2
+P 5 5
+WL 4
+TREE deg=3 len=4
+B 5 1 3
+B 5 2 3
+B 5 5 3
+B 5 2 3
+WT 4
+NET 299 acc=5 d=5
+P 2 4
+P 0 3
+P 2 5
+P 2 4
+P 4 3
+WL 6
+TREE deg=5 len=6
+B 0 3 5
+B 4 3 5
+B 2 4 6
+B 2 4 7
+B 2 5 7
+B 2 3 6
+B 2 4 7
+B 2 4 7
+WT 6
