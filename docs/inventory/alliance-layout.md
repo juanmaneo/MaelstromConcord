@@ -10,7 +10,7 @@ Deprecation status: none of the declarations listed below is marked deprecated i
 | Declaration / behavior | Header reference | Status |
 | --- | --- | --- |
 | `RDS_LAYER_*` fixed 0..71 layer codes and `RDS_ALL_LAYER` | `rds/src/rds.h:40-129` | Implemented as `RdsLayer`, `code`, `from_code`, and `ALL_LAYER_COUNT`; dynamic technology-to-mask lookup is not included. |
-| RDS transformation codes `RDS_NOSYM` through `RDS_SY_RP` | `rds/src/rds.h:66-77` | Implemented as `RdsTransform`, `code`, `from_code`. |
+| RDS transformation codes `RDS_NOSYM` through `RDS_SY_RP` and `RDS_SYMMETRY_TABLE` composition | `rds/src/rds.h:66-77`; `rds/src/rut.h:179`; table at `rds/src/rutacces.c:52-64` | Implemented as `RdsTransform`, `code`, `from_code`, and `then` (first this transform, then the argument). |
 | `applyrdssym` | `rds/src/rut.h:209`; behavior at `rds/src/rutacces.c:208-264` | Implemented for all eight symmetries with checked coordinate arithmetic. |
 | `rdsrec_list` rectangle values | `rds/src/rds.h:512-530` | Partially implemented as an owned `RdsRectangle`; linked-list pointers, opaque `USER`, and layout allocation are intentionally omitted. |
 | Layer, equivalence, end-equivalence, deleted, and figure-rectangle flag masks | `rds/src/rds.h:256-270,379-387,472-477`; `rds/src/rut.h:45-54,84-128` | Implemented as constants and independently mutable typed rectangle flag operations. Other MBK/extract flag categories are unported. |

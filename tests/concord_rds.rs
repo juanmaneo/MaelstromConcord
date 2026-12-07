@@ -28,6 +28,44 @@ fn transform_codes_round_trip_all_eight_upstream_symmetries() {
 }
 
 #[test]
+fn symmetry_composition_matches_the_complete_upstream_table() {
+    let expected_codes = [
+        [0, 1, 2, 3, 4, 5, 6, 7],
+        [1, 2, 3, 0, 7, 4, 5, 6],
+        [2, 3, 0, 1, 6, 7, 4, 5],
+        [3, 0, 1, 2, 5, 6, 7, 4],
+        [4, 5, 6, 7, 0, 1, 2, 3],
+        [5, 6, 7, 4, 3, 0, 1, 2],
+        [6, 7, 4, 5, 2, 3, 0, 1],
+        [7, 4, 5, 6, 1, 2, 3, 0],
+    ];
+
+    let transforms = [
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+    ];
+
+    for (current_index, current) in transforms.iter().copied().enumerate() {
+        for (next_index, next) in transforms.iter().copied().enumerate() {
+            let expected_code = expected_codes[current_index][next_index];
+            let expected = RdsTransform::from_code(expected_code)
+                .expect("every upstream composition should produce a symmetry");
+            assert_eq!(
+                current.then(next),
+                expected,
+                "symmetry composition should match the upstream table entry"
+            );
+        }
+    }
+}
+
+#[test]
 fn applyrdssym_matches_upstream_rectangle_formulas_and_preserves_metadata() {
     let rectangle = RdsRectangle::new(RdsLayer::Alu1, 2, 3, 5, 7, Some("metal"));
     let cases = [

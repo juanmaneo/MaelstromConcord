@@ -345,6 +345,89 @@ pub enum RdsTransform {
     MirrorRotatePositive,
 }
 
+const SYMMETRY_COMPOSITION: [[RdsTransform; 8]; 8] = [
+    [
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+    ],
+    [
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+        RdsTransform::Identity,
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+    ],
+    [
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+    ],
+    [
+        RdsTransform::RotateNegative,
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::MirrorX,
+    ],
+    [
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+    ],
+    [
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::MirrorX,
+        RdsTransform::RotateNegative,
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+    ],
+    [
+        RdsTransform::MirrorY,
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+        RdsTransform::Identity,
+        RdsTransform::RotatePositive,
+    ],
+    [
+        RdsTransform::MirrorRotatePositive,
+        RdsTransform::MirrorX,
+        RdsTransform::MirrorRotateNegative,
+        RdsTransform::MirrorY,
+        RdsTransform::RotatePositive,
+        RdsTransform::MirrorXY,
+        RdsTransform::RotateNegative,
+        RdsTransform::Identity,
+    ],
+];
+
 impl RdsTransform {
     /// Returns the Alliance `RDS_*` transformation code.
     #[must_use]
@@ -375,6 +458,12 @@ impl RdsTransform {
             7 => Self::MirrorRotatePositive,
             _ => return None,
         })
+    }
+
+    /// Applies this transform and then `next`, matching Alliance's symmetry table.
+    #[must_use]
+    pub fn then(self, next: Self) -> Self {
+        SYMMETRY_COMPOSITION[usize::from(self.code())][usize::from(next.code())]
     }
 
     /// Applies this symmetry to a rectangle relative to an instance origin.
