@@ -2,6 +2,12 @@ pub const UPSTREAM_HEADERS: &[&str] = &[
     "mlu.h", "mlo.h", "mpu.h", "mph.h", "mut.h", "rcn.h", "msl.h",
 ];
 
+/// Database-scoped MBK logical figures and netlist objects.
+pub mod logical;
+
+/// MBK name allocation and vector-name utilities.
+pub mod util;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -924,6 +930,10 @@ impl PhysicalDatabase {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The constructor mirrors the upstream physical connector fields and preserves its existing public API."
+    )]
     pub fn create_connector(
         &mut self,
         figure_id: PhysicalFigureId,
@@ -1048,6 +1058,10 @@ impl PhysicalDatabase {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The constructor mirrors the upstream physical segment fields and preserves its existing public API."
+    )]
     pub fn create_segment(
         &mut self,
         figure_id: PhysicalFigureId,
@@ -1130,6 +1144,10 @@ impl PhysicalDatabase {
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The constructor mirrors the upstream physical via fields and preserves its existing public API."
+    )]
     pub fn create_via(
         &mut self,
         figure_id: PhysicalFigureId,

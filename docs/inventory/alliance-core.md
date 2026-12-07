@@ -1,0 +1,42 @@
+# Alliance MBK inventory
+
+Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations were found on the declarations listed below. `implemented` means Concord exposes the behavior in its Rust API; `partial` means only part of a declaration family is represented; `missing` means no Concord port exists yet.
+
+## `mut.h` / `mbk_util.c`
+
+| Upstream declaration (header line) | Source / behavior | Status |
+| --- | --- | --- |
+| `namealloc`, `namefind` (`mut.h:267-268`) | `mbk_util.c:774-827`; canonical lowercase interning and lookup. Concord returns owned strings, so pointer identity is represented by string equality; `NameTable` is scoped instead of process-global. | `implemented` (`mbk::util::NameTable`) |
+| `vectorize`, `vectorradical`, `vectorindex` (`mut.h:273-275`) | `mbk_util.c:893-931`; MBK vector spelling is `radical index`, radical ends at the first literal space, and index parsing follows `atoi`'s numeric-prefix behavior. | `implemented` (`mbk::util`) |
+| `naturalstrcmp` (`mut.h:277`) | `mbk_util.c:933-959`; compares first whitespace-delimited fields, then full-string byte length, then text. | `implemented` (`mbk::util::natural_cmp`) |
+| `downstr`, `upstr`, `instr`, `concatname` (`mut.h:269-276`) | `mbk_util.c:829-891`, `962-968`; ASCII case conversion, byte-offset substring lookup in the final separator-delimited field, and separator-based concatenation through the scoped name table. | `implemented` (`mbk::util`) |
+| Chain and typed-chain operations: `addchain`, `delchain`, `freechain`, `addptype`, `delptype`, `freeptype`, `getptype`, `append`, `reverse` (`mut.h:253-266`) | Linked-list allocation, insertion/deletion, and traversal. | `missing` |
+| Integer-list operations: `addnum`, `freenum` (`mut.h:242-244`) | Integer linked-list management. | `missing` |
+| Hash table operations: `addht`, `gethtitem`, `addhtitem`, `sethtitem`, `delhtitem`, `viewht`, `delht` (`mut.h:282-289`) | Mutable C hash table, including C sentinel return values. | `missing` |
+| Environment, allocator, file/filter, process, catalog and banner declarations (`mut.h:234-240`, `290-362`) | Includes `mbkenv`, `mbkalloc`, `mbkrealloc`, `mbkfree`, `mbkgetenv`, `mbkfopen`, process wait/ack helpers, catalog lookup and Alliance banner calls. | `missing` |
+
+## `mlo.h` / `mlu.h`
+
+| Upstream declaration family | Source / behavior | Status |
+| --- | --- | --- |
+| `lofig_list`, `loins_list`, `locon_list`, `losig_list`, `lotrs_list` (`mlo.h:84-160`) | Logical figure, instance, connector, signal, and transistor records; C links these by pointers and stores global name/handle state. | `partial` — Concord models figures, instances, figure connectors and signals; transistors and analog object records remain missing. |
+| `addlofig`, `addlomodel`, `addloins`, `addlotrs`, `addlocon`, `addlosig` (`mlo.h:277-283`) | Logical object creation and signal/connector association. | `partial` — figure, instance, connector and signal creation implemented; temporary model and transistor constructors missing. |
+| `dellofig`, `dellosig`, `delloins`, `dellotrs`, `dellocon` (`mlo.h:286-291`) | Logical object deletion and reference cleanup. | `partial` — figure removal invalidates descendant handles; individual signal, instance, transistor and connector removal missing. |
+| `getlofig`, `getlomodel`, `getloins`, `getlocon`, `getlosig`, `getlotrs` (`mlo.h:292-297`) | Name/index-based lookup. | `partial` — figure, instance, connector and signal lookup implemented; model-list and transistor lookup missing. |
+| Logical user-list operations, signal/connector utilities and `mlu.h` model/figure helpers | C `USER` fields and associated operations are pointer-oriented and need explicit Concord handle semantics. | `missing` |
+
+## Remaining MBK headers
+
+| Header / declaration family | Status |
+| --- | --- |
+| Physical figure, instance, reference, connector, segment and via model (`mph.h`; implemented in `src/concord/mbk.rs`) | `partial` — core database-scoped CRUD, enum/code mappings and stale/foreign handle validation are present; other `mph.h` declarations remain unported. |
+| `rcn.h` RC network and parasitic operations | `missing` |
+| `mpu.h` physical utility declarations | `missing` |
+| `msl.h` signal/list utility declarations | `missing` |
+
+## Semantic notes and next work
+
+- Name interning is explicitly scoped per Concord `NameTable`; normalized ASCII case behavior preserves Alliance's case-insensitive name equality for ordinary MBK identifiers without introducing global mutable state. `instr` returns an optional byte offset in place of its C pointer, and `concat_name` receives the configured separator explicitly instead of relying on Alliance's mutable global.
+- Concord represents C pointer identity with owned string equality and C null/`-1` lookup outcomes with `Option`.
+- Logical object handles reject foreign/stale database IDs. Instances require signal-map count to match model connectors; positional mappings follow Alliance's connector-list prepend order (reverse of creation order).
+- The logical slice still lacks transistor/analog objects, independent object deletion, full model-chain behavior, `USER` lists, and the remaining `mlu.h` utilities.
