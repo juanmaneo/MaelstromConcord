@@ -1,10 +1,10 @@
 # Alliance netlist slice inventory
 
-Pinned upstream: Alliance VLSI 5.1.1. Source references below are relative to `alliance/src/ftl/src/` in the pinned checkout. This is the first increment of the netlist slice; other assigned packages remain scaffold-only.
+Pinned upstream: Alliance VLSI 5.1.1. Source references are relative to the corresponding package's `src/` directory in the pinned checkout. This inventory records implemented, partial, and missing declarations for the whole assigned slice.
 
 ## `ftl`
 
-Installed header: `ftl.h`.
+Installed header: `ftl.h`. No declarations in this header are marked deprecated by Alliance 5.1.1.
 
 | Declaration | Upstream reference | Status | Notes |
 |---|---|---|---|
@@ -22,6 +22,26 @@ The Rust equivalents `FsmFormat`, `FsmFormats`, and `FtlError` live in `src/conc
 
 `ftlerror.h` declares numeric codes `FTL_UNKNOWN_FSM_IN = 0` and `FTL_UNKNOWN_FSM_OUT = 1` plus `ftl_error` at lines 57-58 and 84. The Rust `FtlError` keeps input/output as typed variants rather than exposing the C numeric codes; file/line diagnostic formatting is unported.
 
+## `elp`
+
+Installed header: `elp.h`. No declarations in this header are marked deprecated by Alliance 5.1.1.
+
+| Declaration | Upstream reference | Status | Notes |
+|---|---|---|---|
+| `elpLang` and language codes/default | `elp.h:29,36-38`; `elp.c:35` | partial | Typed `Language` and `DEFAULT_LANGUAGE` capture the English/French codes and default; mutable global language state is not reproduced. |
+| Table sizes and named indices for transistor, shrink, model, voltage, capacitance, and general parameters | `elp.h:30-35,53-64,67-94,100-108` | implemented | Rust enums and `*_PARAMETER_COUNT` constants preserve all upstream table indices. |
+| `elpShrink` | `elp.h:54`; `elp.c:30` | partial | Owned values in `TechnologyParameters`; upstream defaults (multipliers 1.0, reductions 0.0) are preserved. |
+| `elpModel`, `elpVoltage`, `elpCapa`, `elpGeneral` | `elp.h:68,76,84,105`; `elp.c:31-34` | partial | Typed value accessors preserve their table shapes and zero/default values. No parser-populated global state. |
+| `elpTechnoName`, `elpTechnoFile`, `elpTechnoVersion` | `elp.h:48-50`; `elp.c:23-25` | missing | Technology metadata and environment-derived path handling remain unported. |
+| `elpEsimName`, `elpModelName`, `elpEsimLevel` | `elp.h:97-101`; `elp.c:26-29` | partial | `SimulatorModel` and `DEFAULT_MODEL` model the documented MOS default; simulator identity and level remain unported. |
+| `elpenv()` | `elp.h:112`; `elp.c:51-65` | missing | Reads `ELP_TECHNO_NAME` / `ALLIANCE_TOP` and chooses a technology path. |
+| `elpLoadElp()` | `elp.h:113`; `elp.c:82-165` | missing | Loads through the Yacc parser, validates required values, and derives optional voltages. |
+| `elpLotrsShrink`, `elpLotrsCapaDrain`, `elpLotrsCapaSource`, `elpLotrsCapaGrid` | `elp.h:114-117`; `elp.c:182-416` | missing | Depend on the MBK transistor record and electrical geometry. |
+| `elpLofigCapaDiff`, `elpLofigCapaGrid`, `elpLofigShrink` | `elp.h:118-120`; `elp.c:418-519` | missing | Depend on the MBK logical-figure graph and the unported transistor operations. |
+| `elpError(short, ...)` | `elp.h:121`; `elperror.c:38-114` | missing | Variadic diagnostic formatting is not represented by the parameter-model increment. |
+
+The implemented Rust parameter API is in `src/concord/elp.rs`; integration tests cover all enum indices, default table values, and independent table updates.
+
 ## Remaining assigned packages
 
-`elp`, `fks`, `rtd`, `scl`, `vpn`, `ctl`, `ctp`, `abt`, `rtn`, `fsm`, `bvl`, `fvh`, `vbh`, and `asimut` have not yet been inventoried or ported in this worktree.
+`fks`, `rtd`, `scl`, `vpn`, `ctl`, `ctp`, `abt`, `rtn`, `fsm`, `bvl`, `fvh`, `vbh`, and `asimut` have not yet been inventoried or ported in this worktree.
