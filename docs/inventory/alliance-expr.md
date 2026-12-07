@@ -93,12 +93,14 @@ deprecation marker was audited.
 
 | Declaration family | Status | Rust representation / semantic note |
 | --- | --- | --- |
-| `BDD_OPER_RESTRICT` through `BDD_OPER_REL_PROD`, `BDD_OPER_MASK` | partial | `Operation` represents all eleven exact operation codes and `MASK` reproduces the upstream mask literal; the upstream mask excludes the relational-product bit and is preserved as written. |
-| `BDD_INDEX_ZERO`, `BDD_INDEX_ONE`, `BDD_INDEX_MIN`, `BDD_MAX_INDEX` | partial | `Index` is an owned `u16` newtype with the sentinel constants and terminal check. |
-| `BDD_MAX_SHORT`, `BDD_MAX_VAR`, `BDD_MIN_VAR`, `BDD_MAX_REF` | partial | Rust constants represent the header's 16-bit maxima and reserved variable sentinel. |
+| `BDD_OPER_RESTRICT` through `BDD_OPER_REL_PROD`, `BDD_OPER_MASK` | implemented | `Operation` represents all eleven exact operation codes and `MASK` reproduces the upstream mask literal; the upstream mask excludes the relational-product bit and is preserved as written. |
+| `bddindex`, `BDD_INDEX_ZERO`, `BDD_INDEX_ONE`, `BDD_INDEX_MIN`, `BDD_MAX_INDEX` | implemented | `Index` is an owned `u16` newtype with the sentinel constants and terminal check. |
+| `bddref`, `bddmark`, `bddflag`, `bddvar`, `bddshort`, `BDD_MAX_SHORT`, `BDD_MAX_VAR`, `BDD_MIN_VAR`, `BDD_MAX_REF` | implemented | Rust scalar aliases and constants preserve the header's 8-/16-bit widths and reserved variable sentinel. |
+| `BDD_FLAG_NUM_MASK`, `BDD_MAX_FLAG`, `BDD_FUNC_RESET_HASH_OPER` | implemented | Numeric flag mask, maximum flag, and callback reset code are represented by typed scalar constants. |
+| `BDD_HASH_NODE_EMPTY`, `BDD_HASH_NODE_DELETED` | implemented | `HashNodeSentinel` maps the reserved null/one pointer values to typed tags without exposing raw pointers. |
 | `BDD_SUPPORT_CHAIN`, `BDD_SUPPORT_PTYPE`, `BDD_IN_MODE_FIRST` through `BDD_IN_MODE_IMPOSE`, `BDD_AUX_MODE_SINGLE`, `BDD_AUX_MODE_GLOBAL` | implemented | Typed `SupportType`, `InputMode`, and `AuxiliaryMode` values map the header codes and return `None` for unsupported codes. |
 | `BDD_SYSTEM_REORDER_ON_MASK` through `BDD_SYSTEM_NO_WARNING_MASK` | implemented | `SystemFlag::mask` returns the corresponding independent bit values; mutable C system globals are not reproduced. |
-| BDD structs, aliases, node flags, hash-node sentinels, `BDD_FUNC_RESET_HASH_OPER`, and system macros | not implemented | Pointer-linked graph storage, callback data, and C macro state remain unported. |
+| BDD structs, allocation info, node flags, and system macros | not implemented | Pointer-linked graph storage, callback data, and C macro state remain unported. |
 | `bddenv`, all `allocbdd*`, `resizebdd*`, and `freebdd*` functions, `viewbddallocinfo` | not implemented | Global initialization, raw allocation, and manual deallocation remain unported. |
 | Circuit and system APIs (`createbddcircuit` through `optimizebddcircuit`; `createbddsystem` through `viewbddsysteminfo`) | not implemented | Circuit construction, named I/O, variable/node creation, ABL conversions, statistics, and system lifecycle remain unported. |
 | Block, user-function, variable, auxiliary-variable, node, list, reference, association, mark, flag, and check APIs | not implemented | Mutable BDD ownership, reference management, association lifecycle, and diagnostic checks remain unported. |

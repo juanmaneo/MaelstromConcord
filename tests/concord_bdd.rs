@@ -1,6 +1,7 @@
 use maelstrom_concord::concord::bdd::{
-    AuxiliaryMode, Index, InputMode, MAX_REFERENCE, MAX_SHORT, MAX_VARIABLE, MIN_VARIABLE,
-    Operation, SupportType, SystemFlag,
+    AuxiliaryMode, FLAG_NUMBER_MASK, Flag, HashNodeSentinel, Index, InputMode, MAX_FLAG,
+    MAX_REFERENCE, MAX_SHORT, MAX_VARIABLE, MIN_VARIABLE, Mark, Operation, RESET_HASH_OPERATION,
+    Reference, Short, SupportType, SystemFlag, Variable,
 };
 
 #[test]
@@ -44,6 +45,34 @@ fn bdd_index_sentinels_and_integer_limits_match_header_types() {
     assert_eq!(MIN_VARIABLE, u16::MAX);
     assert_eq!(MAX_REFERENCE, u16::MAX);
     assert_eq!(MAX_SHORT, u16::MAX);
+}
+
+#[test]
+fn scalar_types_and_remaining_header_constants_match_alliance() {
+    assert_eq!(std::mem::size_of::<Reference>(), std::mem::size_of::<u16>());
+    assert_eq!(std::mem::size_of::<Mark>(), std::mem::size_of::<u8>());
+    assert_eq!(std::mem::size_of::<Flag>(), std::mem::size_of::<u8>());
+    assert_eq!(std::mem::size_of::<Variable>(), std::mem::size_of::<u16>());
+    assert_eq!(std::mem::size_of::<Short>(), std::mem::size_of::<u16>());
+
+    let reference: Reference = u16::MAX;
+    let mark: Mark = u8::MAX;
+    let flag: Flag = FLAG_NUMBER_MASK;
+    let variable: Variable = MAX_VARIABLE;
+    let short: Short = MAX_SHORT;
+    assert_eq!(reference, u16::MAX);
+    assert_eq!(mark, u8::MAX);
+    assert_eq!(flag, 1);
+    assert_eq!(variable, 65_533);
+    assert_eq!(short, u16::MAX);
+    assert_eq!(MAX_FLAG, u8::MAX);
+    assert_eq!(RESET_HASH_OPERATION, 0);
+
+    for (sentinel, code) in [(HashNodeSentinel::Empty, 0), (HashNodeSentinel::Deleted, 1)] {
+        assert_eq!(sentinel.code(), code);
+        assert_eq!(HashNodeSentinel::from_code(code), Some(sentinel));
+    }
+    assert_eq!(HashNodeSentinel::from_code(2), None);
 }
 
 #[test]

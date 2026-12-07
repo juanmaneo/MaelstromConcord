@@ -141,6 +141,72 @@ impl Index {
     }
 }
 
+/// The width-compatible Alliance `bddref` scalar type.
+pub type Reference = u16;
+/// The width-compatible Alliance `bddmark` scalar type.
+pub type Mark = u8;
+/// The width-compatible Alliance `bddflag` scalar type.
+pub type Flag = u8;
+/// The width-compatible Alliance `bddvar` scalar type.
+pub type Variable = u16;
+/// The width-compatible Alliance `bddshort` scalar type.
+pub type Short = u16;
+
+/// A reserved BDD hash-node pointer value represented without exposing a raw pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HashNodeSentinel {
+    /// The empty hash-table slot, represented upstream by a null pointer.
+    Empty,
+    /// A deleted hash-table slot, represented upstream by pointer value one.
+    Deleted,
+}
+
+impl HashNodeSentinel {
+    /// Returns the reserved numeric value used by Alliance for this sentinel.
+    ///
+    /// # Errors
+    ///
+    /// This conversion is infallible.
+    pub const fn code(self) -> usize {
+        match self {
+            Self::Empty => 0,
+            Self::Deleted => 1,
+        }
+    }
+
+    /// Converts a reserved Alliance sentinel value into its typed representation.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` for any value other than the two reserved sentinels.
+    pub const fn from_code(code: usize) -> Option<Self> {
+        match code {
+            0 => Some(Self::Empty),
+            1 => Some(Self::Deleted),
+            _ => None,
+        }
+    }
+}
+
+/// The mask for the numeric bit in a BDD node flag.
+///
+/// # Errors
+///
+/// Reading this constant is infallible.
+pub const FLAG_NUMBER_MASK: Flag = 0x01;
+/// The maximum value representable by an Alliance BDD flag.
+///
+/// # Errors
+///
+/// Reading this constant is infallible.
+pub const MAX_FLAG: Flag = u8::MAX;
+/// Alliance's callback code for resetting the operation hash table.
+///
+/// # Errors
+///
+/// Reading this constant is infallible.
+pub const RESET_HASH_OPERATION: i64 = 0;
+
 /// The largest variable identifier supported by the BDD package.
 ///
 /// # Errors
