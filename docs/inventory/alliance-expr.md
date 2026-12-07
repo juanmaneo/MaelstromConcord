@@ -120,10 +120,20 @@ header; deprecation status is audited as none marked.
 | `beh_namelist`, `beh_unamlist` | implemented | `terminal_names` preserves traversal order and duplicates; `unique_terminal_names` deduplicates by string value while retaining first occurrence. Both omit `'0'`, `'1'`, and `'d'`; STABLE emits `name'delayed` before `name`. Malformed STABLE shapes return a typed error instead of relying on invalid C chain layout. |
 | `beh_chkbefig`, `beh_debug`, `beh_makbdd`, `beh_makgex`, `beh_makquad`, `beh_makderiv`, `beh_makvarlist`, `beh_freabl`, `beh_depend`, `beh_gettimeunit`, `beh_dly2sta`, `beh_sta2dly`, `beh_indexbdd` | not implemented | Figure validation, debugging, BDD/expression conversion, dependency and delay mutation, and figure-bound time-unit queries need behavioral-figure and subsystem types not yet represented. |
 
+## ABV declaration status
+
+Source boundary: Alliance v5.1.1 `alliance/src/abv/src/abv.h:52-61`. The public header has no
+deprecation markers; deprecation status is audited as none marked.
+
+| Declaration family | Status | Rust representation / semantic note |
+| --- | --- | --- |
+| `ABV_TRACE_MASK`, `ABV_KEEP_AUX_MASK`, `ABV_SYNTH_MASK` | implemented | Typed `VhdlFlags` constants preserve the three independent option bits. |
+| `vhdlloadbefig`, `vhdlsavebefig` | not implemented | VHDL file parsing/serialization and behavioral-figure mutation require figure ownership and parser/writer support not yet represented. |
+
 ## Other assigned packages
 
-No declarations from `abv` or `btr` have been audited yet; their status remains pending and will be
-recorded here as those packages are ported.
+No declarations from `btr` have been audited yet; its status remains pending and will be recorded
+here as that package is ported.
 
 ## VEX declaration status (audited family)
 
