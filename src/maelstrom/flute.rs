@@ -22,6 +22,7 @@ pub mod neighbors;
 pub mod wl;
 
 mod high_degree_mr;
+mod high_degree_mr_iter;
 mod ld;
 mod md;
 mod merge;

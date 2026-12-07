@@ -206,6 +206,111 @@ fn high_degree_mr_trees_match_oracle() {
 }
 
 #[test]
+fn iterative_high_degree_mr_trees_match_oracle_at_accuracy_seven() {
+    let nets = parse_trees(include_str!("fixtures/flute/oracle_tree_hd_mr_acc7.txt"));
+    assert_eq!(nets.len(), 20);
+    assert!(
+        nets.iter()
+            .all(|net| net.accuracy == 7 && net.input_degree >= 28)
+    );
+
+    for net in nets {
+        let flute = Flute::embedded(Options {
+            accuracy: net.accuracy,
+            local_refinement: false,
+            remove_duplicate_pin: false,
+        })
+        .unwrap();
+        let tree = flute
+            .tree(&net.pins)
+            .unwrap_or_else(|error| panic!("net {}: {error}", net.index));
+        assert_eq!(tree, net.oracle, "net {} (acc={})", net.index, net.accuracy);
+        assert_eq!(
+            tree.wirelength(),
+            net.oracle_wirelength,
+            "net {}",
+            net.index
+        );
+    }
+}
+
+#[test]
+fn iterative_high_degree_mr_matches_oracle_at_accuracy_eight_and_nine() {
+    for (text, accuracy, count) in [
+        (
+            include_str!("fixtures/flute/oracle_tree_hd_mr_acc8.txt"),
+            8,
+            16,
+        ),
+        (
+            include_str!("fixtures/flute/oracle_tree_hd_mr_acc9.txt"),
+            9,
+            16,
+        ),
+    ] {
+        let nets = parse_trees(text);
+        assert_eq!(nets.len(), count);
+        assert!(nets.iter().all(|net| {
+            net.accuracy == accuracy
+                && net.input_degree > (25 + 120 / accuracy.pow(2)) as usize
+                && net.input_degree <= (75 + 5 * accuracy) as usize
+        }));
+
+        for net in nets {
+            let flute = Flute::embedded(Options {
+                accuracy: net.accuracy,
+                local_refinement: false,
+                remove_duplicate_pin: false,
+            })
+            .unwrap();
+            let tree = flute
+                .tree(&net.pins)
+                .unwrap_or_else(|error| panic!("net {}: {error}", net.index));
+            assert_eq!(tree, net.oracle, "net {} (acc={})", net.index, net.accuracy);
+            assert_eq!(
+                tree.wirelength(),
+                net.oracle_wirelength,
+                "net {}",
+                net.index
+            );
+        }
+    }
+}
+
+#[test]
+fn iterative_high_degree_mr_matches_oracle_at_d2_boundaries() {
+    let nets = parse_trees(include_str!(
+        "fixtures/flute/oracle_tree_hd_mr_d2_boundary.txt"
+    ));
+    assert_eq!(nets.len(), 3);
+    assert_eq!(
+        nets.iter()
+            .map(|net| (net.accuracy, net.input_degree))
+            .collect::<Vec<_>>(),
+        [(7, 110), (8, 115), (9, 120)]
+    );
+
+    for net in nets {
+        let flute = Flute::embedded(Options {
+            accuracy: net.accuracy,
+            local_refinement: false,
+            remove_duplicate_pin: false,
+        })
+        .unwrap();
+        let tree = flute
+            .tree(&net.pins)
+            .unwrap_or_else(|error| panic!("net {}: {error}", net.index));
+        assert_eq!(tree, net.oracle, "net {} (acc={})", net.index, net.accuracy);
+        assert_eq!(
+            tree.wirelength(),
+            net.oracle_wirelength,
+            "net {}",
+            net.index
+        );
+    }
+}
+
+#[test]
 fn high_degree_mr_duplicate_trees_match_oracle() {
     let nets = parse_trees(include_str!(
         "fixtures/flute/oracle_tree_hd_mr_duplicates.txt"

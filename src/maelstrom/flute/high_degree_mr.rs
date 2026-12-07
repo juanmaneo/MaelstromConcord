@@ -1,10 +1,11 @@
-//! One-round high-degree FLUTE search (`flutes_HD` / `flute_mr`) for
-//! `d <= D2(6)`. The MST partition and window merge follow
+//! Iterative high-degree FLUTE search (`flutes_HD` / `flute_mr`) within the
+//! upstream `D2` degree bound. The MST partition and window merge follow
 //! `flute/src/3.1/flute_mst.cpp`; all work state is owned by this call.
 
 use crate::maelstrom::Unit;
 use crate::maelstrom::point::Point;
 
+use super::high_degree_mr_iter::{mst_from_heap, update_dist2};
 use super::mst2::mst2;
 use super::{Branch, Flute, MAXD, Tree};
 
@@ -12,10 +13,7 @@ const TAU_BASE: f64 = 8.0;
 const TAU_PER_ACCURACY: f64 = 1.3;
 
 impl Flute<'_> {
-    /// First high-degree FLUTE slice: build an RMST, partition it once, and
-    /// merge the recursively solved subtrees (`flutes_HD` -> `flute_mr`).
-    /// The caller dispatches here only for degrees above the medium limit and
-    /// accuracy at most six.
+    /// High-degree FLUTE search (`flutes_HD` -> `flute_mr`).
     pub(super) fn flutes_hd_mr(
         &self,
         d: usize,
@@ -25,10 +23,86 @@ impl Flute<'_> {
         acc: i32,
     ) -> Tree {
         assert!((2..=MAXD).contains(&d));
-        assert!((1..=6).contains(&acc));
+        assert!(acc >= 1);
 
+        let first_round = if acc <= 6 { 0 } else { acc - 6 };
+        let subtree_accuracy = if acc <= 6 {
+            acc
+        } else {
+            6 + ((acc - 5) / 4) * 2
+        };
+        let early_quit_criteria = (3 * first_round + 2) / 4;
         let points: Vec<Point> = (0..d).map(|i| Point::new(xs[s[i]], ys[i])).collect();
-        let (edges, mut tree_id) = build_rmst(&points);
+        let (mut edges, mut tree_id) = build_rmst(&points);
+        let mut distances = vec![vec![0 as Unit; d]; d];
+        let mut neighbors = vec![Vec::<usize>::new(); d];
+        let mut seed = (edges[0], edges[1]);
+        let mut best: Option<Tree> = None;
+        let mut best_round = 0;
+
+        for round in (0..=first_round).rev() {
+            if round != first_round {
+                edges = mst_from_heap(d, &distances, seed, &neighbors);
+
+                tree_id.fill(1);
+            }
+
+            let mut longest = 0;
+            if round != 0 {
+                for links in &mut neighbors {
+                    links.clear();
+                }
+                for &[a, b] in edges.as_chunks::<2>().0 {
+                    neighbors[a].push(b);
+                    neighbors[b].push(a);
+                    let length = (xs[s[a]] - xs[s[b]]).abs() + (ys[a] - ys[b]).abs();
+                    distances[a][b] = length;
+                    distances[b][a] = length;
+                    longest = longest.max(length);
+                }
+            }
+
+            let tree = self.flutes_hd_mr_round(
+                d,
+                xs,
+                ys,
+                s,
+                subtree_accuracy,
+                edges.clone(),
+                tree_id.clone(),
+            );
+
+            match &best {
+                Some(current) if current.length < tree.length => {
+                    if best_round - round >= early_quit_criteria {
+                        break;
+                    }
+                }
+                Some(current) if current.length == tree.length => best_round = round,
+                _ => {
+                    best = Some(tree.clone());
+                    best_round = round;
+                }
+            }
+
+            if round > 0 {
+                update_dist2(&tree, &mut distances, longest, &mut seed, &mut neighbors);
+            }
+        }
+        best.expect("the first MR round always produces a tree")
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn flutes_hd_mr_round(
+        &self,
+        d: usize,
+        xs: &[Unit],
+        ys: &[Unit],
+        s: &[usize],
+        acc: i32,
+        edges: Vec<usize>,
+        mut tree_id: Vec<usize>,
+    ) -> Tree {
         let mut is_super_root = vec![false; d];
         let mut tree_size = vec![1usize; d];
         let mut subroot = vec![edges[0]];
