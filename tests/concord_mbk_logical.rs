@@ -4,6 +4,72 @@ use maelstrom_concord::concord::mbk::logical::{
 };
 
 #[test]
+fn logical_database_default_and_error_display_are_complete() {
+    let mut database = LogicalDatabase::default();
+    assert!(database.create_figure("default").is_ok());
+
+    let errors = [
+        (LogicalError::EmptyName, "logical MBK names cannot be empty"),
+        (
+            LogicalError::DuplicateFigure,
+            "logical figure name already exists",
+        ),
+        (
+            LogicalError::DuplicateSignalIndex,
+            "logical signal index already exists",
+        ),
+        (
+            LogicalError::InvalidSignalIndex,
+            "logical signal index must be positive",
+        ),
+        (
+            LogicalError::DuplicateConnector,
+            "logical connector name already exists",
+        ),
+        (
+            LogicalError::DuplicateInstance,
+            "logical instance name already exists",
+        ),
+        (
+            LogicalError::RecursiveInstance,
+            "a logical figure cannot instantiate itself",
+        ),
+        (
+            LogicalError::ConnectorCountMismatch,
+            "instance mapping count differs from model connector count",
+        ),
+        (
+            LogicalError::InvalidFigure,
+            "logical figure handle is foreign or stale",
+        ),
+        (
+            LogicalError::InvalidSignal,
+            "logical signal handle is foreign or stale",
+        ),
+        (
+            LogicalError::InvalidConnector,
+            "logical connector handle is foreign or stale",
+        ),
+        (
+            LogicalError::InvalidInstance,
+            "logical instance handle is foreign or stale",
+        ),
+        (
+            LogicalError::InvalidSignalType,
+            "logical signal type is unsupported",
+        ),
+        (
+            LogicalError::InvalidDirection,
+            "logical connector direction is unsupported",
+        ),
+    ];
+    for (error, message) in errors {
+        assert_eq!(error.to_string(), message);
+        let _: &dyn std::error::Error = &error;
+    }
+}
+
+#[test]
 fn logical_enum_codes_match_alliance_headers() {
     let signal_types = [
         (LogicalSignalType::Internal, 'I'),
