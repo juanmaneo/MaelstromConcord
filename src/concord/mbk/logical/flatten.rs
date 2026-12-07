@@ -51,14 +51,24 @@ struct ModelSnapshot {
 }
 
 impl LogicalFigure {
-    fn next_flattenable(&self, keep_models: &[&str]) -> Option<(usize, String)> {
+    fn next_flattenable(&self, keep_models: &[&str]) -> Option<(usize, LogicalInstance)> {
         live_items(&self.instances)
             .find(|(_, instance)| {
                 !keep_models
                     .iter()
                     .any(|name| name.eq_ignore_ascii_case(&instance.model_name))
             })
-            .map(|(slot, instance)| (slot, instance.name.clone()))
+            .map(|(slot, instance)| (slot, instance.clone()))
+    }
+
+    // `key` is the lowercase instance name; a single lookup keeps the error path reachable.
+    fn live_instance(&self, key: &str) -> Option<(usize, LogicalInstance)> {
+        self.instance_names.get(key).copied().and_then(|slot| {
+            self.instances
+                .get(slot)
+                .and_then(Option::as_ref)
+                .map(|instance| (slot, instance.clone()))
+        })
     }
 }
 
@@ -84,15 +94,9 @@ impl LogicalDatabase {
         instance_name: &str,
         concat: bool,
     ) -> Result<(), LogicalError> {
-        let figure = self.get_figure(figure_id)?;
-        let slot = figure
-            .instance_names
-            .get(&instance_name.to_ascii_lowercase())
-            .copied()
-            .ok_or(LogicalError::InvalidInstance)?;
-        let instance = live_items(&figure.instances)
-            .find(|(candidate, _)| *candidate == slot)
-            .map(|(_, instance)| instance.clone())
+        let (slot, instance) = self
+            .get_figure(figure_id)?
+            .live_instance(&instance_name.to_ascii_lowercase())
             .ok_or(LogicalError::InvalidInstance)?;
         self.flatten_selected(figure_id, slot, instance, concat)
     }
@@ -128,29 +132,37 @@ impl LogicalDatabase {
         keep_models: &[&str],
     ) -> Result<(), LogicalError> {
         loop {
-            let figure = self.get_figure(figure_id)?;
-            let Some((slot, _)) = figure.next_flattenable(keep_models) else {
-                break;
+            let figure = self.get_figure_mut(figure_id)?;
+            let Some((slot, instance)) = figure.next_flattenable(keep_models) else {
+                figure.model_names.clear();
+                for (_, retained_instance) in live_items(&figure.instances) {
+                    if !figure.model_names.contains(&retained_instance.model_name) {
+                        figure
+                            .model_names
+                            .insert(0, retained_instance.model_name.clone());
+                    }
+                }
+                return Ok(());
             };
-            let instance = live_items(&figure.instances)
-                .find(|(candidate, _)| *candidate == slot)
-                .map(|(_, value)| value.clone())
-                .ok_or(LogicalError::InvalidInstance)?;
             self.flatten_selected(figure_id, slot, instance, concat)?;
         }
-        let figure_mut = self.get_figure_mut(figure_id)?;
-        figure_mut.model_names.clear();
-        for (_, retained_instance) in live_items(&figure_mut.instances) {
-            if !figure_mut
-                .model_names
-                .contains(&retained_instance.model_name)
-            {
-                figure_mut
-                    .model_names
-                    .insert(0, retained_instance.model_name.clone());
+    }
+
+    // Parent and model are fetched together so no lookup can fail after the first one succeeded.
+    fn figure_pair_mut(
+        &mut self,
+        parent_id: LogicalFigureId,
+        model_id: LogicalFigureId,
+    ) -> Result<(&mut LogicalFigure, &LogicalFigure), LogicalError> {
+        match self
+            .figures
+            .get_disjoint_mut([parent_id.index, model_id.index])
+        {
+            Ok([Some(parent), Some(model)]) if parent.id == parent_id && model.id == model_id => {
+                Ok((parent, model))
             }
+            _ => Err(LogicalError::InvalidFigure),
         }
-        Ok(())
     }
 
     fn flatten_selected(
@@ -160,12 +172,12 @@ impl LogicalDatabase {
         mut instance: LogicalInstance,
         concat: bool,
     ) -> Result<(), LogicalError> {
-        let parent_view = self.get_figure(figure_id)?;
-        let parent_terminals = snapshot_parent_terminals(parent_view, &instance.terminals)?;
-        let model = self.get_figure(instance.model)?;
-        if model.id == figure_id {
+        if instance.model == figure_id {
             return Err(LogicalError::RecursiveInstance);
         }
+        let separator = self.separator;
+        let (parent_mut, model) = self.figure_pair_mut(figure_id, instance.model)?;
+        let parent_terminals = snapshot_parent_terminals(parent_mut, &instance.terminals)?;
         let snapshot = ModelSnapshot {
             id: model.id,
 
@@ -208,7 +220,7 @@ impl LogicalDatabase {
         if !concat {
             for child in &snapshot.instances {
                 if child.name != "*"
-                    && live_items(&parent_view.instances).any(|(slot, existing)| {
+                    && live_items(&parent_mut.instances).any(|(slot, existing)| {
                         slot != instance_slot && existing.name == child.name
                     })
                 {
@@ -216,8 +228,6 @@ impl LogicalDatabase {
                 }
             }
         }
-        let separator = self.separator;
-        let parent_mut = self.get_figure_mut(figure_id)?;
         let mut signal_mappings: Vec<SignalMappings> = Vec::with_capacity(snapshot.signals.len());
         let mut next_signal_index = parent_mut
             .signals
@@ -353,14 +363,14 @@ fn snapshot_parent_terminals(
         .iter()
         .map(|terminal| {
             let signal_id = terminal.signal;
-            if signal_id.database != figure.id.database || signal_id.figure_index != figure.id.index
-            {
-                return Err(LogicalError::InvalidSignal);
-            }
             let signal = figure
                 .signals
                 .get(signal_id.index)
                 .and_then(Option::as_ref)
+                .filter(|_| {
+                    signal_id.database == figure.id.database
+                        && signal_id.figure_index == figure.id.index
+                })
                 .ok_or(LogicalError::InvalidSignal)?;
             Ok(ParentTerminalSnapshot {
                 connector_name: terminal.connector_name.clone(),
@@ -545,17 +555,17 @@ fn replace_signal(figure: &mut LogicalFigure, old: LogicalSignalId, new: Logical
     }
 }
 
+// Callers pass a slot they just validated as live, so the removal needs no fallible branch.
 fn remove_signal(figure: &mut LogicalFigure, slot: usize) {
-    if let Some(signal) = figure.signals.get_mut(slot).and_then(Option::take) {
-        figure.signal_indexes.remove(&signal.index);
-    }
+    figure
+        .signal_indexes
+        .retain(|_, candidate| *candidate != slot);
+    figure.signals.get_mut(slot).and_then(Option::take);
     figure.signal_order.retain(|candidate| *candidate != slot);
 }
 
 fn remove_instance(figure: &mut LogicalFigure, slot: usize, instance: &LogicalInstance) {
-    if let Some(instance_slot) = figure.instances.get_mut(slot) {
-        *instance_slot = None;
-    }
+    figure.instances.get_mut(slot).and_then(Option::take);
     let newest = figure.instances.iter().rposition(|candidate| {
         candidate
             .as_ref()
