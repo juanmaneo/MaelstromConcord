@@ -1412,10 +1412,10 @@ impl DataBase {
         cell.net_names.remove(&name);
         cell.net_aliases.retain(|_, alias_net| *alias_net != id);
         for component in components {
-            if component.database == self.id {
-                if let Some(component) = self.components.get_mut(component.index) {
-                    *component = None;
-                }
+            if component.database == self.id
+                && let Some(component) = self.components.get_mut(component.index)
+            {
+                *component = None;
             }
         }
         self.nets[id.index] = None;
@@ -1560,6 +1560,20 @@ impl DataBase {
             .basic_layer_names
             .get(name)
             .copied())
+    }
+
+    /// Returns this technology's basic layers in creation order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign.
+    pub fn get_basic_layers(
+        &self,
+        technology_id: TechnologyId,
+    ) -> Result<Vec<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.technology(technology_id)?.basic_layers.clone())
     }
 
     pub fn get_basic_layer_name(&self, id: BasicLayerId) -> Result<&str, DatabaseError> {
