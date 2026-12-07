@@ -59,11 +59,15 @@ header totals as well as the source-derived names.
 | `vpn` | `vpn.h` |
 
 **Port state:** every package namespace is scaffolded. Selected declaration-level Rust slices now
-exist in `abe`, `abl`, `abv`, `aut`, `bdd`, `bhl`, `btr`, `bvl`, `ctl`, `druc`, `elp`, `ftl`,
-`fsm`, `genpat`, `mbk`, `pat`, `rds`, `rtn`, `scl`, and `vex`; these remain partial ports rather than
-package-wide parity. `fks`, `ctp`, and `rtd` have per-package inventories documenting why their
-installed APIs remain unported. The other package namespaces currently record their exported header
-surface only. Per-slice details are tracked in
+exist in `abe`, `abl`, `abt`, `abv`, `aut`, `bdd`, `beh`, `bhl`, `btr`, `bvl`, `ctl`, `druc`, `elp`,
+`ftl`, `fsm`, `genpat`, `mbk`, `pat`, `rds`, `rtn`, `scl`, and `vex`; these remain partial ports rather
+than package-wide parity. BEH includes owned behavior records, list operations, attribute/VHDL helpers,
+diagnostics and CST sorted sets; ABT includes expression freeing, dependency collection and auxiliary
+removal, while BDD/GEX construction still needs circuit and node ownership. MBK now includes the owned
+logical netlist model, transistor/passive records, aliases, renaming, and flattening; RCN and file I/O
+remain unported. `fks`, `ctp`, and `rtd` have per-package inventories documenting why their installed
+APIs remain unported. The other package namespaces currently record their exported header surface only.
+Per-slice details are tracked in
 [`docs/inventory/`](inventory/). A header being installed does not establish that every contained
 declaration is non-deprecated. Deprecation status must be assessed per API from upstream
 source/documentation; an absent deprecation marker is not evidence that an API is current.
@@ -203,19 +207,28 @@ not a claim that each build profile includes them:
 | --- | --- | --- |
 | `Anabatic` | `anabatic/src/CMakeLists.txt:101` | missing |
 | `Bora` | `bora/src/CMakeLists.txt:111` | missing |
-| `Constant`, `CRL` | `crlcore/src/pyCRL/CMakeLists.txt:40-65, 103-117` | partial (CRL constant values) |
+| `Constant`, `CRL` | `crlcore/src/pyCRL/CMakeLists.txt:40-65, 103-117` | partial (registered constants and `CellGauge`, `RoutingLayerGauge`, and `RoutingGauge` APIs) |
 | `Etesian` | `etesian/src/CMakeLists.txt:38-70` | missing |
 | `Flute` | `flute/src/3.1/CMakeLists.txt:30-41` | missing |
 | `Foehn` | `foehn/src/CMakeLists.txt:18-54` | partial (DAG extension metadata) |
 | `Analog` | `hurricane/src/analog/CMakeLists.txt:170` | missing |
 | `Cfg`, `Hurricane3` | `hurricane/src/configuration/CMakeLists.txt:61-105` | missing |
-| `Hurricane` | `hurricane/src/isobar/CMakeLists.txt:11-88, 175-181` | partial (selected core types, BasicLayer enumeration, and metal-material predicate) |
+| `Hurricane` | `hurricane/src/isobar/CMakeLists.txt:11-88, 175-181` | partial (database, technology, BasicLayer metadata, components, segments, pads, plugs, and net queries) |
 | `Viewer` | `hurricane/src/viewer/CMakeLists.txt:160` | missing |
 | `Katana` | `katana/src/CMakeLists.txt:86-121` | missing |
 | `Seabreeze` | `Seabreeze/src/CMakeLists.txt:61` | missing |
 | `Tramontana` | `tramontana/src/CMakeLists.txt:66` | missing |
 | `Unicorn` | `unicorn/src/CMakeLists.txt:91` | missing |
 | Optional `coloquinte_pybind` | `coloquinte/CMakeLists.txt:6-8, 58-61` | missing |
+
+The Hurricane database slice now models database-scoped handles and selected `DataBase`, `Technology`,
+`BasicLayer`, `Component`, `Segment`, `Horizontal`, `Vertical`, `Pad`, `Plug`, and `Net` behavior. It
+still lacks Hook/Occurrence/Path and the complete Layer hierarchy; RoutingPad and Pin are not ported.
+The CRL gauge slice covers CellGauge, RoutingLayerGauge, RoutingGauge and their checked track arithmetic,
+while registries, JSON, Technology/via resolution and Python bindings remain unported. These ports have
+source-derived integration tests but no Oracle parity tests yet; per-declaration details are in
+[`docs/inventory/coriolis-hurricane.md`](inventory/coriolis-hurricane.md) and
+[`docs/inventory/coriolis-crl.md`](inventory/coriolis-crl.md).
 
 Header-install candidates are declared in component CMake files for Hurricane
 core/utilities/configuration/viewer/analog
