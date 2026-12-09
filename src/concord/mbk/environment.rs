@@ -1,6 +1,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::path::PathBuf;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 
 fn find_in_final_field(name: &[u8], needle: &[u8], separator: u8) -> Option<usize> {
     let name = name.split(|byte| *byte == 0).next().unwrap_or_default();
@@ -210,6 +211,55 @@ impl MbkLibrarySettings {
             catalog_name,
         }
     }
+
+    /// Finds an openable file using Alliance `filepath` search order.
+    ///
+    /// The working library is searched first, then each catalog library. In each directory,
+    /// the unfiltered filename is tried before the filtered-suffix filename. The latter is
+    /// considered only when both an input filter and filter suffix are configured. Unlike the
+    /// C function's shared mutable buffer, this returns an independently owned path.
+    #[must_use]
+    pub fn find_file_path(
+        &self,
+        name: &OsStr,
+        extension: Option<&OsStr>,
+        string_settings: &MbkStringSettings,
+    ) -> Option<PathBuf> {
+        let filtered_suffix = string_settings
+            .input_filter
+            .as_ref()
+            .and(string_settings.filter_suffix.as_deref());
+        std::iter::once(self.work_library.as_path())
+            .chain(self.catalog_libraries.iter().map(PathBuf::as_path))
+            .find_map(|directory| {
+                let plain_path = candidate_path(directory, name, extension, None);
+                if File::open(&plain_path).is_ok() {
+                    return Some(plain_path);
+                }
+                let suffix = filtered_suffix?;
+                let filtered_path = candidate_path(directory, name, extension, Some(suffix));
+                File::open(&filtered_path).ok().map(|_| filtered_path)
+            })
+    }
+}
+
+fn candidate_path(
+    directory: &Path,
+    name: &OsStr,
+    extension: Option<&OsStr>,
+    suffix: Option<&OsStr>,
+) -> PathBuf {
+    let mut path = OsString::from(directory.as_os_str());
+    path.push("/");
+    path.push(name);
+    if let Some(extension) = extension {
+        path.push(".");
+        path.push(extension);
+    }
+    if let Some(suffix) = suffix {
+        path.push(suffix);
+    }
+    PathBuf::from(path)
 }
 
 fn split_catalog_libraries(value: OsString) -> Vec<PathBuf> {
@@ -564,6 +614,7 @@ mod tests {
     use std::collections::HashMap;
     use std::ffi::{OsStr, OsString};
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn settings(values: &[(&str, &str)]) -> Result<MbkFormatSettings, MbkFormatError> {
         let values = values
@@ -595,6 +646,31 @@ mod tests {
             .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
             .collect::<HashMap<_, _>>();
         MbkStringSettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    struct TemporaryDirectory(PathBuf);
+
+    impl TemporaryDirectory {
+        fn new() -> Self {
+            static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(1);
+            let path = std::env::temp_dir().join(format!(
+                "maelstrom-concord-mbk-{}-{}",
+                std::process::id(),
+                NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir(&path).expect("create unique temporary directory");
+            Self(path)
+        }
+
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TemporaryDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
@@ -710,6 +786,123 @@ mod tests {
             [PathBuf::from("/read/first"), PathBuf::from("/read/second")]
         );
         assert_eq!(configured.catalog_name, OsString::from("CELLS"));
+    }
+
+    #[test]
+    fn filepath_searches_work_library_then_catalog_libraries_in_order() {
+        use std::ffi::OsStr;
+
+        let temporary = TemporaryDirectory::new();
+        let work = temporary.path().join("work");
+        let first_catalog = temporary.path().join("catalog-first");
+        let second_catalog = temporary.path().join("catalog-second");
+        std::fs::create_dir(&work).expect("create work library");
+        std::fs::create_dir(&first_catalog).expect("create first catalog library");
+        std::fs::create_dir(&second_catalog).expect("create second catalog library");
+        let libraries = MbkLibrarySettings {
+            work_library: work.clone(),
+            catalog_libraries: vec![first_catalog.clone(), second_catalog.clone()],
+            catalog_name: OsString::from("CATAL"),
+        };
+        let filters = MbkStringSettings::default();
+        let work_file = work.join("top.vst");
+        let first_catalog_file = first_catalog.join("top.vst");
+        let second_catalog_file = second_catalog.join("top.vst");
+        std::fs::write(&first_catalog_file, b"first").expect("write first catalog file");
+        std::fs::write(&second_catalog_file, b"second").expect("write second catalog file");
+
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("top"), Some(OsStr::new("vst")), &filters),
+            Some(first_catalog_file.clone())
+        );
+        std::fs::remove_file(&first_catalog_file).expect("remove first catalog file");
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("top"), Some(OsStr::new("vst")), &filters),
+            Some(second_catalog_file)
+        );
+        std::fs::write(&work_file, b"work").expect("write working-library file");
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("top"), Some(OsStr::new("vst")), &filters),
+            Some(work_file)
+        );
+    }
+
+    #[test]
+    fn filepath_prefers_plain_files_and_searches_filtered_files_only_when_configured() {
+        use std::ffi::OsStr;
+
+        let temporary = TemporaryDirectory::new();
+        let libraries = MbkLibrarySettings {
+            work_library: temporary.path().to_owned(),
+            catalog_libraries: Vec::new(),
+            catalog_name: OsString::from("CATAL"),
+        };
+        let filtered_file = temporary.path().join("top.vst.gz");
+        std::fs::write(&filtered_file, b"filtered").expect("write filtered file");
+        let suffix_only = string_settings(&[("MBK_FILTER_SFX", ".gz")]);
+
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("top"), Some(OsStr::new("vst")), &suffix_only),
+            None
+        );
+        let configured =
+            string_settings(&[("MBK_IN_FILTER", "gzip -dc"), ("MBK_FILTER_SFX", ".gz")]);
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("top"), Some(OsStr::new("vst")), &configured),
+            Some(filtered_file.clone())
+        );
+        let catalog = temporary.path().join("catalog");
+        std::fs::create_dir(&catalog).expect("create catalog library");
+        let catalog_plain_file = catalog.join("top.vst");
+        std::fs::write(&catalog_plain_file, b"catalog").expect("write catalog file");
+        let libraries_with_catalog = MbkLibrarySettings {
+            catalog_libraries: vec![catalog],
+            ..libraries.clone()
+        };
+        assert_eq!(
+            libraries_with_catalog.find_file_path(
+                OsStr::new("top"),
+                Some(OsStr::new("vst")),
+                &configured
+            ),
+            Some(filtered_file.clone())
+        );
+        let plain_file = temporary.path().join("top.vst");
+        std::fs::write(&plain_file, b"plain").expect("write plain file");
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("top"), Some(OsStr::new("vst")), &configured),
+            Some(plain_file)
+        );
+
+        let extensionless_file = temporary.path().join("raw.gz");
+        std::fs::write(&extensionless_file, b"filtered").expect("write extensionless file");
+        assert_eq!(
+            libraries.find_file_path(OsStr::new("raw"), None, &configured),
+            Some(extensionless_file)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn filepath_preserves_non_unicode_filename_bytes() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStringExt;
+
+        let temporary = TemporaryDirectory::new();
+        let libraries = MbkLibrarySettings {
+            work_library: temporary.path().to_owned(),
+            catalog_libraries: Vec::new(),
+            catalog_name: OsString::from("CATAL"),
+        };
+        let name = OsString::from_vec(vec![b'c', b'e', b'l', b'l', 0xff]);
+        let path = temporary.path().join(&name);
+        std::fs::write(&path, b"contents").expect("write non-Unicode filename");
+
+        assert_eq!(
+            libraries.find_file_path(&name, None, &MbkStringSettings::default()),
+            Some(path)
+        );
+        assert!(OsStr::new(&name).as_encoded_bytes().contains(&0xff));
     }
 
     #[test]
