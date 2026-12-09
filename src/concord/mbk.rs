@@ -8,6 +8,9 @@ pub mod logical;
 /// MBK name allocation and vector-name utilities.
 pub mod util;
 
+/// Safe Rust equivalents for Alliance chain and typed-chain lists.
+pub mod list;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
