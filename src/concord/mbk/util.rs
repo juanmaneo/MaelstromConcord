@@ -51,6 +51,20 @@ pub fn namealloc(name: &str) -> InternedName {
     with_canonical(name, intern_name)
 }
 
+/// Looks up a canonical name in Alliance's process-wide pool without interning it.
+///
+/// Short names use stack-only ASCII lowercasing, and a miss does not initialize the pool.
+#[must_use]
+pub fn namefind(name: &str) -> Option<InternedName> {
+    with_canonical(name, |canonical| {
+        let names = INTERNED_NAMES.get()?;
+        let names = names
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        names.get(canonical).cloned()
+    })
+}
+
 /// Stores canonical MBK names for a Concord context, sharing their process-wide allocations.
 #[derive(Debug, Default)]
 pub struct NameTable {
@@ -130,6 +144,12 @@ pub fn concat_name(
     names.intern(&format!("{first}{separator}{second}"))
 }
 
+/// Creates an Alliance `nameindex` value using an explicit separator.
+#[must_use]
+pub fn name_index(name: &str, index: i64, separator: char) -> InternedName {
+    namealloc(&format!("{name}{separator}{index}"))
+}
+
 /// Creates and interns an MBK vector name in the form `radical index`.
 #[must_use]
 pub fn vectorize(names: &mut NameTable, radical: &str, index: i64) -> InternedName {
@@ -203,5 +223,31 @@ pub fn natural_cmp(left: &str, right: &str) -> Ordering {
         Ordering::Equal if left.len() != right.len() => left.len().cmp(&right.len()),
         Ordering::Equal => left.cmp(right),
         ordering => ordering,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InternedName, name_index, namealloc, namefind};
+    use std::sync::Arc;
+
+    #[test]
+    fn namefind_looks_up_without_allocating_a_miss_and_returns_shared_names() {
+        let name = "ConcordNameFindRegression_47c51a";
+        assert!(namefind(name).is_none());
+
+        let allocated = namealloc(name);
+        let found = namefind(name).expect("namealloc should intern the canonical spelling");
+        assert_eq!(&*found, "concordnamefindregression_47c51a");
+        assert!(Arc::ptr_eq(&allocated, &found));
+    }
+
+    #[test]
+    fn name_index_uses_explicit_separator_and_process_interning() {
+        let indexed: InternedName = name_index("Top/Cell", -9, '/');
+        let repeated = namealloc("TOP/CELL/-9");
+
+        assert_eq!(&*indexed, "top/cell/-9");
+        assert!(Arc::ptr_eq(&indexed, &repeated));
     }
 }
