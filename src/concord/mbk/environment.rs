@@ -204,6 +204,65 @@ fn split_catalog_libraries(value: OsString) -> Vec<PathBuf> {
     paths
 }
 
+/// Power, clock, separator, and file-filter settings read by Alliance `mbkenv`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MbkStringSettings {
+    /// User-defined high-power signal name (`MBK_VDD`, default `vdd`).
+    pub vdd_name: OsString,
+    /// User-defined ground signal name (`MBK_VSS`, default `vss`).
+    pub vss_name: OsString,
+    /// User-defined clock signal name (`MBK_CK`, default `ck`).
+    pub clock_name: OsString,
+    /// First byte of `MBK_SEPAR` (default `.`; zero for an explicitly empty value).
+    pub separator: u8,
+    /// Optional command used to read filtered input files.
+    pub input_filter: Option<OsString>,
+    /// Optional command used to write filtered output files.
+    pub output_filter: Option<OsString>,
+    /// Optional suffix appended to filtered filenames.
+    pub filter_suffix: Option<OsString>,
+}
+
+impl Default for MbkStringSettings {
+    fn default() -> Self {
+        Self {
+            vdd_name: OsString::from("vdd"),
+            vss_name: OsString::from("vss"),
+            clock_name: OsString::from("ck"),
+            separator: b'.',
+            input_filter: None,
+            output_filter: None,
+            filter_suffix: None,
+        }
+    }
+}
+
+impl MbkStringSettings {
+    /// Reads the string settings from the process environment.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        Self::from_lookup(|name| std::env::var_os(name))
+    }
+
+    /// Builds string settings from an environment-variable lookup function.
+    #[must_use]
+    pub fn from_lookup(mut lookup: impl FnMut(&str) -> Option<OsString>) -> Self {
+        let defaults = Self::default();
+        let separator = lookup("MBK_SEPAR").map_or(defaults.separator, |value| {
+            value.as_encoded_bytes().first().copied().unwrap_or(0)
+        });
+        Self {
+            vdd_name: lookup("MBK_VDD").unwrap_or(defaults.vdd_name),
+            vss_name: lookup("MBK_VSS").unwrap_or(defaults.vss_name),
+            clock_name: lookup("MBK_CK").unwrap_or(defaults.clock_name),
+            separator,
+            input_filter: lookup("MBK_IN_FILTER"),
+            output_filter: lookup("MBK_OUT_FILTER"),
+            filter_suffix: lookup("MBK_FILTER_SFX"),
+        }
+    }
+}
+
 /// File-open tracing behavior selected by `MBK_TRACE_FILE`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MbkFileTraceMode {
@@ -445,7 +504,7 @@ fn read_physical_format(
 mod tests {
     use super::{
         LogicalFormat, MbkFileTraceMode, MbkFormatError, MbkFormatSettings, MbkLibrarySettings,
-        MbkRuntimeSettings, PhysicalFormat,
+        MbkRuntimeSettings, MbkStringSettings, PhysicalFormat,
     };
     use std::collections::HashMap;
     use std::ffi::OsString;
@@ -473,6 +532,55 @@ mod tests {
             .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
             .collect::<HashMap<_, _>>();
         MbkLibrarySettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    fn string_settings(values: &[(&str, &str)]) -> MbkStringSettings {
+        let values = values
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
+            .collect::<HashMap<_, _>>();
+        MbkStringSettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    #[test]
+    fn string_settings_match_alliance_defaults_and_environment_values() {
+        let defaults = MbkStringSettings::default();
+        assert_eq!(string_settings(&[]), defaults);
+        assert_eq!(defaults.vdd_name, OsString::from("vdd"));
+        assert_eq!(defaults.vss_name, OsString::from("vss"));
+        assert_eq!(defaults.clock_name, OsString::from("ck"));
+        assert_eq!(defaults.separator, b'.');
+        assert_eq!(defaults.input_filter, None);
+        assert_eq!(defaults.output_filter, None);
+        assert_eq!(defaults.filter_suffix, None);
+
+        let configured = string_settings(&[
+            ("MBK_VDD", "VDD_CORE"),
+            ("MBK_VSS", "GND"),
+            ("MBK_CK", "CLK"),
+            ("MBK_SEPAR", "::"),
+            ("MBK_IN_FILTER", "gzip -dc"),
+            ("MBK_OUT_FILTER", "gzip -c"),
+            ("MBK_FILTER_SFX", ".gz"),
+        ]);
+        assert_eq!(configured.vdd_name, OsString::from("VDD_CORE"));
+        assert_eq!(configured.vss_name, OsString::from("GND"));
+        assert_eq!(configured.clock_name, OsString::from("CLK"));
+        assert_eq!(configured.separator, b':');
+        assert_eq!(configured.input_filter, Some(OsString::from("gzip -dc")));
+        assert_eq!(configured.output_filter, Some(OsString::from("gzip -c")));
+        assert_eq!(configured.filter_suffix, Some(OsString::from(".gz")));
+    }
+
+    #[test]
+    fn string_settings_preserve_empty_filters_and_nul_separator() {
+        let configured =
+            string_settings(&[("MBK_VDD", ""), ("MBK_SEPAR", ""), ("MBK_IN_FILTER", "")]);
+        assert_eq!(configured.vdd_name, OsString::new());
+        assert_eq!(configured.separator, 0);
+        assert_eq!(configured.input_filter, Some(OsString::new()));
+        assert_eq!(configured.output_filter, None);
+        assert_eq!(configured.filter_suffix, None);
     }
 
     #[test]
