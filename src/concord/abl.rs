@@ -744,24 +744,24 @@ impl Expression {
                 operands: simplified_operands,
             }),
             Operator::Or | Operator::Nor => {
-                let (result, collapsed) = Self::fold_or(&simplified_operands);
-                Ok(if *operator == Operator::Nor && collapsed {
+                let (result, _) = Self::fold_or(&simplified_operands);
+                Ok(if *operator == Operator::Nor {
                     Self::optimized_not(result)
                 } else {
                     result
                 })
             }
             Operator::And | Operator::Nand => {
-                let (result, collapsed) = Self::fold_and(&simplified_operands);
-                Ok(if *operator == Operator::Nand && collapsed {
+                let (result, _) = Self::fold_and(&simplified_operands);
+                Ok(if *operator == Operator::Nand {
                     Self::optimized_not(result)
                 } else {
                     result
                 })
             }
             Operator::Xor | Operator::Nxor => {
-                let (result, collapsed) = Self::fold_xor(&simplified_operands);
-                Ok(if *operator == Operator::Nxor && collapsed {
+                let (result, _) = Self::fold_xor(&simplified_operands);
+                Ok(if *operator == Operator::Nxor {
                     Self::optimized_not(result)
                 } else {
                     result

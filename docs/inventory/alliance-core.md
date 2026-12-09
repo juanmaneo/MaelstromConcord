@@ -36,7 +36,7 @@ Upstream: Alliance v5.1.1 `alliance/src/mbk/src/`. No deprecation annotations we
 
 ## Semantic notes and next work
 
-- Name interning is explicitly scoped per Concord `NameTable`; normalized ASCII case behavior preserves Alliance's case-insensitive name equality for ordinary MBK identifiers without introducing global mutable state. `instr` returns an optional byte offset in place of its C pointer, and `concat_name` receives the configured separator explicitly instead of relying on Alliance's mutable global.
+- `namealloc` uses a process-wide, case-sensitive intern table and returns shared `Arc<str>` storage, matching Alliance's single-allocation behavior for repeated names. `NameTable` remains a scoped helper for compatibility; it is not used by `namealloc`. `instr` returns an optional byte offset in place of its C pointer, and `concat_name` receives the configured separator explicitly instead of relying on Alliance's mutable global.
 - Concord represents C pointer identity with owned string equality and C null/`-1` lookup outcomes with `Option`.
 - Logical object handles reject foreign/stale database IDs. Instances require signal-map count to match model connectors; positional mappings follow Alliance's connector-list prepend order (reverse of creation order).
 - The logical slice still lacks transistor/analog objects, independent object deletion, full model-chain behavior, `USER` lists, and the remaining `mlu.h` utilities.

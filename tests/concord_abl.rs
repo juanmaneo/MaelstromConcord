@@ -1370,27 +1370,48 @@ fn expression_simplify_applies_de_morgan_and_double_negation_like_alliance() {
     let a = Expression::atom("a");
     let b = Expression::atom("b");
 
-    // Negative operators map to their positive counterpart under NOT.
+    // Negative operators retain their meaning when no literal folding applies.
     assert_eq!(
         Expression::binary(Operator::Nor, a.clone(), b.clone())
             .unwrap()
             .simplify(),
-        Ok(Expression::binary(Operator::Or, a.clone(), b.clone()).unwrap()),
-        "NOR simplifies to OR (negative polarity maps to positive operator)"
+        Ok(Expression::binary(Operator::Nor, a.clone(), b.clone()).unwrap()),
+        "NOR must not lose its negation"
     );
     assert_eq!(
         Expression::binary(Operator::Nand, a.clone(), b.clone())
             .unwrap()
             .simplify(),
-        Ok(Expression::binary(Operator::And, a.clone(), b.clone()).unwrap()),
-        "NAND simplifies to AND"
+        Ok(Expression::binary(Operator::Nand, a.clone(), b.clone()).unwrap()),
+        "NAND must not lose its negation"
     );
     assert_eq!(
         Expression::binary(Operator::Nxor, a.clone(), b.clone())
             .unwrap()
             .simplify(),
-        Ok(Expression::binary(Operator::Xor, a.clone(), b.clone()).unwrap()),
-        "NXOR simplifies to XOR"
+        Ok(Expression::binary(Operator::Nxor, a.clone(), b.clone()).unwrap()),
+        "NXOR must not lose its negation"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Nor, Expression::zero(), a.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::unary(Operator::Not, a.clone()).unwrap()),
+        "NOR with zero reduces to NOT of the remaining operand"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Nand, Expression::one(), a.clone())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::unary(Operator::Not, a.clone()).unwrap()),
+        "NAND with one reduces to NOT of the remaining operand"
+    );
+    assert_eq!(
+        Expression::binary(Operator::Nxor, a.clone(), Expression::zero())
+            .unwrap()
+            .simplify(),
+        Ok(Expression::unary(Operator::Not, a.clone()).unwrap()),
+        "NXOR with zero reduces to NOT of the remaining operand"
     );
 
     // NOT(NOT(a)) -> a.
