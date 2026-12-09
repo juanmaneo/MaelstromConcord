@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 
 /// A logical netlist format accepted by Alliance MBK.
@@ -146,6 +146,177 @@ impl MbkFormatSettings {
     }
 }
 
+/// File-open tracing behavior selected by `MBK_TRACE_FILE`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MbkFileTraceMode {
+    /// No file-open tracing.
+    #[default]
+    Disabled,
+    /// Emit the regular file-open trace for every attempt (`Y` or `all`).
+    Always,
+    /// Emit the verbose file-open information (`yes`).
+    Verbose,
+    /// Emit the regular trace only when opening succeeded (`true`).
+    Successful,
+}
+
+impl MbkFileTraceMode {
+    /// Returns the numeric Alliance `TRACE_FILE` value.
+    #[must_use]
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Disabled => 0,
+            Self::Always => 1,
+            Self::Verbose => 2,
+            Self::Successful => 3,
+        }
+    }
+}
+
+/// Scalar mode and layout settings initialized by Alliance `mbkenv`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MbkRuntimeSettings {
+    /// Enables `mbkgetenv` tracing for the upstream values `yes` and `Y`.
+    pub trace_getenv: bool,
+    /// Enables MBK debug mode for the upstream value `yes`.
+    pub debug_mode: bool,
+    /// Enables MBK trace mode for the upstream value `yes`.
+    pub trace_mode: bool,
+    /// Enables MBK fast mode for the upstream value `yes`.
+    pub fast_mode: bool,
+    /// File-open tracing selection.
+    pub trace_file: MbkFileTraceMode,
+    /// Distance scale, initialized from `MBK_SCALE_X` (default `100`).
+    pub scale_x: i64,
+    /// X grid size (default `5`).
+    pub x_grid: i64,
+    /// Y grid size (default `5`).
+    pub y_grid: i64,
+    /// Y slice size (default `50`).
+    pub y_slice: i64,
+    /// VSS wire width (default `6`).
+    pub width_vss: i64,
+    /// VDD wire width (default `6`).
+    pub width_vdd: i64,
+    /// Track widths for ALU1 through ALU8 (defaults `[2, 2, 2, 2, 2, 2, 2, 0]`).
+    pub track_widths: [i64; 8],
+    /// Track spacings for ALU1 through ALU8 (defaults `[3, 3, 3, 3, 8, 8, 8, 0]`).
+    pub track_spacings: [i64; 8],
+}
+
+impl Default for MbkRuntimeSettings {
+    fn default() -> Self {
+        Self {
+            trace_getenv: false,
+            debug_mode: false,
+            trace_mode: false,
+            fast_mode: false,
+            trace_file: MbkFileTraceMode::Disabled,
+            scale_x: 100,
+            x_grid: 5,
+            y_grid: 5,
+            y_slice: 50,
+            width_vss: 6,
+            width_vdd: 6,
+            track_widths: [2, 2, 2, 2, 2, 2, 2, 0],
+            track_spacings: [3, 3, 3, 3, 8, 8, 8, 0],
+        }
+    }
+}
+
+impl MbkRuntimeSettings {
+    /// Reads the scalar mode and layout settings from the process environment.
+    pub fn from_environment() -> Self {
+        Self::from_lookup(|name| std::env::var_os(name))
+    }
+
+    /// Builds scalar settings from an environment-variable lookup function.
+    pub fn from_lookup(mut lookup: impl FnMut(&str) -> Option<OsString>) -> Self {
+        let defaults = Self::default();
+        let trace_getenv = lookup("MBK_TRACE_GETENV")
+            .is_some_and(|value| matches!(value.to_str(), Some("yes" | "Y")));
+        let debug_mode = env_is_yes(lookup("MBK_DEBUG_MODE"));
+        let trace_mode = env_is_yes(lookup("MBK_TRACE_MODE"));
+        let fast_mode = env_is_yes(lookup("MBK_FAST_MODE"));
+        let trace_file = match lookup("MBK_TRACE_FILE").as_deref().and_then(OsStr::to_str) {
+            Some("true") => MbkFileTraceMode::Successful,
+            Some("yes") => MbkFileTraceMode::Verbose,
+            Some("Y" | "all") => MbkFileTraceMode::Always,
+            _ => MbkFileTraceMode::Disabled,
+        };
+        let mut settings = Self {
+            trace_getenv,
+            debug_mode,
+            trace_mode,
+            fast_mode,
+            trace_file,
+            scale_x: read_atoi(&mut lookup, "MBK_SCALE_X", defaults.scale_x),
+            x_grid: read_atoi(&mut lookup, "MBK_X_GRID", defaults.x_grid),
+            y_grid: read_atoi(&mut lookup, "MBK_Y_GRID", defaults.y_grid),
+            y_slice: read_atoi(&mut lookup, "MBK_Y_SLICE", defaults.y_slice),
+            width_vss: read_atoi(&mut lookup, "MBK_WIDTH_VSS", defaults.width_vss),
+            width_vdd: read_atoi(&mut lookup, "MBK_WIDTH_VDD", defaults.width_vdd),
+            ..defaults
+        };
+        settings.track_widths = std::array::from_fn(|index| {
+            let variable = format!("MBK_TRACK_WIDTH_ALU{}", index + 1);
+            read_atoi(&mut lookup, &variable, defaults.track_widths[index])
+        });
+        settings.track_spacings = std::array::from_fn(|index| {
+            let variable = format!("MBK_TRACK_SPACING_ALU{}", index + 1);
+            read_atoi(&mut lookup, &variable, defaults.track_spacings[index])
+        });
+        settings
+    }
+}
+
+fn env_is_yes(value: Option<OsString>) -> bool {
+    value.is_some_and(|value| value.to_str() == Some("yes"))
+}
+
+fn read_atoi(
+    lookup: &mut impl FnMut(&str) -> Option<OsString>,
+    variable: &str,
+    default: i64,
+) -> i64 {
+    lookup(variable).map_or(default, |value| alliance_atoi(&value))
+}
+
+fn alliance_atoi(value: &OsStr) -> i64 {
+    let bytes = value.as_encoded_bytes();
+    let mut index = 0;
+    while bytes.get(index).is_some_and(u8::is_ascii_whitespace) {
+        index += 1;
+    }
+    let negative = match bytes.get(index) {
+        Some(b'-') => {
+            index += 1;
+            true
+        }
+        Some(b'+') => {
+            index += 1;
+            false
+        }
+        _ => false,
+    };
+    let mut parsed = 0_i32;
+    let mut digits = 0;
+    while let Some(byte @ b'0'..=b'9') = bytes.get(index) {
+        parsed = parsed
+            .wrapping_mul(10)
+            .wrapping_add(i32::from(*byte - b'0'));
+        digits += 1;
+        index += 1;
+    }
+    if digits == 0 {
+        return 0;
+    }
+    if negative {
+        parsed = parsed.wrapping_neg();
+    }
+    i64::from(parsed)
+}
+
 /// An unsupported value for an Alliance MBK format selector.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MbkFormatError {
@@ -214,7 +385,10 @@ fn read_physical_format(
 
 #[cfg(test)]
 mod tests {
-    use super::{LogicalFormat, MbkFormatError, MbkFormatSettings, PhysicalFormat};
+    use super::{
+        LogicalFormat, MbkFileTraceMode, MbkFormatError, MbkFormatSettings, MbkRuntimeSettings,
+        PhysicalFormat,
+    };
     use std::collections::HashMap;
     use std::ffi::OsString;
 
@@ -224,6 +398,93 @@ mod tests {
             .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
             .collect::<HashMap<_, _>>();
         MbkFormatSettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    fn runtime_settings(values: &[(&str, &str)]) -> MbkRuntimeSettings {
+        let values = values
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
+            .collect::<HashMap<_, _>>();
+        MbkRuntimeSettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    #[test]
+    fn runtime_settings_match_alliance_defaults() {
+        let defaults = MbkRuntimeSettings::default();
+        assert_eq!(runtime_settings(&[]), defaults);
+        assert_eq!(defaults.trace_file.code(), 0);
+        assert_eq!(defaults.scale_x, 100);
+        assert_eq!(defaults.x_grid, 5);
+        assert_eq!(defaults.y_grid, 5);
+        assert_eq!(defaults.y_slice, 50);
+        assert_eq!(defaults.width_vss, 6);
+        assert_eq!(defaults.width_vdd, 6);
+        assert_eq!(defaults.track_widths, [2, 2, 2, 2, 2, 2, 2, 0]);
+        assert_eq!(defaults.track_spacings, [3, 3, 3, 3, 8, 8, 8, 0]);
+    }
+
+    #[test]
+    fn runtime_mode_switches_and_file_tracing_match_alliance_values() {
+        let enabled = runtime_settings(&[
+            ("MBK_TRACE_GETENV", "Y"),
+            ("MBK_DEBUG_MODE", "yes"),
+            ("MBK_TRACE_MODE", "yes"),
+            ("MBK_FAST_MODE", "yes"),
+            ("MBK_TRACE_FILE", "true"),
+        ]);
+        assert!(enabled.trace_getenv);
+        assert!(enabled.debug_mode);
+        assert!(enabled.trace_mode);
+        assert!(enabled.fast_mode);
+        assert_eq!(enabled.trace_file, MbkFileTraceMode::Successful);
+        assert_eq!(enabled.trace_file.code(), 3);
+
+        for (value, expected, code) in [
+            ("yes", MbkFileTraceMode::Verbose, 2),
+            ("Y", MbkFileTraceMode::Always, 1),
+            ("all", MbkFileTraceMode::Always, 1),
+            ("true", MbkFileTraceMode::Successful, 3),
+            ("True", MbkFileTraceMode::Disabled, 0),
+        ] {
+            let parsed = runtime_settings(&[("MBK_TRACE_FILE", value)]);
+            assert_eq!(parsed.trace_file, expected, "trace value {value}");
+            assert_eq!(parsed.trace_file.code(), code, "trace value {value}");
+        }
+
+        let disabled = runtime_settings(&[
+            ("MBK_TRACE_GETENV", "true"),
+            ("MBK_DEBUG_MODE", "Y"),
+            ("MBK_TRACE_MODE", "YES"),
+            ("MBK_FAST_MODE", "1"),
+        ]);
+        assert!(!disabled.trace_getenv);
+        assert!(!disabled.debug_mode);
+        assert!(!disabled.trace_mode);
+        assert!(!disabled.fast_mode);
+    }
+
+    #[test]
+    fn runtime_numeric_settings_follow_atoi_prefix_behavior() {
+        let parsed = runtime_settings(&[
+            ("MBK_SCALE_X", "  -12units"),
+            ("MBK_X_GRID", "+7grid"),
+            ("MBK_Y_GRID", "not-a-number"),
+            ("MBK_Y_SLICE", "50.9"),
+            ("MBK_WIDTH_VSS", "-4x"),
+            ("MBK_WIDTH_VDD", ""),
+            ("MBK_TRACK_WIDTH_ALU2", "9units"),
+            ("MBK_TRACK_WIDTH_ALU8", "bad"),
+            ("MBK_TRACK_SPACING_ALU5", "14x"),
+        ]);
+        assert_eq!(parsed.scale_x, -12);
+        assert_eq!(parsed.x_grid, 7);
+        assert_eq!(parsed.y_grid, 0);
+        assert_eq!(parsed.y_slice, 50);
+        assert_eq!(parsed.width_vss, -4);
+        assert_eq!(parsed.width_vdd, 0);
+        assert_eq!(parsed.track_widths[1], 9);
+        assert_eq!(parsed.track_widths[7], 0);
+        assert_eq!(parsed.track_spacings[4], 14);
     }
 
     #[test]

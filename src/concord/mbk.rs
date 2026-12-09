@@ -14,7 +14,7 @@ pub mod list;
 /// Owned Rust equivalents for Alliance MBK hash tables.
 pub mod hash_table;
 
-/// Typed MBK environment-backed format selectors.
+/// Typed MBK environment and runtime settings parsed from Alliance variables.
 pub mod environment;
 
 use std::collections::HashMap;
