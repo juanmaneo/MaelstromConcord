@@ -20,6 +20,9 @@ pub mod environment;
 /// Owned Alliance catalog snapshots and membership queries.
 pub mod catalog;
 
+/// Alliance filter-command parsing and child-process helpers.
+pub mod process;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
