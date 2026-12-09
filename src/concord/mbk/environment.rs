@@ -241,6 +241,19 @@ impl MbkLibrarySettings {
                 File::open(&filtered_path).ok().map(|_| filtered_path)
             })
     }
+
+    /// Removes a file from the working library only, matching Alliance `mbkunlink`.
+    ///
+    /// The extension is appended with a dot when present. Files in catalog libraries are never
+    /// considered. I/O failures are returned as `std::io::Error` instead of an integer errno.
+    pub fn unlink_working_file(
+        &self,
+        name: &OsStr,
+        extension: Option<&OsStr>,
+    ) -> std::io::Result<()> {
+        let path = candidate_path(&self.work_library, name, extension, None);
+        std::fs::remove_file(path)
+    }
 }
 
 fn candidate_path(
@@ -945,6 +958,48 @@ mod tests {
             Some(path)
         );
         assert!(OsStr::new(&name).as_encoded_bytes().contains(&0xff));
+    }
+
+    #[test]
+    fn mbkunlink_removes_only_working_library_files() {
+        use std::ffi::OsStr;
+
+        let temporary = TemporaryDirectory::new();
+        let work = temporary.path().join("work");
+        let catalog = temporary.path().join("catalog");
+        std::fs::create_dir(&work).expect("create work library");
+        std::fs::create_dir(&catalog).expect("create catalog library");
+        let libraries = MbkLibrarySettings {
+            work_library: work.clone(),
+            catalog_libraries: vec![catalog.clone()],
+            catalog_name: OsString::from("CATAL"),
+        };
+        let working_file = work.join("cell.vst");
+        let catalog_file = catalog.join("cell.vst");
+        let extensionless_file = work.join("raw");
+        std::fs::write(&working_file, b"working").expect("write working file");
+        std::fs::write(&catalog_file, b"catalog").expect("write catalog file");
+        std::fs::write(&extensionless_file, b"raw").expect("write extensionless file");
+
+        libraries
+            .unlink_working_file(OsStr::new("cell"), Some(OsStr::new("vst")))
+            .expect("remove file with extension from work library");
+        assert!(!working_file.exists());
+        assert_eq!(
+            std::fs::read(&catalog_file).expect("catalog file remains"),
+            b"catalog"
+        );
+        libraries
+            .unlink_working_file(OsStr::new("raw"), None)
+            .expect("remove extensionless file from work library");
+        assert!(!extensionless_file.exists());
+        assert_eq!(
+            libraries
+                .unlink_working_file(OsStr::new("missing"), None)
+                .expect_err("missing work file should return the OS error")
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
     }
 
     #[test]
