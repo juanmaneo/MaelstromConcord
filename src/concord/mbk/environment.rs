@@ -492,6 +492,48 @@ impl MbkRuntimeSettings {
     }
 }
 
+/// Reads an environment value with Alliance `mbkgetenv` trace behavior.
+///
+/// A missing `name` safely returns `None` after emitting Alliance's null-name diagnostic;
+/// unlike the C function, this does not pass a null pointer to `getenv`. Values are returned
+/// as owned `OsString`s rather than borrowed pointers into the process environment.
+pub fn mbkgetenv(
+    name: Option<&OsStr>,
+    trace_getenv: bool,
+    mut lookup: impl FnMut(&OsStr) -> Option<OsString>,
+    output: &mut impl std::io::Write,
+) -> std::io::Result<Option<OsString>> {
+    if name.is_none() {
+        output.write_all(b"--- mbk --- ERROR : mbkgetenv(NULL)\n")?;
+    }
+    let value = name.and_then(&mut lookup);
+    if trace_getenv {
+        output.write_all(b"--- mbk --- mbkgetenv ")?;
+        write_c_string_bytes(output, name)?;
+        output.write_all(b" : ")?;
+        write_c_string_bytes(output, value.as_deref())?;
+        output.write_all(b"\n")?;
+    }
+    Ok(value)
+}
+
+fn write_c_string_bytes(
+    output: &mut impl std::io::Write,
+    value: Option<&OsStr>,
+) -> std::io::Result<()> {
+    if let Some(value) = value {
+        let bytes = value.as_encoded_bytes();
+        let c_string = &bytes[..bytes
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(bytes.len())];
+        output.write_all(c_string)?;
+    } else {
+        output.write_all(b"NULL")?;
+    }
+    Ok(())
+}
+
 fn env_is_yes(value: Option<OsString>) -> bool {
     value.is_some_and(|value| value.to_str() == Some("yes"))
 }
@@ -609,7 +651,7 @@ fn read_physical_format(
 mod tests {
     use super::{
         LogicalFormat, MbkFileTraceMode, MbkFormatError, MbkFormatSettings, MbkLibrarySettings,
-        MbkRuntimeSettings, MbkStringSettings, PhysicalFormat,
+        MbkRuntimeSettings, MbkStringSettings, PhysicalFormat, mbkgetenv,
     };
     use std::collections::HashMap;
     use std::ffi::{OsStr, OsString};
@@ -922,6 +964,51 @@ mod tests {
 
         let empty_work = library_settings(&[("MBK_WORK_LIB", "")]);
         assert_eq!(empty_work.work_library, PathBuf::from(""));
+    }
+
+    #[test]
+    fn mbkgetenv_returns_values_and_emits_alliance_trace() {
+        let values = HashMap::from([(OsString::from("MBK_TEST_VALUE"), OsString::from("found"))]);
+        let mut output = Vec::new();
+        let value = mbkgetenv(
+            Some(OsStr::new("MBK_TEST_VALUE")),
+            true,
+            |name| values.get(name).cloned(),
+            &mut output,
+        )
+        .expect("write trace");
+
+        assert_eq!(value, Some(OsString::from("found")));
+        assert_eq!(output, b"--- mbk --- mbkgetenv MBK_TEST_VALUE : found\n");
+
+        output.clear();
+        let missing = mbkgetenv(
+            Some(OsStr::new("MBK_MISSING_VALUE")),
+            true,
+            |_| None,
+            &mut output,
+        )
+        .expect("write missing-value trace");
+        assert_eq!(missing, None);
+        assert_eq!(output, b"--- mbk --- mbkgetenv MBK_MISSING_VALUE : NULL\n");
+    }
+
+    #[test]
+    fn mbkgetenv_reports_null_names_without_calling_the_lookup() {
+        let mut output = Vec::new();
+        let value = mbkgetenv(
+            None,
+            true,
+            |_| panic!("null name must not be looked up"),
+            &mut output,
+        )
+        .expect("write null-name diagnostics");
+
+        assert_eq!(value, None);
+        assert_eq!(
+            output,
+            b"--- mbk --- ERROR : mbkgetenv(NULL)\n--- mbk --- mbkgetenv NULL : NULL\n"
+        );
     }
 
     #[test]
