@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
+use std::ffi::{CStr, CString};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// An immutable, process-interned string suitable for storing an Alliance name.
@@ -103,6 +104,15 @@ impl NameTable {
     pub fn is_empty(&self) -> bool {
         self.names.is_empty()
     }
+}
+
+/// Copies a nullable C string into an owned Rust C string.
+///
+/// This is the ownership-safe equivalent of Alliance `mbkstrdup`; `None` represents a null
+/// pointer, and the returned `CString` uses Rust's allocator and drop semantics.
+#[must_use]
+pub fn duplicate_c_string(value: Option<&CStr>) -> Option<CString> {
+    value.map(CStr::to_owned)
 }
 
 /// Returns the ASCII-lowercase spelling used by MBK's `downstr` helper.
@@ -228,8 +238,19 @@ pub fn natural_cmp(left: &str, right: &str) -> Ordering {
 
 #[cfg(test)]
 mod tests {
-    use super::{InternedName, name_index, namealloc, namefind};
+    use super::{InternedName, duplicate_c_string, name_index, namealloc, namefind};
+    use std::ffi::CString;
     use std::sync::Arc;
+
+    #[test]
+    fn duplicate_c_string_copies_bytes_and_preserves_null_input() {
+        let source = CString::new([b'm', b'b', b'k', 0xff]).expect("valid C string bytes");
+        let copy = duplicate_c_string(Some(source.as_c_str())).expect("non-null input");
+
+        assert_eq!(copy.as_bytes(), source.as_bytes());
+        assert_ne!(copy.as_ptr(), source.as_ptr());
+        assert_eq!(duplicate_c_string(None), None);
+    }
 
     #[test]
     fn namefind_looks_up_without_allocating_a_miss_and_returns_shared_names() {
