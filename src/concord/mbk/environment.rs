@@ -396,6 +396,23 @@ pub enum MbkFileTraceMode {
 }
 
 impl MbkFileTraceMode {
+    /// Parses an `MBK_TRACE_FILE` value using Alliance's accepted spellings.
+    #[must_use]
+    pub fn from_value(value: Option<&OsStr>) -> Self {
+        match value.and_then(OsStr::to_str) {
+            Some("true") => Self::Successful,
+            Some("yes") => Self::Verbose,
+            Some("Y" | "all") => Self::Always,
+            _ => Self::Disabled,
+        }
+    }
+
+    /// Reads the current `MBK_TRACE_FILE` environment value.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        Self::from_value(std::env::var_os("MBK_TRACE_FILE").as_deref())
+    }
+
     /// Returns the numeric Alliance `TRACE_FILE` value.
     #[must_use]
     pub const fn code(self) -> i32 {
@@ -473,12 +490,7 @@ impl MbkRuntimeSettings {
         let debug_mode = env_is_yes(lookup("MBK_DEBUG_MODE"));
         let trace_mode = env_is_yes(lookup("MBK_TRACE_MODE"));
         let fast_mode = env_is_yes(lookup("MBK_FAST_MODE"));
-        let trace_file = match lookup("MBK_TRACE_FILE").as_deref().and_then(OsStr::to_str) {
-            Some("true") => MbkFileTraceMode::Successful,
-            Some("yes") => MbkFileTraceMode::Verbose,
-            Some("Y" | "all") => MbkFileTraceMode::Always,
-            _ => MbkFileTraceMode::Disabled,
-        };
+        let trace_file = MbkFileTraceMode::from_value(lookup("MBK_TRACE_FILE").as_deref());
         let mut settings = Self {
             trace_getenv,
             debug_mode,

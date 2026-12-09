@@ -20,7 +20,7 @@ pub mod environment;
 /// Owned Alliance catalog snapshots and membership queries.
 pub mod catalog;
 
-/// Alliance filter-command parsing and child-process helpers.
+/// Alliance filter-command parsing, child processes, and library-file I/O.
 pub mod process;
 
 use std::collections::HashMap;
