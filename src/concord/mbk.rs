@@ -11,6 +11,9 @@ pub mod util;
 /// Safe Rust equivalents for Alliance chain and typed-chain lists.
 pub mod list;
 
+/// Owned Rust equivalents for Alliance MBK hash tables.
+pub mod hash_table;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
