@@ -2,6 +2,26 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::PathBuf;
 
+fn find_in_final_field(name: &[u8], needle: &[u8], separator: u8) -> Option<usize> {
+    let name = name.split(|byte| *byte == 0).next().unwrap_or_default();
+    let needle = needle.split(|byte| *byte == 0).next().unwrap_or_default();
+    let field_start = if separator == 0 {
+        0
+    } else {
+        name.iter()
+            .rposition(|byte| *byte == separator)
+            .map_or(0, |index| index + 1)
+    };
+    let field = &name[field_start..];
+    if needle.is_empty() {
+        return Some(field_start);
+    }
+    field
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|offset| field_start + offset)
+}
+
 /// A logical netlist format accepted by Alliance MBK.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LogicalFormat {
@@ -245,6 +265,32 @@ impl MbkStringSettings {
     #[must_use]
     pub fn is_clock_name(&self, name: Option<&OsStr>) -> bool {
         name.is_some_and(|name| name == self.clock_name)
+    }
+
+    /// Finds the configured power name in the final MBK name field.
+    ///
+    /// The returned byte offset matches the pointer result of Alliance's `isvdd` macro;
+    /// matching is case-sensitive and may match a substring within the final field.
+    #[must_use]
+    pub fn find_vdd(&self, name: Option<&OsStr>) -> Option<usize> {
+        find_in_final_field(
+            name?.as_encoded_bytes(),
+            self.vdd_name.as_encoded_bytes(),
+            self.separator,
+        )
+    }
+
+    /// Finds the configured ground name in the final MBK name field.
+    ///
+    /// The returned byte offset matches the pointer result of Alliance's `isvss` macro;
+    /// matching is case-sensitive and may match a substring within the final field.
+    #[must_use]
+    pub fn find_vss(&self, name: Option<&OsStr>) -> Option<usize> {
+        find_in_final_field(
+            name?.as_encoded_bytes(),
+            self.vss_name.as_encoded_bytes(),
+            self.separator,
+        )
     }
 
     /// Reads the string settings from the process environment.
@@ -592,6 +638,46 @@ mod tests {
         assert!(configured.is_clock_name(Some(OsStr::new("CLK"))));
         assert!(!configured.is_clock_name(Some(OsStr::new("clk"))));
         assert!(!configured.is_clock_name(Some(OsStr::new("CLK0"))));
+    }
+
+    #[test]
+    fn power_and_ground_helpers_search_only_the_final_name_field() {
+        let defaults = MbkStringSettings::default();
+        assert_eq!(defaults.find_vdd(Some(OsStr::new("chip.vdd"))), Some(5));
+        assert_eq!(
+            defaults.find_vdd(Some(OsStr::new("chip.vdd_core"))),
+            Some(5)
+        );
+        assert_eq!(defaults.find_vdd(Some(OsStr::new("vdd.chip"))), None);
+        assert_eq!(defaults.find_vdd(None), None);
+        assert_eq!(
+            defaults.find_vdd(Some(OsStr::new("chip.vdd\0ignored"))),
+            Some(5)
+        );
+        assert_eq!(defaults.find_vss(Some(OsStr::new("chip.vss"))), Some(5));
+
+        let configured = string_settings(&[("MBK_VSS", "GND"), ("MBK_SEPAR", ":")]);
+        assert_eq!(
+            configured.find_vss(Some(OsStr::new("chip:ground:GND"))),
+            Some(12)
+        );
+        assert_eq!(configured.find_vss(Some(OsStr::new("GND:chip"))), None);
+
+        let empty_name = string_settings(&[("MBK_VDD", "")]);
+        assert_eq!(empty_name.find_vdd(Some(OsStr::new("chip.vss"))), Some(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn power_helpers_compare_non_unicode_names_without_lossy_conversion() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let settings = MbkStringSettings::from_lookup(|key| {
+            (key == "MBK_VDD").then(|| OsString::from_vec(vec![0xff]))
+        });
+        let name = OsString::from_vec(vec![b'c', b'h', b'i', b'p', b'.', 0xff]);
+
+        assert_eq!(settings.find_vdd(Some(&name)), Some(5));
     }
 
     #[test]
