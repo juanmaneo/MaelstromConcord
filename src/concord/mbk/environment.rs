@@ -238,6 +238,15 @@ impl Default for MbkStringSettings {
 }
 
 impl MbkStringSettings {
+    /// Checks whether `name` exactly matches Alliance's configured clock name.
+    ///
+    /// This is the initialized-settings equivalent of `isck`; matching is case-sensitive,
+    /// and a missing name returns `false`.
+    #[must_use]
+    pub fn is_clock_name(&self, name: Option<&OsStr>) -> bool {
+        name.is_some_and(|name| name == self.clock_name)
+    }
+
     /// Reads the string settings from the process environment.
     #[must_use]
     pub fn from_environment() -> Self {
@@ -507,7 +516,7 @@ mod tests {
         MbkRuntimeSettings, MbkStringSettings, PhysicalFormat,
     };
     use std::collections::HashMap;
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::path::PathBuf;
 
     fn settings(values: &[(&str, &str)]) -> Result<MbkFormatSettings, MbkFormatError> {
@@ -570,6 +579,19 @@ mod tests {
         assert_eq!(configured.input_filter, Some(OsString::from("gzip -dc")));
         assert_eq!(configured.output_filter, Some(OsString::from("gzip -c")));
         assert_eq!(configured.filter_suffix, Some(OsString::from(".gz")));
+    }
+
+    #[test]
+    fn is_clock_name_matches_alliance_exact_comparison() {
+        let defaults = MbkStringSettings::default();
+        assert!(defaults.is_clock_name(Some(OsStr::new("ck"))));
+        assert!(!defaults.is_clock_name(Some(OsStr::new("CK"))));
+        assert!(!defaults.is_clock_name(None));
+
+        let configured = string_settings(&[("MBK_CK", "CLK")]);
+        assert!(configured.is_clock_name(Some(OsStr::new("CLK"))));
+        assert!(!configured.is_clock_name(Some(OsStr::new("clk"))));
+        assert!(!configured.is_clock_name(Some(OsStr::new("CLK0"))));
     }
 
     #[test]
