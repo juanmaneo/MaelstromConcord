@@ -4,6 +4,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 
+pub use super::child_process::{MbkChildId, MbkChildRegistry, MbkTrackChildError};
 use super::environment::{MbkFileTraceMode, MbkLibrarySettings, MbkStringSettings, candidate_path};
 
 #[cfg(unix)]

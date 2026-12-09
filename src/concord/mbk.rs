@@ -5,6 +5,9 @@ pub const UPSTREAM_HEADERS: &[&str] = &[
 /// Alliance MBK allocation wrappers with owned Rust storage.
 pub mod allocation;
 
+/// Owned Alliance-style child process status and acknowledgement tracking.
+pub mod child_process;
+
 /// Database-scoped MBK logical figures and netlist objects.
 pub mod logical;
 
