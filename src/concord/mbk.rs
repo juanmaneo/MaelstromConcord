@@ -14,6 +14,9 @@ pub mod list;
 /// Owned Rust equivalents for Alliance MBK hash tables.
 pub mod hash_table;
 
+/// Typed MBK environment-backed format selectors.
+pub mod environment;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
