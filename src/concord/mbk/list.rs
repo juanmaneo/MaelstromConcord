@@ -136,6 +136,13 @@ impl<T: PartialEq> PartialEq for Chain<T> {
 
 impl<T: Eq> Eq for Chain<T> {}
 
+/// Owned Rust equivalent of Alliance's `num_list` (`addnum`/`freenum`).
+///
+/// `i64` matches Alliance's `long` on this project's supported LP64 targets.
+/// Insertion uses [`Chain::add`] and freeing uses [`Chain::clear`]; unlike the
+/// C implementation, storage is retained by each list rather than a global pool.
+pub type NumberChain = Chain<i64>;
+
 /// One typed-pointer-list node (`ptype_list`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypedEntry<T> {
@@ -227,7 +234,7 @@ impl<'chain, T> IntoIterator for &'chain TypedChain<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Chain, TypedChain};
+    use super::{Chain, NumberChain, TypedChain};
 
     #[test]
     fn chain_adds_at_head_and_deletes_by_node_identity() {
@@ -265,6 +272,24 @@ mod tests {
         assert_eq!(chain.iter().copied().collect::<Vec<_>>(), [3, 2, 1]);
         assert_eq!(chain.delete(head), Some(2));
         assert_eq!(chain.iter().copied().collect::<Vec<_>>(), [3, 1]);
+    }
+
+    #[test]
+    fn number_chain_adds_at_head_and_clears_all_values() {
+        let mut numbers = NumberChain::new();
+        numbers.add(i64::MIN);
+        numbers.add(17);
+        numbers.add(i64::MAX);
+
+        assert_eq!(
+            numbers.iter().copied().collect::<Vec<_>>(),
+            [i64::MAX, 17, i64::MIN]
+        );
+
+        numbers.clear();
+        assert!(numbers.is_empty());
+        numbers.add(-9);
+        assert_eq!(numbers.iter().copied().collect::<Vec<_>>(), [-9]);
     }
 
     #[test]
