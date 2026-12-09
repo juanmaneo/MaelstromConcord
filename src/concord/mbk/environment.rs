@@ -1,5 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::path::PathBuf;
 
 /// A logical netlist format accepted by Alliance MBK.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -144,6 +145,63 @@ impl MbkFormatSettings {
             )?,
         })
     }
+}
+
+/// Library paths and catalog filename read by Alliance `mbkenv`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MbkLibrarySettings {
+    /// Directory used for the working library (default `.`).
+    pub work_library: PathBuf,
+    /// Read-only catalog library directories (default `.` when unset).
+    pub catalog_libraries: Vec<PathBuf>,
+    /// Catalog filename in the working library (default `CATAL`).
+    pub catalog_name: OsString,
+}
+
+impl Default for MbkLibrarySettings {
+    fn default() -> Self {
+        Self {
+            work_library: PathBuf::from("."),
+            catalog_libraries: vec![PathBuf::from(".")],
+            catalog_name: OsString::from("CATAL"),
+        }
+    }
+}
+
+impl MbkLibrarySettings {
+    /// Reads library and catalog paths from the process environment.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        Self::from_lookup(|name| std::env::var_os(name))
+    }
+
+    /// Builds library settings from an environment-variable lookup function.
+    #[must_use]
+    pub fn from_lookup(mut lookup: impl FnMut(&str) -> Option<OsString>) -> Self {
+        let defaults = Self::default();
+        let work_library =
+            lookup("MBK_WORK_LIB").map_or(defaults.work_library.clone(), PathBuf::from);
+        let catalog_libraries = lookup("MBK_CATA_LIB")
+            .map_or(defaults.catalog_libraries.clone(), split_catalog_libraries);
+        let catalog_name = lookup("MBK_CATAL_NAME").unwrap_or(defaults.catalog_name);
+        Self {
+            work_library,
+            catalog_libraries,
+            catalog_name,
+        }
+    }
+}
+
+fn split_catalog_libraries(value: OsString) -> Vec<PathBuf> {
+    if value.is_empty() {
+        return Vec::new();
+    }
+    let has_trailing_separator = value.as_encoded_bytes().last() == Some(&b':');
+    let mut paths = std::env::split_paths(&value).collect::<Vec<_>>();
+    if has_trailing_separator {
+        paths.pop();
+    }
+    paths
 }
 
 /// File-open tracing behavior selected by `MBK_TRACE_FILE`.
@@ -386,11 +444,12 @@ fn read_physical_format(
 #[cfg(test)]
 mod tests {
     use super::{
-        LogicalFormat, MbkFileTraceMode, MbkFormatError, MbkFormatSettings, MbkRuntimeSettings,
-        PhysicalFormat,
+        LogicalFormat, MbkFileTraceMode, MbkFormatError, MbkFormatSettings, MbkLibrarySettings,
+        MbkRuntimeSettings, PhysicalFormat,
     };
     use std::collections::HashMap;
     use std::ffi::OsString;
+    use std::path::PathBuf;
 
     fn settings(values: &[(&str, &str)]) -> Result<MbkFormatSettings, MbkFormatError> {
         let values = values
@@ -406,6 +465,54 @@ mod tests {
             .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
             .collect::<HashMap<_, _>>();
         MbkRuntimeSettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    fn library_settings(values: &[(&str, &str)]) -> MbkLibrarySettings {
+        let values = values
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), OsString::from(value)))
+            .collect::<HashMap<_, _>>();
+        MbkLibrarySettings::from_lookup(|key| values.get(key).cloned())
+    }
+
+    #[test]
+    fn library_settings_match_alliance_defaults_and_preserve_search_order() {
+        let defaults = MbkLibrarySettings::default();
+        assert_eq!(library_settings(&[]), defaults);
+        assert_eq!(defaults.work_library, PathBuf::from("."));
+        assert_eq!(defaults.catalog_libraries, [PathBuf::from(".")]);
+        assert_eq!(defaults.catalog_name, OsString::from("CATAL"));
+
+        let configured = library_settings(&[
+            ("MBK_WORK_LIB", "/work"),
+            ("MBK_CATA_LIB", "/read/first:/read/second"),
+            ("MBK_CATAL_NAME", "CELLS"),
+        ]);
+        assert_eq!(configured.work_library, PathBuf::from("/work"));
+        assert_eq!(
+            configured.catalog_libraries,
+            [PathBuf::from("/read/first"), PathBuf::from("/read/second")]
+        );
+        assert_eq!(configured.catalog_name, OsString::from("CELLS"));
+    }
+
+    #[test]
+    fn catalog_path_splitting_matches_alliance_empty_and_trailing_components() {
+        let empty = library_settings(&[("MBK_CATA_LIB", "")]);
+        assert!(empty.catalog_libraries.is_empty());
+
+        let paths = library_settings(&[("MBK_CATA_LIB", "/one::/three:")]);
+        assert_eq!(
+            paths.catalog_libraries,
+            [
+                PathBuf::from("/one"),
+                PathBuf::from(""),
+                PathBuf::from("/three")
+            ]
+        );
+
+        let empty_work = library_settings(&[("MBK_WORK_LIB", "")]);
+        assert_eq!(empty_work.work_library, PathBuf::from(""));
     }
 
     #[test]
