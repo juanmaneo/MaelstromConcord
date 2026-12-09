@@ -256,7 +256,7 @@ impl MbkLibrarySettings {
     }
 }
 
-fn candidate_path(
+pub(crate) fn candidate_path(
     directory: &Path,
     name: &OsStr,
     extension: Option<&OsStr>,

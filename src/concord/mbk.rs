@@ -17,6 +17,9 @@ pub mod hash_table;
 /// Typed MBK environment and runtime settings parsed from Alliance variables.
 pub mod environment;
 
+/// Owned Alliance catalog snapshots and membership queries.
+pub mod catalog;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
