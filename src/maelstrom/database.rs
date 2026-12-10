@@ -1658,6 +1658,21 @@ impl DataBase {
         Ok(&self.technology(id)?.name)
     }
 
+    /// Returns the database owning `id`, mirroring `Technology::getDataBase()`.
+    ///
+    /// Upstream returns the stored `_dataBase` pointer, which is never null for a live
+    /// technology; Rust validates the handle and returns this database.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign.
+    pub fn get_technology_database(&self, id: TechnologyId) -> Result<&Self, DatabaseError> {
+        self.ensure_alive()?;
+        self.technology(id)?;
+        Ok(self)
+    }
+
     pub fn set_technology_name(
         &mut self,
         id: TechnologyId,

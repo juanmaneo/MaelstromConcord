@@ -26,7 +26,7 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | --- | --- | --- | --- |
 | `create(name)` | `DataBase::create_technology` | partial (ownership entry point differs) | unknown |
 | `isMetal(layer)` | `DataBase::is_metal(technology, basic_layer)` | partial (basic-layer materials only; other `Layer` subclasses are not ported) | unknown |
-| `getDataBase()` | — | missing | unknown |
+| `getDataBase()` | `DataBase::get_technology_database` | implemented (validated technology handle returns its owning database; see note below) | unknown |
 | `getName()` | `DataBase::get_technology_name` | implemented | unknown |
 | `getLayer(name)` | `DataBase::get_layer` | partial (basic layers only; ID-based lookup resolving real names first, then layer aliases; tests in `tests/maelstrom_technology_layer_by_name.rs`) | unknown |
 | `getBasicLayer(name)` | `DataBase::get_basic_layer` | partial (ID-based lookup only; resolves real names first, then layer aliases, as `Technology::getLayer(Name)` does) | unknown |
@@ -53,6 +53,8 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | `getDeviceDescriptor(name)` | — | missing | unknown |
 | `addDeviceDescriptor(...)` | — | missing | unknown |
 | `destroy()` | `DataBase::destroy_technology` | implemented | unknown |
+
+`Technology::getDataBase()` returns its stored database pointer (`hurricane/src/hurricane/hurricane/Technology.h`, inline accessor); its constructor rejects a null database (`hurricane/src/hurricane/Technology.cpp`), and the Python wrapper is registered in `hurricane/src/isobar/PyTechnology.cpp`. Rust returns a borrow of the owning database after validating the database-scoped technology handle; stale or foreign handles and a destroyed database return typed errors rather than accessing invalid pointers. Tests are source-derived; no runtime Oracle comparison was run (Coriolis commit `e5baf38a394a81eddf2337dc3779161e321a60b4`).
 
 `Technology::addLayerAlias` (`hurricane/Technology.cpp`, `PyTechnology.cpp` `PyTechnology_addLayerAlias`, registered in `PyTechnology_Methods`; commit `e5baf38a394a81eddf2337dc3779161e321a60b4`) returns false, with a `cerr` error, when `alias` already resolves to a layer or alias, or when `reference` resolves to nothing; otherwise it maps `alias` to the layer `reference` resolves to (a real name or an existing alias). Rust returns the same `bool` and leaves the technology unchanged on false; the `cerr` text is not reproduced. Alias names are checked by `Layer` creation and `Layer::setName` through `getLayer`, so `create_basic_layer` and `set_basic_layer_name` now reject names held by an alias with `DatabaseError::DuplicateBasicLayer`. Upstream never removes aliases when a layer is destroyed and keeps a dangling pointer; Rust drops aliases with their target layer so lookups return `None`. No Oracle runtime comparison was run; tests are source-derived (`tests/maelstrom_technology_alias.rs`).
 
