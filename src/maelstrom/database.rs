@@ -1818,6 +1818,34 @@ impl DataBase {
         Ok(matching_layers)
     }
 
+    /// Returns the zero-based metal layer in ascending mask order, if present.
+    ///
+    /// Only basic layers are represented; symbolic and other layer types are not modeled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] for a destroyed database,
+    /// [`DatabaseError::InvalidTechnology`] for a stale or foreign technology, or
+    /// [`DatabaseError::InvalidBasicLayer`] for an inconsistent layer handle.
+    pub fn get_nth_metal(
+        &self,
+        technology_id: TechnologyId,
+        index: u32,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        let technology = self.technology(technology_id)?;
+        let mut metal_index = 0_u32;
+        for layer_id in &technology.basic_layers {
+            if self.basic_layer(*layer_id)?.material == Material::Metal {
+                if metal_index == index {
+                    return Ok(Some(*layer_id));
+                }
+                metal_index += 1;
+            }
+        }
+        Ok(None)
+    }
+
     /// Reports whether a basic layer is metal in the given technology.
     ///
     /// # Errors

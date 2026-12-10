@@ -42,7 +42,7 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | `getCutAbove(layer)` | — | missing | unknown |
 | `getCutBelow(layer)` | — | missing | unknown |
 | `getViaBetween(layer1, layer2)` | — | missing | unknown |
-| `getNthMetal(index)` | — | missing | unknown |
+| `getNthMetal(index)` | `DataBase::get_nth_metal(technology, u32) -> Result<Option<BasicLayerId>, DatabaseError>` | partial (basic layers only; zero-based index over `Material::Metal` layers in ascending mask order; out-of-range returns `None`; the Python binding is not ported) | unknown |
 | `setName(name)` | `DataBase::set_technology_name` | implemented | unknown |
 | `setSymbolicLayer(layer)` | — | missing | unknown |
 | `getUnitRule(name)` | — | missing | unknown |
@@ -54,6 +54,8 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | `destroy()` | `DataBase::destroy_technology` | implemented | unknown |
 
 `Technology::addLayerAlias` (`hurricane/Technology.cpp`, `PyTechnology.cpp` `PyTechnology_addLayerAlias`, registered in `PyTechnology_Methods`; commit `e5baf38a394a81eddf2337dc3779161e321a60b4`) returns false, with a `cerr` error, when `alias` already resolves to a layer or alias, or when `reference` resolves to nothing; otherwise it maps `alias` to the layer `reference` resolves to (a real name or an existing alias). Rust returns the same `bool` and leaves the technology unchanged on false; the `cerr` text is not reproduced. Alias names are checked by `Layer` creation and `Layer::setName` through `getLayer`, so `create_basic_layer` and `set_basic_layer_name` now reject names held by an alias with `DatabaseError::DuplicateBasicLayer`. Upstream never removes aliases when a layer is destroyed and keeps a dangling pointer; Rust drops aliases with their target layer so lookups return `None`. No Oracle runtime comparison was run; tests are source-derived (`tests/maelstrom_technology_alias.rs`).
+
+`get_nth_metal` follows `Technology::getNthMetal` and `Mask::nthbit` in Coriolis v2.5.4 commit `e5baf38a394a81eddf2337dc3779161e321a60b4` (`hurricane/Technology.cpp`, `hurricane/hurricane/Mask.h`, `hurricane/BasicLayer.cpp`). Only basic layers are modeled, not symbolic or other layer types. Rust takes a `u32` index and returns `None` for every out-of-range index, including `u32::MAX`. Upstream takes a signed `int` converted to unsigned in `nthbit`; for `-1`, incrementing wraps to zero, which can select mask bit zero even when it is not metal. Rust does not accept negative indices and returns `None` for `u32::MAX`. Other layer types and symbolic-layer selection are outside this Rust slice. The integration tests are source-derived; no runtime Oracle comparison was run.
 
 ## BasicLayer and Material
 
