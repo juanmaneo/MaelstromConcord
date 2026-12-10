@@ -84,7 +84,8 @@ AUT-local deprecation marker was audited.
 | `autalloc`, `autresize`, `autfree`, `autallocblock`, `autallocheap`, `autresizeblock`, `autfreeblock`, `autfreeheap` | not applicable | Rust's typed allocation and ownership replace the C raw-memory allocator facade. |
 | `autenv`, `autexit`, `HEAD_AUTDEBUG`, `AUT_DEBUG_ON`, `AUT_HASH_PRIME_NUMBER`, `AUT_HASH_MAX_SCAN`, `AUT_HASH_STRETCH_FACTOR`, `autdebug`, `addautdebug`, `delautdebug`, `allocautdebug`, `freeautdebug`, `autbegin`, `autend` | not implemented | Initialization, process exit, mutable globals, and debug-stack behavior remain unported. |
 | `autbasename` | implemented (`aut::aut_basename`) | Source-derived from `autenv.c:116-145` (glibc `basename` plus Alliance's dot-extension stripping); returns an owned `String`, and the C copy-and-free step is replaced by Rust ownership. Input is truncated at the first NUL like the C strings. Covered by `tests/concord_aut.rs`; not Oracle-tested. |
-| `sortautcompare`, `sortautarray`, `autnamealloc` | not implemented | Sorting callbacks and global name interning remain unported. |
+| `sortautcompare`, `sortautarray` | implemented (`aut::sort_aut_array`, `aut::sort_aut_array_by`) | Source-derived from `autsort.c:79-189`: the two-phase heap sort and its tie order are reproduced and returned as an owned `Vec<usize>` (descending), with the default comparison overflow-free instead of C subtraction and the callback a Rust closure. Input values are never modified; the C output array is replaced by the return value. Covered by `tests/concord_aut_sort.rs` (expected orders recorded from the upstream C); not Oracle-tested. |
+| `autnamealloc` | not implemented | Global name interning remains unported. |
 
 ## BDD declaration status
 

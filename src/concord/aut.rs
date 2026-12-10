@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -20,6 +21,80 @@ pub fn aut_basename(path: &str, extension: Option<&str>) -> String {
         .and_then(|stem| stem.strip_suffix('.'))
         .unwrap_or(base)
         .to_owned()
+}
+
+/// Returns Alliance `sortautarray` indices ordered by descending value, using `sortautcompare`.
+///
+/// The comparison is overflow-free, unlike the C subtraction.
+///
+/// # Errors
+///
+/// This operation is infallible.
+#[must_use]
+pub fn sort_aut_array(values: &[i64]) -> Vec<usize> {
+    sort_aut_array_by(values, i64::cmp)
+}
+
+/// Returns Alliance `sortautarray` indices for a custom comparison callback.
+///
+/// This reproduces the upstream two-phase heap sort, including its tie order: the
+/// result lists indices from the greatest comparison value to the least. `values`
+/// is never modified.
+///
+/// # Errors
+///
+/// This operation is infallible.
+#[must_use]
+pub fn sort_aut_array_by<T>(
+    values: &[T],
+    mut compare: impl FnMut(&T, &T) -> Ordering,
+) -> Vec<usize> {
+    let mut order_of = |left: usize, right: usize| compare(&values[left], &values[right]);
+    let mut indices: Vec<usize> = Vec::with_capacity(values.len());
+
+    for last in 0..values.len() {
+        indices.push(last);
+        let mut node = last;
+        // HEAP_FATHER(node) is -1 for the root, which ends the sift-up.
+        while node > 0 {
+            let father = (node - 1) / 2;
+            let father_index = indices[father];
+            if order_of(father_index, last) != Ordering::Greater {
+                break;
+            }
+            indices[father] = last;
+            indices[node] = father_index;
+            node = father;
+        }
+    }
+
+    for last in (0..values.len()).rev() {
+        let moved_index = indices[last];
+        indices.swap(last, 0);
+        let mut node = 0;
+        loop {
+            let left = 2 * node + 1;
+            let right = left + 1;
+            if left >= last {
+                break;
+            }
+            let left_index = indices[left];
+            let right_index = indices[right];
+            let (child, child_index) =
+                if right < last && order_of(right_index, left_index) == Ordering::Less {
+                    (right, right_index)
+                } else {
+                    (left, left_index)
+                };
+            if order_of(moved_index, child_index) != Ordering::Greater {
+                break;
+            }
+            indices[child] = moved_index;
+            indices[node] = child_index;
+            node = child;
+        }
+    }
+    indices
 }
 
 fn truncate_at_nul(text: &str) -> &str {
