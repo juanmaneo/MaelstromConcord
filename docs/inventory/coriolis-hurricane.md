@@ -11,12 +11,14 @@ Binding source: `isobar/PyDataBase.cpp`; Rust source: `src/maelstrom/database.rs
 | Python declaration | Rust surface | Status | Deprecation |
 | --- | --- | --- | --- |
 | `create()` | `DataBase::create` | partial (Rust instances are independent rather than a process-wide singleton) | unknown |
-| `getDB()` | — | missing | unknown |
+| `getDB()` | `DataBaseContext::get_db` / `get_db_mut` (owned scope, not a process-global) | partial (`DataBaseContext::create`/`destroy` replace `DataBase::create`/`_preDestroy` singleton registration; see note below) | unknown |
 | `getTechnology()` | `DataBase::get_technology` (returns an ID) | partial | unknown |
 | `getRootLibrary()` | `DataBase::get_root_library` (returns an ID) | partial | unknown |
 | `getCell(name)` | `DataBase::get_cell` (returns an ID) | partial | unknown |
 | `clear()` | `DataBase::clear` | implemented | unknown |
 | `destroy()` | `DataBase::destroy` | implemented | unknown |
+
+`DataBase::getDB()` returns the process-global `_db`, installed by `_postCreate` and cleared by `_preDestroy`; creation rejects a second database (`hurricane/src/hurricane/DataBase.cpp`, pinned commit `e5baf38a394a81eddf2337dc3779161e321a60b4`). The static Python wrapper returns `None` when absent (`hurricane/src/isobar/PyDataBase.cpp`, `PyDataBase_getDB`). Rust instead requires an explicitly owned `DataBaseContext`: each context holds at most one live database, and independent contexts and direct `DataBase::create` calls are not globally registered. Clearing preserves the database; destruction makes it absent. Duplicate creation and destruction of an empty context return typed errors. Tests are source-derived; no runtime Oracle comparison was run.
 
 ## Technology
 

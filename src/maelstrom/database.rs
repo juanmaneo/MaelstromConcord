@@ -244,6 +244,10 @@ impl PlacementStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DatabaseError {
+    /// The context already contains a live database.
+    DatabaseAlreadyExists,
+    /// The context has no live database.
+    NoDatabase,
     Destroyed,
     InvalidLibrary,
     InvalidCell,
@@ -392,6 +396,69 @@ pub struct DataBase {
     plugs: HashMap<usize, Plug>,
     instances: Vec<Option<Instance>>,
     destroyed: bool,
+}
+
+/// An explicitly owned scope for at most one live database.
+#[derive(Default)]
+pub struct DataBaseContext {
+    database: Option<DataBase>,
+}
+
+impl std::fmt::Debug for DataBaseContext {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DataBaseContext")
+            .field("has_database", &self.get_db().is_some())
+            .finish()
+    }
+}
+
+impl DataBaseContext {
+    /// Creates an empty database scope.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the live database in this scope, if any.
+    #[must_use]
+    pub fn get_db(&self) -> Option<&DataBase> {
+        self.database
+            .as_ref()
+            .filter(|database| !database.destroyed)
+    }
+
+    /// Returns mutable access to the live database in this scope, if any.
+    pub fn get_db_mut(&mut self) -> Option<&mut DataBase> {
+        self.database
+            .as_mut()
+            .filter(|database| !database.destroyed)
+    }
+
+    /// Creates a database in this scope.
+    ///
+    /// # Errors
+    /// Returns [`DatabaseError::DatabaseAlreadyExists`] if a live database exists.
+    pub fn create(&mut self) -> Result<(), DatabaseError> {
+        if self.get_db().is_some() {
+            return Err(DatabaseError::DatabaseAlreadyExists);
+        }
+        self.database = Some(DataBase::create());
+        Ok(())
+    }
+
+    /// Destroys the live database in this scope.
+    ///
+    /// # Errors
+    /// Returns [`DatabaseError::NoDatabase`] if no live database exists, or an error
+    /// from database destruction without removing the database from the scope.
+    pub fn destroy(&mut self) -> Result<(), DatabaseError> {
+        self.get_db_mut()
+            .ok_or(DatabaseError::NoDatabase)?
+            .destroy()?;
+        self.database = None;
+        Ok(())
+    }
 }
 
 impl DataBase {
