@@ -1942,6 +1942,38 @@ impl DataBase {
         self.adjacent_layer(technology_id, layer_id, Material::Cut, LayerSide::Below)
     }
 
+    /// Ports `Technology::getViaBetween(metal1, metal2)` for basic layers.
+    ///
+    /// Returns `layer1` when both arguments are the same layer. Otherwise upstream looks up the
+    /// layer whose mask is the union of both masks and the cut below the upper one. Composite
+    /// masks belong to non-basic layer types, which are not modeled; each basic layer here owns a
+    /// single mask bit, so distinct layers return `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed,
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign, or
+    /// [`DatabaseError::InvalidBasicLayer`] if either layer handle is stale, foreign, or outside
+    /// `technology_id`.
+    pub fn get_via_between(
+        &self,
+        technology_id: TechnologyId,
+        layer1: BasicLayerId,
+        layer2: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        let layers = &self.technology(technology_id)?.basic_layers;
+        for layer_id in [layer1, layer2] {
+            if !layers.contains(&layer_id) {
+                return Err(DatabaseError::InvalidBasicLayer);
+            }
+        }
+        if layer1 == layer2 {
+            return Ok(Some(layer1));
+        }
+        Ok(None)
+    }
+
     fn adjacent_layer(
         &self,
         technology_id: TechnologyId,
