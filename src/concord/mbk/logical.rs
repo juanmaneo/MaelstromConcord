@@ -9,6 +9,7 @@ mod chain;
 mod edit;
 mod element;
 mod flatten;
+mod rcn;
 mod user;
 
 pub use chain::{LogicalConnectorRef, LogicalSignalChains};
@@ -16,6 +17,10 @@ pub use element::{
     LogicalPassive, LogicalPassiveKind, LogicalPassiveParams, LogicalPassiveTerminal,
     LogicalPassiveType, LogicalTransistor, LogicalTransistorGeometry, LogicalTransistorSignals,
     LogicalTransistorTerminal, LogicalTransistorType,
+};
+pub use rcn::{
+    LogicalRcNetwork, LogicalRcNetworkId, LogicalRcNode, LogicalRcNodeId, LogicalRcWire,
+    LogicalRcWireFlags, LogicalRcWireId, LogicalRcWireLayer, LogicalRcWireParams,
 };
 pub use user::{LogicalObject, LogicalUserValue};
 
@@ -216,6 +221,16 @@ pub enum LogicalError {
     InvalidPassive,
     /// A capacitor, resistor, or inductor type is not valid for its kind.
     InvalidPassiveType,
+    /// A logical signal already owns a parasitic RC network.
+    DuplicateRcNetwork,
+    /// A parasitic RC network handle is foreign or stale.
+    InvalidRcNetwork,
+    /// The next parasitic node index cannot be represented.
+    RcNodeIndexOverflow,
+    /// A parasitic node handle is foreign or stale.
+    InvalidRcNode,
+    /// A parasitic wire handle is foreign or stale.
+    InvalidRcWire,
     /// A signal block size is zero.
     InvalidSignalSize,
     /// The signal block size cannot change once the figure has had a signal.
@@ -247,6 +262,11 @@ impl fmt::Display for LogicalError {
             Self::InvalidTransistor => "logical transistor handle is foreign or stale",
             Self::InvalidPassive => "logical passive element handle is foreign or stale",
             Self::InvalidPassiveType => "logical passive element type is unsupported for its kind",
+            Self::DuplicateRcNetwork => "logical signal already has an RCN network",
+            Self::InvalidRcNetwork => "logical RCN network handle is foreign or stale",
+            Self::RcNodeIndexOverflow => "logical RCN node index space is exhausted",
+            Self::InvalidRcNode => "logical RCN node handle is foreign or stale",
+            Self::InvalidRcWire => "logical RCN wire handle is foreign or stale",
             Self::InvalidSignalSize => "logical signal block size must be positive",
             Self::SignalBlocksAllocated => {
                 "logical signal block size cannot change after signals were added"
@@ -459,6 +479,7 @@ pub struct LogicalFigure {
     model_names: Vec<InternedName>,
     transistors: Vec<Option<LogicalTransistor>>,
     passives: Vec<Option<LogicalPassive>>,
+    rc_networks: HashMap<usize, LogicalRcNetwork>,
     user: UserData,
 }
 
@@ -668,6 +689,7 @@ impl LogicalDatabase {
             model_names: Vec::new(),
             transistors: Vec::new(),
             passives: Vec::new(),
+            rc_networks: HashMap::new(),
             user: UserData::new(),
         }));
         id
