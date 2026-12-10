@@ -316,6 +316,12 @@ impl Technology {
     }
 }
 
+#[derive(Clone, Copy)]
+enum LayerSide {
+    Above,
+    Below,
+}
+
 struct BasicLayer {
     technology: TechnologyId,
     name: InternedName,
@@ -1841,6 +1847,97 @@ impl DataBase {
                     return Ok(Some(*layer_id));
                 }
                 metal_index += 1;
+            }
+        }
+        Ok(None)
+    }
+
+    /// Returns the nearest metal layer above `layer_id` in mask order, if any.
+    ///
+    /// Mirrors `Technology::getMetalAbove` for basic layers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] for a destroyed database,
+    /// [`DatabaseError::InvalidTechnology`] for a stale or foreign technology, or
+    /// [`DatabaseError::InvalidBasicLayer`] for a stale layer or one outside `technology_id`.
+    pub fn get_metal_above(
+        &self,
+        technology_id: TechnologyId,
+        layer_id: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.adjacent_layer(technology_id, layer_id, Material::Metal, LayerSide::Above)
+    }
+
+    /// Returns the nearest metal layer below `layer_id` in mask order, if any.
+    ///
+    /// Mirrors `Technology::getMetalBelow`, including its loop bound: the lowest-mask layer of
+    /// the technology is never returned.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`DataBase::get_metal_above`].
+    pub fn get_metal_below(
+        &self,
+        technology_id: TechnologyId,
+        layer_id: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.adjacent_layer(technology_id, layer_id, Material::Metal, LayerSide::Below)
+    }
+
+    /// Returns the nearest cut layer above `layer_id` in mask order, if any.
+    ///
+    /// Mirrors `Technology::getCutAbove` for basic layers.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`DataBase::get_metal_above`].
+    pub fn get_cut_above(
+        &self,
+        technology_id: TechnologyId,
+        layer_id: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.adjacent_layer(technology_id, layer_id, Material::Cut, LayerSide::Above)
+    }
+
+    /// Returns the nearest cut layer below `layer_id` in mask order, if any.
+    ///
+    /// Mirrors `Technology::getCutBelow`, including its loop bound: the lowest-mask layer of the
+    /// technology is never returned.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`DataBase::get_metal_above`].
+    pub fn get_cut_below(
+        &self,
+        technology_id: TechnologyId,
+        layer_id: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.adjacent_layer(technology_id, layer_id, Material::Cut, LayerSide::Below)
+    }
+
+    fn adjacent_layer(
+        &self,
+        technology_id: TechnologyId,
+        layer_id: BasicLayerId,
+        material: Material,
+        side: LayerSide,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        let layers = &self.technology(technology_id)?.basic_layers;
+        let position = layers
+            .iter()
+            .position(|candidate| *candidate == layer_id)
+            .ok_or(DatabaseError::InvalidBasicLayer)?;
+        // `basic_layers` is kept in ascending mask order, like upstream's mask multimap.
+        // Upstream's downward loop stops at `begin()` without examining it.
+        let candidates: Vec<&BasicLayerId> = match side {
+            LayerSide::Above => layers.iter().skip(position + 1).collect(),
+            LayerSide::Below => layers.iter().take(position).skip(1).rev().collect(),
+        };
+        for candidate in candidates {
+            if self.basic_layer(*candidate)?.material == material {
+                return Ok(Some(*candidate));
             }
         }
         Ok(None)
