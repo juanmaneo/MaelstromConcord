@@ -1,5 +1,7 @@
 //! Rust port of the Coriolis CRL core (crlcore) component.
 
+/// Terminal banner (`CRL::Banner`) with Coriolis's built-in font.
+pub mod banner;
 /// Standard-cell gauge (`CRL::CellGauge`).
 pub mod cell_gauge;
 /// Instance-owned cell-gauge registry (`AllianceFramework::CellGaugeMap`).
