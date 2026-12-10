@@ -120,7 +120,8 @@ header; deprecation status is audited as none marked.
 | --- | --- | --- |
 | `BEH_STA_REPLACE_OUT` through `BEH_STA_REPLACE_REG` | implemented | Typed `ReplacementFlags` constants preserve all six independent bit values. |
 | `beh_namelist`, `beh_unamlist` | implemented | `terminal_names` preserves traversal order and duplicates; `unique_terminal_names` deduplicates by string value while retaining first occurrence. Both omit `'0'`, `'1'`, and `'d'`; STABLE emits `name'delayed` before `name`. Malformed STABLE shapes return a typed error instead of relying on invalid C chain layout. |
-| `beh_chkbefig`, `beh_debug`, `beh_makbdd`, `beh_makgex`, `beh_makquad`, `beh_makderiv`, `beh_makvarlist`, `beh_freabl`, `beh_depend`, `beh_gettimeunit`, `beh_dly2sta`, `beh_sta2dly`, `beh_indexbdd` | not implemented | Figure validation, debugging, BDD/expression conversion, dependency and delay mutation, and figure-bound time-unit queries need behavioral-figure and subsystem types not yet represented. |
+| `beh_gettimeunit` (`bhl.h:64`, `beh_gettu.c:45-69`) | implemented | `bhl::time_unit(&BehFigure)` returns `fs`/`ps`/`ns`/`us`/`ms` for `TIME_FS`..`TIME_MS`. Upstream reports an unknown code with `beh_error(70, NULL)` (non-fatal) and returns `""`; Rust returns `TimeUnitError { code }`, whose text is not the `beh_error` line (see `beh::diagnostic::error_message(70, ..)`). Covered by `tests/concord_bhl_time_unit.rs`; not Oracle-tested. |
+| `beh_chkbefig`, `beh_debug`, `beh_makbdd`, `beh_makgex`, `beh_makquad`, `beh_makderiv`, `beh_makvarlist`, `beh_freabl`, `beh_depend`, `beh_dly2sta`, `beh_sta2dly`, `beh_indexbdd` | not implemented | Figure validation, debugging, BDD/expression conversion, dependency and delay mutation require further work; see `alliance-abt.md` for the implemented ABT dependency and expression-release operations. |
 
 ## ABV declaration status
 

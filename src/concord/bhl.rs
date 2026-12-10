@@ -2,6 +2,7 @@
 pub const UPSTREAM_HEADERS: &[&str] = &["bhl.h"];
 
 use crate::concord::abl::{Expression, Operator};
+use crate::concord::beh::{BehFigure, TIME_FS, TIME_MS, TIME_NS, TIME_PS, TIME_US};
 
 /// The upstream replacement-mode mask type.
 pub type ReplacementFlags = u32;
@@ -37,6 +38,42 @@ impl std::fmt::Display for NameListError {
 }
 
 impl std::error::Error for NameListError {}
+
+/// A figure whose time unit is not one of the five Alliance units
+/// (`beh_error(70)`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeUnitError {
+    /// The unrecognized `TIME_UNIT` code.
+    pub code: u8,
+}
+
+impl std::fmt::Display for TimeUnitError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "unknown time unit code {}", self.code)
+    }
+}
+
+impl std::error::Error for TimeUnitError {}
+
+/// Returns the suffix of the figure's time unit (`beh_gettimeunit`).
+///
+/// The result is `fs`, `ps`, `ns`, `us` or `ms`. The upstream function
+/// reports an unknown code through `beh_error(70, NULL)` (which does not exit)
+/// and returns an empty string; this port returns a typed error instead.
+///
+/// # Errors
+///
+/// Returns [`TimeUnitError`] when `time_unit` is not one of the `TIME_*` codes.
+pub const fn time_unit(figure: &BehFigure) -> Result<&'static str, TimeUnitError> {
+    match figure.time_unit {
+        TIME_FS => Ok("fs"),
+        TIME_PS => Ok("ps"),
+        TIME_NS => Ok("ns"),
+        TIME_US => Ok("us"),
+        TIME_MS => Ok("ms"),
+        code => Err(TimeUnitError { code }),
+    }
+}
 
 /// Collects terminal names in expression order, preserving duplicates.
 ///
