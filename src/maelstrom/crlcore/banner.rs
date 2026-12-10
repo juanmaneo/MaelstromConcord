@@ -437,8 +437,8 @@ pub(super) const FONT: [(usize, [u16; 15]); 62] = [
     ),
 ];
 
+use jiff::{Timestamp, tz::TimeZone};
 use std::fmt::{self, Debug, Display, Formatter};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_SCREEN_WIDTH: u32 = 80;
 const CARTOUCHE_WIDTH: usize = 64;
@@ -856,140 +856,8 @@ fn source_comma_tokens(value: &str) -> Vec<&str> {
     tokens
 }
 
-#[cfg(unix)]
 fn current_local_year() -> i64 {
-    // SAFETY: POSIX permits a null pointer when only the return value is needed.
-    let timestamp = unsafe { libc::time(std::ptr::null_mut()) };
-    if timestamp == -1 {
-        return current_utc_year();
-    }
-    local_year_from_epoch_seconds(timestamp).unwrap_or_else(current_utc_year)
-}
-
-#[cfg(unix)]
-fn local_year_from_epoch_seconds(timestamp: libc::time_t) -> Option<i64> {
-    let mut local_time = std::mem::MaybeUninit::<libc::tm>::uninit();
-    // SAFETY: `timestamp` points to a valid `time_t`; `localtime_r` initializes `local_time` on success.
-    let result = unsafe { libc::localtime_r(&timestamp, local_time.as_mut_ptr()) };
-    if result.is_null() {
-        return None;
-    }
-    // SAFETY: a non-null `localtime_r` result means the output `tm` was initialized.
-    let local_time = unsafe { local_time.assume_init() };
-    Some(i64::from(local_time.tm_year) + 1900)
-}
-
-#[cfg(not(unix))]
-fn current_local_year() -> i64 {
-    current_utc_year()
-}
-
-fn current_utc_year() -> i64 {
-    year_from_days(utc_days_since_epoch(SystemTime::now()))
-}
-
-fn utc_days_since_epoch(time: SystemTime) -> i64 {
-    const SECONDS_PER_DAY: u64 = 86_400;
-
-    match time.duration_since(UNIX_EPOCH) {
-        Ok(duration) => i64::try_from(duration.as_secs() / SECONDS_PER_DAY).unwrap_or(i64::MAX),
-        Err(error) => {
-            let duration = error.duration();
-            let seconds = duration.as_secs();
-            let whole_second_days = seconds.div_ceil(SECONDS_PER_DAY);
-            let trailing_fraction =
-                u64::from(duration.subsec_nanos() != 0 && seconds % SECONDS_PER_DAY == 0);
-            let days = whole_second_days + trailing_fraction;
-            -i64::try_from(days).unwrap_or(i64::MAX)
-        }
-    }
-}
-
-fn year_from_days(days_since_epoch: i64) -> i64 {
-    let shifted_days = days_since_epoch.saturating_add(719_468);
-    let era = shifted_days.div_euclid(146_097);
-    let day_of_era = shifted_days.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_prime = (5 * day_of_year + 2) / 153;
-    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
-    year + i64::from(month <= 2)
-}
-
-#[cfg(test)]
-mod date_tests {
-    #[cfg(unix)]
-    use super::local_year_from_epoch_seconds;
-    use super::{utc_days_since_epoch, year_from_days};
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-    fn before_epoch(duration: Duration) -> SystemTime {
-        UNIX_EPOCH
-            .checked_sub(duration)
-            .expect("test duration is within the SystemTime range")
-    }
-
-    #[test]
-    fn utc_day_conversion_floors_pre_epoch_subseconds_correctly() {
-        assert_eq!(utc_days_since_epoch(UNIX_EPOCH), 0);
-        assert_eq!(
-            utc_days_since_epoch(UNIX_EPOCH + Duration::from_nanos(1)),
-            0
-        );
-        assert_eq!(
-            utc_days_since_epoch(UNIX_EPOCH + Duration::from_secs(86_400)),
-            1
-        );
-
-        assert_eq!(
-            utc_days_since_epoch(before_epoch(Duration::from_nanos(1))),
-            -1
-        );
-        assert_eq!(
-            utc_days_since_epoch(before_epoch(Duration::from_secs(86_400))),
-            -1
-        );
-        assert_eq!(
-            utc_days_since_epoch(before_epoch(
-                Duration::from_secs(86_400) + Duration::from_nanos(1)
-            )),
-            -2
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn local_year_conversion_handles_a_known_midyear_timestamp() {
-        const JULY_1_2024_NOON_UTC: libc::time_t = 1_724_932_800;
-        assert_eq!(
-            local_year_from_epoch_seconds(JULY_1_2024_NOON_UTC),
-            Some(2024)
-        );
-    }
-
-    #[test]
-    fn gregorian_year_conversion_handles_negative_days_and_astronomical_years() {
-        assert_eq!(year_from_days(0), 1970);
-        assert_eq!(year_from_days(-1), 1969);
-        assert_eq!(year_from_days(-365), 1969);
-        assert_eq!(year_from_days(11_015), 2000);
-        assert_eq!(year_from_days(19_782), 2024);
-
-        assert_eq!(year_from_days(-719_162), 1);
-        assert_eq!(year_from_days(-719_163), 0);
-        assert_eq!(year_from_days(-719_528), 0);
-        assert_eq!(year_from_days(-719_529), -1);
-    }
-
-    #[test]
-    fn banner_copyright_uses_the_process_local_year() {
-        let banner = super::Banner::new("", "", "", "2008", "", "")
-            .expect("an empty-name banner should render");
-        let expected = format!("Copyright (c) 2008-{},", super::current_local_year());
-        assert!(banner.get_print().contains(&expected));
-    }
+    i64::from(Timestamp::now().to_zoned(TimeZone::system()).year())
 }
 
 #[cfg(test)]
