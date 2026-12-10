@@ -74,6 +74,84 @@ fn plug_on_port(w: &mut World, name: &str) -> PlugId {
 }
 
 #[test]
+fn is_external_component_tracks_marks_and_net_externality() {
+    let mut w = world();
+    let contact = contact_on(&mut w.database, w.layer, w.external, 0);
+    assert_eq!(w.database.is_external_component(contact), Ok(false));
+    w.database
+        .set_external_component(contact, true)
+        .expect("contact should be marked");
+    assert_eq!(w.database.is_external_component(contact), Ok(true));
+    w.database
+        .set_net_external(w.external, false)
+        .expect("net should become internal");
+    assert_eq!(w.database.is_external_component(contact), Ok(false));
+    w.database
+        .set_net_external(w.external, true)
+        .expect("net should become external again");
+    assert_eq!(w.database.is_external_component(contact), Ok(true));
+    w.database
+        .set_external_component(contact, false)
+        .expect("contact should be unmarked");
+    assert_eq!(w.database.is_external_component(contact), Ok(false));
+    let internal = contact_on(&mut w.database, w.layer, w.internal, 0);
+    assert_eq!(w.database.is_external_component(internal), Ok(false));
+}
+
+#[test]
+fn is_external_component_validates_handles_and_detached_plugs() {
+    let mut w = world();
+    let plug = plug_on_port(&mut w, "query");
+    assert_eq!(
+        w.database.is_external_component(plug.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    w.database
+        .set_plug_net(plug, Some(w.external))
+        .expect("plug should attach to the external net");
+    w.database
+        .set_external_component(plug.component_id(), true)
+        .expect("attached plug should be marked");
+    w.database
+        .set_plug_net(plug, None)
+        .expect("plug should detach");
+    assert_eq!(
+        w.database.is_external_component(plug.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    w.database
+        .set_plug_net(plug, Some(w.external))
+        .expect("plug should reattach");
+    assert_eq!(
+        w.database.is_external_component(plug.component_id()),
+        Ok(true)
+    );
+
+    let mut other = world();
+    let foreign = contact_on(&mut other.database, other.layer, other.external, 0);
+    assert_eq!(
+        w.database.is_external_component(foreign),
+        Err(DatabaseError::InvalidComponent)
+    );
+    let contact = w
+        .database
+        .create_contact(w.external, w.layer, 0, 0, 2, 2)
+        .expect("contact should be created");
+    w.database
+        .destroy_contact(contact)
+        .expect("contact should be destroyed");
+    assert_eq!(
+        w.database.is_external_component(contact.component_id()),
+        Err(DatabaseError::InvalidComponent)
+    );
+    w.database.destroy().expect("database should be destroyed");
+    assert_eq!(
+        w.database.is_external_component(plug.component_id()),
+        Err(DatabaseError::Destroyed)
+    );
+}
+
+#[test]
 fn external_net_without_marks_has_no_external_components() {
     let w = world();
     assert_eq!(

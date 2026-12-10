@@ -1073,6 +1073,20 @@ impl DataBase {
             })
     }
 
+    /// Returns whether a component is marked external on a net that is itself external
+    /// (`NetExternalComponents::isExternal`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`], or [`DatabaseError::InvalidComponent`] for a stale,
+    /// foreign, or net-detached component (upstream dereferences a null net for the latter).
+    pub fn is_external_component(&self, id: ComponentId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        let component = self.component(id)?;
+        let net_id = component.net.ok_or(DatabaseError::InvalidComponent)?;
+        Ok(self.net(net_id)?.is_external && component.is_external_component)
+    }
+
     /// Marks or unmarks a component as one of its net's external components.
     ///
     /// Clearing the mark always succeeds, even for a component detached from every net.
