@@ -73,6 +73,23 @@ impl SourceLineList {
         &self.entries[insertion_index]
     }
 
+    /// Removes the entry with the matching source and line, returning whether it existed.
+    ///
+    /// Unlike `delctlline`, which identifies a node by pointer, this uses the
+    /// list's unique source-line key.
+    pub fn delete(&mut self, source: Option<&str>, line: c_long) -> bool {
+        if let Some(position) = self
+            .entries
+            .iter()
+            .position(|entry| entry.source.as_deref() == source && entry.line == line)
+        {
+            self.entries.remove(position);
+            true
+        } else {
+            false
+        }
+    }
+
     /// Returns the entries in linked-list order.
     #[must_use]
     pub fn entries(&self) -> &[SourceLine] {
