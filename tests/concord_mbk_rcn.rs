@@ -68,6 +68,13 @@ fn network_node_and_complete_wire_accessors_follow_rcn_fields() {
         database.get_rc_node(second).unwrap().get_connector(),
         Some(connector)
     );
+    assert_eq!(
+        database
+            .get_connector(connector)
+            .unwrap()
+            .get_rc_node_indices(),
+        &[2]
+    );
     assert_eq!(database.get_rc_node_by_index(network, 2), Ok(Some(second)));
     assert_eq!(database.get_rc_node_by_index(network, 7), Ok(None));
 
@@ -510,8 +517,20 @@ fn rcn_errors_have_descriptive_messages() {
         "logical RCN network handle is foreign or stale"
     );
     assert_eq!(
+        LogicalError::RcNodeTableAlreadyBuilt.to_string(),
+        "logical RCN node table is already built"
+    );
+    assert_eq!(
+        LogicalError::RcNodeTableNotBuilt.to_string(),
+        "logical RCN node table is not built"
+    );
+    assert_eq!(
         LogicalError::RcNodeIndexOverflow.to_string(),
         "logical RCN node index space is exhausted"
+    );
+    assert_eq!(
+        LogicalError::InvalidRcNodeIndex.to_string(),
+        "logical RCN node index must be nonnegative"
     );
     assert_eq!(
         LogicalError::InvalidRcNode.to_string(),
@@ -1321,5 +1340,1069 @@ fn coupling_operations_report_missing_foreign_stale_and_overflow_errors() {
     assert_eq!(
         database.get_rc_coupling(foreign_coupling),
         Err(LogicalError::InvalidRcCoupling)
+    );
+}
+
+#[test]
+fn sparse_node_table_lifecycle_exposes_raw_endpoints_without_dense_allocation() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let explicit = database
+        .create_rc_node(network)
+        .expect("an explicit node should be allocated");
+    let raw_index = 1_000_000_000;
+    let wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                raw_index,
+                3,
+            ),
+        )
+        .expect("raw wire endpoints should advance NBNODE without allocating nodes");
+
+    assert!(!database.get_rc_network(network).unwrap().has_node_table());
+    assert_eq!(database.get_rc_node_by_index(network, raw_index), Ok(None));
+    database
+        .build_rc_node_table(net)
+        .expect("the signal's sparse node table should build");
+    assert!(database.get_rc_network(network).unwrap().has_node_table());
+    assert_eq!(
+        database.build_rc_node_table(net),
+        Err(LogicalError::RcNodeTableAlreadyBuilt)
+    );
+
+    let raw_node = database
+        .get_rc_node_by_index(network, raw_index)
+        .unwrap()
+        .expect("the raw wire endpoint should be materialized");
+    assert_eq!(
+        database.get_rc_node(raw_node).unwrap().get_index(),
+        raw_index
+    );
+    assert_eq!(
+        database.get_rc_node(raw_node).unwrap().get_wire_ids(),
+        &[wire]
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, 500_000_000),
+        Ok(None),
+        "an unreferenced hole remains absent rather than allocating a dense range"
+    );
+    let other_endpoint = database
+        .get_rc_node_by_index(network, 3)
+        .unwrap()
+        .expect("the other raw endpoint should be materialized");
+    assert_eq!(
+        database.get_rc_node(other_endpoint).unwrap().get_wire_ids(),
+        &[wire]
+    );
+
+    database
+        .free_rc_node_table(net)
+        .expect("the sparse table should be freed");
+    assert!(!database.get_rc_network(network).unwrap().has_node_table());
+    assert_eq!(database.get_rc_node_by_index(network, raw_index), Ok(None));
+    assert_eq!(
+        database.get_rc_node(raw_node),
+        Err(LogicalError::InvalidRcNode)
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, 1),
+        Ok(Some(explicit)),
+        "explicit addlonode records survive freetable"
+    );
+    assert!(
+        database
+            .get_rc_node(explicit)
+            .unwrap()
+            .get_wire_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.free_rc_node_table(net),
+        Err(LogicalError::RcNodeTableNotBuilt)
+    );
+    database
+        .build_rc_node_table(net)
+        .expect("the sparse table can be rebuilt");
+    assert!(
+        database
+            .get_rc_node_by_index(network, raw_index)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn node_table_build_advances_nbnodes_across_free_and_rebuild() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        1
+    );
+    database
+        .build_rc_node_table(net)
+        .expect("the table should build");
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        2
+    );
+
+    let first_after_build = database
+        .create_rc_node(network)
+        .expect("the next explicit node should follow the build boundary");
+    assert_eq!(
+        database.get_rc_node(first_after_build).unwrap().get_index(),
+        2
+    );
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        3
+    );
+
+    database
+        .free_rc_node_table(net)
+        .expect("the table should free without changing NBNODE");
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        3
+    );
+    database
+        .build_rc_node_table(net)
+        .expect("the table should rebuild");
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        4
+    );
+
+    let next_after_rebuild = database
+        .create_rc_node(network)
+        .expect("the next explicit node should follow the rebuild boundary");
+    assert_eq!(
+        database
+            .get_rc_node(next_after_rebuild)
+            .unwrap()
+            .get_index(),
+        4
+    );
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        5
+    );
+}
+
+#[test]
+fn node_table_build_overflow_is_preflighted_without_mutation() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let high_endpoint = i64::MAX - 1;
+    database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                high_endpoint,
+                0,
+            ),
+        )
+        .expect("the largest non-overflowing raw endpoint should be accepted");
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        i64::MAX
+    );
+
+    assert_eq!(
+        database.build_rc_node_table(net),
+        Err(LogicalError::RcNodeIndexOverflow)
+    );
+    assert!(!database.get_rc_network(network).unwrap().has_node_table());
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        i64::MAX
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, high_endpoint),
+        Ok(None)
+    );
+}
+
+#[test]
+fn sparse_node_materialization_requires_a_table_and_checks_indices() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+
+    assert_eq!(
+        database.give_rc_node_by_index(network, 1),
+        Err(LogicalError::RcNodeTableNotBuilt)
+    );
+    database
+        .build_rc_node_table(net)
+        .expect("the sparse table should build");
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        2
+    );
+
+    let node_zero = database
+        .give_rc_node_by_index(network, 0)
+        .expect("node zero can be materialized without raising NBNODE");
+    assert_eq!(database.get_rc_node(node_zero).unwrap().get_index(), 0);
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        2
+    );
+
+    let high_index = 1_000_000_000;
+    let high_node = database
+        .give_rc_node_by_index(network, high_index)
+        .expect("one high sparse index should materialize without a dense range");
+    assert_eq!(
+        database.get_rc_node(high_node).unwrap().get_index(),
+        high_index
+    );
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        high_index + 1
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, 500_000_000),
+        Ok(None)
+    );
+
+    let node_count = database.get_rc_network(network).unwrap().get_node_count();
+    assert_eq!(
+        database.give_rc_node_by_index(network, -1),
+        Err(LogicalError::InvalidRcNodeIndex)
+    );
+    assert_eq!(
+        database.give_rc_node_by_index(network, i64::MAX),
+        Err(LogicalError::RcNodeIndexOverflow)
+    );
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        node_count
+    );
+    assert_eq!(database.get_rc_node_by_index(network, -1), Ok(None));
+    assert_eq!(database.get_rc_node_by_index(network, i64::MAX), Ok(None));
+}
+
+#[test]
+fn connector_pnode_duplicates_and_reciprocal_node_connectors_are_consistent() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let first = database
+        .create_connector(figure, "first", Some(net), LogicalDirection::Input)
+        .expect("the first connector should be created");
+    let second = database
+        .create_connector(figure, "second", Some(net), LogicalDirection::Output)
+        .expect("the second connector should be created");
+
+    database
+        .set_rc_connector_node(first, 5)
+        .expect("the first association should be recorded");
+    database
+        .set_rc_connector_node(first, 5)
+        .expect("duplicate setloconnode calls remain in PNODE");
+    database
+        .set_rc_connector_node(second, 5)
+        .expect("multiple connectors can share a node");
+    assert_eq!(
+        database.get_connector(first).unwrap().get_rc_node_indices(),
+        &[5, 5]
+    );
+    assert_eq!(database.get_rc_node_by_index(network, 5), Ok(None));
+
+    database
+        .build_rc_node_table(net)
+        .expect("connector associations should materialize in the node table");
+    let node_id = database
+        .get_rc_node_by_index(network, 5)
+        .unwrap()
+        .expect("the connector node should be table-visible");
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_connectors(),
+        &[second, first, first],
+        "buildtable adds one reciprocal entry per PNODE occurrence"
+    );
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_connector(),
+        Some(first),
+        "the legacy primary association is separate from the table list order"
+    );
+
+    database
+        .free_rc_node_table(net)
+        .expect("freeing the table should drop its reciprocal list");
+    assert_eq!(
+        database.get_rc_node(node_id),
+        Err(LogicalError::InvalidRcNode)
+    );
+    assert_eq!(
+        database.get_connector(first).unwrap().get_rc_node_indices(),
+        &[5, 5],
+        "PNODE associations survive freetable"
+    );
+    database
+        .build_rc_node_table(net)
+        .expect("the reciprocal list should be rebuilt from PNODE");
+    let node_id = database
+        .get_rc_node_by_index(network, 5)
+        .unwrap()
+        .expect("the rebuilt node should be table-visible");
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_connectors(),
+        &[second, first, first]
+    );
+
+    database
+        .set_rc_connector_node(first, 5)
+        .expect("a duplicate association can also be added with the table built");
+    assert_eq!(
+        database.get_connector(first).unwrap().get_rc_node_indices(),
+        &[5, 5, 5]
+    );
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_connectors(),
+        &[second, first, first],
+        "setloconnode with a built table does not add a duplicate reciprocal entry"
+    );
+    assert_eq!(database.delete_rc_connector_node(first, 5), Ok(true));
+    assert!(
+        database
+            .get_connector(first)
+            .unwrap()
+            .get_rc_node_indices()
+            .is_empty(),
+        "delloconnode removes every matching PNODE number"
+    );
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_connectors(),
+        &[second]
+    );
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_connector(),
+        Some(second)
+    );
+    assert_eq!(database.delete_rc_connector_node(first, 5), Ok(false));
+    assert_eq!(database.delete_rc_connector_node(second, 5), Ok(true));
+    assert!(
+        database
+            .get_rc_node(node_id)
+            .unwrap()
+            .get_connectors()
+            .is_empty()
+    );
+}
+
+#[test]
+fn node_table_wire_adjacency_tracks_creation_deletion_and_deleted_flags() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let live = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                10,
+                20,
+            ),
+        )
+        .expect("the live wire should be created");
+    let deleted_before_build = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::RESI,
+                LogicalRcWireFlags::DELETED,
+                2.0,
+                0.0,
+                30,
+                40,
+            ),
+        )
+        .expect("the deleted-marked wire should be retained in PWIRE");
+
+    database
+        .build_rc_node_table(net)
+        .expect("the node table should build");
+    let node10 = database
+        .get_rc_node_by_index(network, 10)
+        .unwrap()
+        .expect("the live wire endpoint should be materialized");
+    assert_eq!(
+        database.get_rc_node(node10).unwrap().get_wire_ids(),
+        &[live]
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, 30),
+        Ok(None),
+        "buildtable skips deleted-marked wires"
+    );
+    assert_eq!(database.find_rc_wire(network, 30, 40), Ok(None));
+    assert_eq!(
+        database
+            .get_rc_wire(deleted_before_build)
+            .unwrap()
+            .get_flags(),
+        LogicalRcWireFlags::DELETED
+    );
+
+    let deleted_after_build = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::RESI,
+                LogicalRcWireFlags::DELETED,
+                3.0,
+                0.0,
+                50,
+                60,
+            ),
+        )
+        .expect("addlowire links a new wire even if RCN_FLAG_DEL is set");
+    let node50 = database
+        .get_rc_node_by_index(network, 50)
+        .unwrap()
+        .expect("a live-table addlowire materializes both endpoints");
+    assert_eq!(
+        database.get_rc_node(node50).unwrap().get_wire_ids(),
+        &[deleted_after_build]
+    );
+    assert_eq!(database.find_rc_wire(network, 50, 60), Ok(None));
+
+    let marked_live = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU2,
+                LogicalRcWireFlags::from_bits(0),
+                2.5,
+                0.0,
+                80,
+                90,
+            ),
+        )
+        .expect("a live wire should be added before marking it deleted");
+    let node80 = database
+        .get_rc_node_by_index(network, 80)
+        .unwrap()
+        .expect("the live wire endpoint should materialize");
+    let node90 = database
+        .get_rc_node_by_index(network, 90)
+        .unwrap()
+        .expect("the second live wire endpoint should materialize");
+    assert_eq!(
+        database.get_rc_node(node80).unwrap().get_wire_ids(),
+        &[marked_live]
+    );
+    assert_eq!(
+        database.find_rc_wire(network, 80, 90),
+        Ok(Some(marked_live))
+    );
+    let wire_count = database.get_rc_network(network).unwrap().get_wire_count();
+    database
+        .mark_rc_wire_deleted(marked_live)
+        .expect("setdellowire should keep the record and remove adjacency");
+    assert_eq!(
+        database.get_rc_wire(marked_live).unwrap().get_flags(),
+        LogicalRcWireFlags::DELETED
+    );
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_wire_count(),
+        wire_count
+    );
+    assert!(
+        database
+            .get_rc_node(node80)
+            .unwrap()
+            .get_wire_ids()
+            .is_empty()
+    );
+    assert!(
+        database
+            .get_rc_node(node90)
+            .unwrap()
+            .get_wire_ids()
+            .is_empty()
+    );
+    assert_eq!(database.find_rc_wire(network, 80, 90), Ok(None));
+    database
+        .mark_rc_wire_deleted(marked_live)
+        .expect("marking an already-deleted wire is harmless");
+    assert_eq!(database.delete_rc_wire(network, 80, 90), Ok(true));
+    assert_eq!(
+        database.get_rc_wire(marked_live),
+        Err(LogicalError::InvalidRcWire)
+    );
+
+    let added = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::POLY,
+                LogicalRcWireFlags::from_bits(0),
+                4.0,
+                0.0,
+                10,
+                50,
+            ),
+        )
+        .expect("a live-table wire should be prepended to both node lists");
+    assert_eq!(
+        database.get_rc_node(node10).unwrap().get_wire_ids(),
+        &[added, live]
+    );
+    assert_eq!(database.delete_rc_wire(network, 50, 60), Ok(true));
+    assert!(
+        database
+            .get_rc_node(node50)
+            .unwrap()
+            .get_wire_ids()
+            .contains(&added)
+    );
+    assert!(
+        !database
+            .get_rc_node(node50)
+            .unwrap()
+            .get_wire_ids()
+            .contains(&deleted_after_build)
+    );
+    assert_eq!(database.delete_rc_wire(network, 10, 20), Ok(true));
+    assert_eq!(
+        database.get_rc_node(node10).unwrap().get_wire_ids(),
+        &[added]
+    );
+    assert_eq!(database.delete_rc_wire(network, 10, 50), Ok(true));
+    assert!(
+        database
+            .get_rc_node(node10)
+            .unwrap()
+            .get_wire_ids()
+            .is_empty()
+    );
+
+    let self_wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::UNKNOWN,
+                LogicalRcWireFlags::from_bits(0),
+                5.0,
+                0.0,
+                70,
+                70,
+            ),
+        )
+        .expect("self wires contribute two WIRELIST entries");
+    let node70 = database
+        .get_rc_node_by_index(network, 70)
+        .unwrap()
+        .expect("the self-wire endpoint should be materialized");
+    assert_eq!(
+        database.get_rc_node(node70).unwrap().get_wire_ids(),
+        &[self_wire, self_wire]
+    );
+    assert_eq!(database.delete_rc_wire(network, 70, 70), Ok(true));
+    assert!(
+        database
+            .get_rc_node(node70)
+            .unwrap()
+            .get_wire_ids()
+            .is_empty()
+    );
+}
+
+#[test]
+fn node_table_wire_lookup_follows_wirelist_build_order() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let oldest = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                1,
+                2,
+            ),
+        )
+        .expect("the oldest wire should be created");
+    let newest = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU2,
+                LogicalRcWireFlags::from_bits(0),
+                2.0,
+                0.0,
+                2,
+                1,
+            ),
+        )
+        .expect("the newest reversed-endpoint wire should be created");
+
+    database
+        .build_rc_node_table(net)
+        .expect("the node table should build");
+    let node = database
+        .get_rc_node_by_index(network, 1)
+        .unwrap()
+        .expect("the shared endpoint should be materialized");
+    assert_eq!(
+        database.get_rc_node(node).unwrap().get_wire_ids(),
+        &[oldest, newest]
+    );
+    assert_eq!(database.find_rc_wire(network, 1, 2), Ok(Some(oldest)));
+    assert_eq!(database.delete_rc_wire(network, 1, 2), Ok(true));
+    assert_eq!(database.find_rc_wire(network, 1, 2), Ok(Some(oldest)));
+    assert_eq!(
+        database.get_rc_node(node).unwrap().get_wire_ids(),
+        &[oldest]
+    );
+}
+
+#[test]
+fn node_table_wire_lookup_materializes_first_endpoint_and_advances_nbnodes() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    database
+        .build_rc_node_table(net)
+        .expect("the sparse table should build");
+
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        2
+    );
+    assert_eq!(database.find_rc_wire(network, 17, 18), Ok(None));
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        18,
+        "getlowire's givelonode call advances NBNODE to node1 + 1"
+    );
+    let queried_node = database
+        .get_rc_node_by_index(network, 17)
+        .unwrap()
+        .expect("the first lookup endpoint should be materialized");
+    assert!(
+        database
+            .get_rc_node(queried_node)
+            .unwrap()
+            .get_wire_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, 18),
+        Ok(None),
+        "lookup does not materialize the second endpoint"
+    );
+    assert_eq!(
+        database.find_rc_wire(network, -1, 18),
+        Err(LogicalError::InvalidRcNodeIndex)
+    );
+    assert_eq!(
+        database.find_rc_wire(network, i64::MAX, 18),
+        Err(LogicalError::RcNodeIndexOverflow)
+    );
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_node_count(),
+        18,
+        "failed lookups do not partially mutate the table or NBNODE"
+    );
+}
+
+#[test]
+fn node_table_coupling_adjacency_tracks_build_add_delete_and_network_free() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    let network_b = database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+    let base = database
+        .create_rc_coupling(signal_a, 7, signal_b, 8, 0.5)
+        .expect("the base coupling should be created");
+    let self_coupling = database
+        .create_rc_coupling(signal_a, 7, signal_a, 7, 0.25)
+        .expect("a self-coupling should be created");
+    let zero_endpoint = database
+        .create_rc_coupling(signal_a, 0, signal_b, 11, 0.125)
+        .expect("node zero is a valid raw endpoint");
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 0, signal_b, 11),
+        Ok(Some(zero_endpoint)),
+        "without a table, node zero remains a PCTC wildcard"
+    );
+
+    database
+        .build_rc_node_table(signal_a)
+        .expect("the first node table should build");
+    database
+        .build_rc_node_table(signal_b)
+        .expect("the second node table should build");
+    let node_a = database
+        .get_rc_node_by_index(network_a, 7)
+        .unwrap()
+        .expect("the first coupling endpoint should be materialized");
+    let node_b = database
+        .get_rc_node_by_index(network_b, 8)
+        .unwrap()
+        .expect("the peer endpoint should be materialized");
+    let node_zero = database
+        .get_rc_node_by_index(network_a, 0)
+        .unwrap()
+        .expect("the reserved node zero is materialized");
+    assert_eq!(
+        database.get_rc_node(node_a).unwrap().get_coupling_ids(),
+        &[base, self_coupling, self_coupling]
+    );
+    assert_eq!(
+        database.get_rc_node(node_b).unwrap().get_coupling_ids(),
+        &[base]
+    );
+    assert!(
+        database
+            .get_rc_node(node_zero)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 7, signal_b, 8),
+        Ok(Some(base)),
+        "getloctc uses CTCLIST when a table and nonzero first endpoint exist"
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 0, signal_b, 11),
+        Ok(None),
+        "with a table, getloctc searches node zero's empty CTCLIST"
+    );
+
+    let added = database
+        .create_rc_coupling(signal_a, 7, signal_b, 9, 0.75)
+        .expect("addloctc should update already-built CTCLIST adjacency");
+    let negative = database
+        .create_rc_coupling(signal_a, 7, signal_b, 8, -0.1)
+        .expect("negative coupling capacitances are retained");
+    assert_eq!(
+        database.get_rc_node(node_a).unwrap().get_coupling_ids(),
+        &[negative, added, base, self_coupling, self_coupling]
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 7, signal_b, 9),
+        Ok(true)
+    );
+    assert_eq!(
+        database.get_rc_node(node_a).unwrap().get_coupling_ids(),
+        &[negative, base, self_coupling, self_coupling]
+    );
+    assert_eq!(
+        database.free_rc_couplings_for_signals(figure, &[signal_a]),
+        Ok(())
+    );
+    assert_eq!(
+        database.get_rc_node(node_a).unwrap().get_coupling_ids(),
+        &[negative]
+    );
+    assert_eq!(
+        database.get_rc_node(node_b).unwrap().get_coupling_ids(),
+        &[negative]
+    );
+    let node_b11 = database
+        .get_rc_node_by_index(network_b, 11)
+        .unwrap()
+        .expect("the nonzero peer endpoint should be materialized");
+    assert!(
+        database
+            .get_rc_node(node_b11)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+
+    database
+        .free_rc_network(network_a)
+        .expect("freeing one network should remove peer adjacency");
+    assert!(
+        database
+            .get_rc_node(node_b)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+    assert!(database.get_rc_network(network_b).unwrap().has_node_table());
+}
+
+#[test]
+fn node_table_coupling_deletion_uses_pcts_newest_first() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+    let oldest = database
+        .create_rc_coupling(signal_a, 7, signal_b, 8, 0.25)
+        .expect("the oldest duplicate should be created");
+    let newest = database
+        .create_rc_coupling(signal_a, 7, signal_b, 8, 0.5)
+        .expect("the newest duplicate should be created");
+
+    database
+        .build_rc_node_table(signal_a)
+        .expect("the first table should build");
+    database
+        .build_rc_node_table(signal_b)
+        .expect("the second table should build");
+    let node_a = database
+        .get_rc_node_by_index(network_a, 7)
+        .unwrap()
+        .expect("the first endpoint should be table-visible");
+    assert_eq!(
+        database.get_rc_node(node_a).unwrap().get_coupling_ids(),
+        &[oldest, newest],
+        "buildtable's prepends reverse pre-existing PCTC traversal order"
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 7, signal_b, 8),
+        Ok(Some(oldest)),
+        "getloctc follows CTCLIST order when a table exists"
+    );
+
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 7, signal_b, 8),
+        Ok(true)
+    );
+    assert_eq!(
+        database.get_rc_coupling(newest),
+        Err(LogicalError::InvalidRcCoupling),
+        "delloctc selects newest-first from PCTC rather than CTCLIST"
+    );
+    assert_eq!(
+        database.get_rc_coupling(oldest).unwrap().get_capacitance(),
+        0.25
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[oldest]
+    );
+    assert_eq!(
+        database.get_rc_node(node_a).unwrap().get_coupling_ids(),
+        &[oldest]
+    );
+}
+
+#[test]
+fn node_table_coupling_deletion_keeps_node_zero_as_a_pctc_wildcard() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+    let oldest = database
+        .create_rc_coupling(signal_a, 4, signal_b, 9, 0.25)
+        .expect("the oldest matching coupling should be created");
+    let newest = database
+        .create_rc_coupling(signal_a, 5, signal_b, 9, 0.5)
+        .expect("the newest matching coupling should be created");
+
+    database
+        .build_rc_node_table(signal_a)
+        .expect("the first table should build");
+    database
+        .build_rc_node_table(signal_b)
+        .expect("the second table should build");
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 0, signal_b, 9),
+        Ok(None),
+        "table-backed getloctc reads node zero's empty CTCLIST"
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 0, signal_b, 9),
+        Ok(true),
+        "delloctc still treats node zero as a wildcard and searches PCTC"
+    );
+    assert_eq!(
+        database.get_rc_coupling(newest),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.get_rc_coupling(oldest).unwrap().get_capacitance(),
+        0.25
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[oldest]
+    );
+}
+
+#[test]
+fn node_table_and_connector_operations_reject_foreign_stale_and_missing_handles() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let connector = database
+        .create_connector(figure, "port", Some(net), LogicalDirection::Input)
+        .expect("the connector should be created");
+    let networkless = signal(&mut database, figure, 2, "networkless");
+    let networkless_connector = database
+        .create_connector(
+            figure,
+            "networkless-port",
+            Some(networkless),
+            LogicalDirection::Output,
+        )
+        .expect("the networkless connector should be created");
+
+    assert_eq!(
+        database.free_rc_node_table(net),
+        Err(LogicalError::RcNodeTableNotBuilt)
+    );
+    assert_eq!(
+        database.set_rc_connector_node(networkless_connector, 1),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+
+    let mut foreign_database = LogicalDatabase::new();
+    let foreign_figure = foreign_database
+        .create_figure("foreign")
+        .expect("the foreign figure should be created");
+    let foreign_signal = signal(&mut foreign_database, foreign_figure, 1, "foreign");
+    foreign_database
+        .create_rc_network(foreign_signal)
+        .expect("the foreign network should be created");
+    let foreign_connector = foreign_database
+        .create_connector(
+            foreign_figure,
+            "foreign-port",
+            Some(foreign_signal),
+            LogicalDirection::Input,
+        )
+        .expect("the foreign connector should be created");
+    assert_eq!(
+        database.build_rc_node_table(foreign_signal),
+        Err(LogicalError::InvalidSignal)
+    );
+    assert_eq!(
+        database.set_rc_connector_node(foreign_connector, 1),
+        Err(LogicalError::InvalidConnector)
+    );
+
+    assert_eq!(database.delete_connector(figure, "port"), Ok(true));
+    assert_eq!(
+        database.set_rc_connector_node(connector, 1),
+        Err(LogicalError::InvalidConnector)
+    );
+    database
+        .free_rc_network(network)
+        .expect("the local network should be freed");
+    assert_eq!(
+        database.build_rc_node_table(net),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(
+        database.set_rc_connector_node(networkless_connector, 1),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(
+        database.delete_rc_connector_node(networkless_connector, 1),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(database.delete_signal(figure, 1), Ok(true));
+    assert_eq!(
+        database.build_rc_node_table(net),
+        Err(LogicalError::InvalidSignal)
     );
 }

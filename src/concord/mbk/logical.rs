@@ -234,10 +234,16 @@ pub enum LogicalError {
     InvalidPassiveType,
     /// A logical signal already owns a parasitic RC network.
     DuplicateRcNetwork,
-    /// A parasitic RC network handle is foreign or stale.
+    /// A parasitic network handle is foreign or stale.
     InvalidRcNetwork,
+    /// A per-signal parasitic node table already exists.
+    RcNodeTableAlreadyBuilt,
+    /// A per-signal parasitic node table does not exist.
+    RcNodeTableNotBuilt,
     /// The next parasitic node index cannot be represented.
     RcNodeIndexOverflow,
+    /// A sparse-table node index is negative.
+    InvalidRcNodeIndex,
     /// A parasitic node handle is foreign or stale.
     InvalidRcNode,
     /// A parasitic wire handle is foreign or stale.
@@ -290,7 +296,10 @@ impl fmt::Display for LogicalError {
             Self::InvalidPassiveType => "logical passive element type is unsupported for its kind",
             Self::DuplicateRcNetwork => "logical signal already has an RCN network",
             Self::InvalidRcNetwork => "logical RCN network handle is foreign or stale",
+            Self::RcNodeTableAlreadyBuilt => "logical RCN node table is already built",
+            Self::RcNodeTableNotBuilt => "logical RCN node table is not built",
             Self::RcNodeIndexOverflow => "logical RCN node index space is exhausted",
+            Self::InvalidRcNodeIndex => "logical RCN node index must be nonnegative",
             Self::InvalidRcNode => "logical RCN node handle is foreign or stale",
             Self::InvalidRcWire => "logical RCN wire handle is foreign or stale",
             Self::InvalidRcCoupling => "logical RCN coupling handle is foreign or stale",
@@ -399,6 +408,8 @@ pub struct LogicalConnector {
     name: InternedName,
     signal: Option<LogicalSignalId>,
     direction: LogicalDirection,
+    /// `PNODE`: node numbers are prepended and duplicate associations are retained.
+    rc_node_indices: Vec<i64>,
     user: UserData,
 }
 
@@ -419,6 +430,14 @@ impl LogicalConnector {
     #[must_use]
     pub const fn get_direction(&self) -> LogicalDirection {
         self.direction
+    }
+
+    /// Returns this connector's RCN `PNODE` numbers in list order.
+    ///
+    /// Repeated node numbers are retained, matching repeated `setloconnode` calls.
+    #[must_use]
+    pub fn get_rc_node_indices(&self) -> &[i64] {
+        &self.rc_node_indices
     }
 }
 
@@ -868,6 +887,7 @@ impl LogicalDatabase {
             name: Arc::clone(&canonical),
             signal,
             direction,
+            rc_node_indices: Vec::new(),
             user: UserData::new(),
         }));
         figure_mut.connector_names.insert(canonical, slot);
