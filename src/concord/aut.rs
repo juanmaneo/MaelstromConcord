@@ -4,6 +4,28 @@ use std::collections::hash_map::Entry;
 /// The upstream header providing Concord's AUT surface.
 pub const UPSTREAM_HEADERS: &[&str] = &["aut.h"];
 
+/// Returns the POSIX basename, stripping a matching dot-prefixed extension as Alliance does.
+/// Input strings are interpreted up to their first NUL byte, like C strings.
+#[must_use]
+pub fn aut_basename(path: &str, extension: Option<&str>) -> String {
+    let c_path = truncate_at_nul(path);
+    let trimmed = c_path.trim_end_matches('/');
+    let base = if trimmed.is_empty() {
+        if c_path.is_empty() { "." } else { "/" }
+    } else {
+        trimmed.rsplit('/').next().unwrap_or(trimmed)
+    };
+    extension
+        .and_then(|ext| base.strip_suffix(truncate_at_nul(ext)))
+        .and_then(|stem| stem.strip_suffix('.'))
+        .unwrap_or(base)
+        .to_owned()
+}
+
+fn truncate_at_nul(text: &str) -> &str {
+    text.split('\0').next().unwrap_or_default()
+}
+
 /// An owned key-value item from an AUT hash table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HashElement {

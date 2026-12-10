@@ -1,4 +1,28 @@
-use maelstrom_concord::concord::aut::{HashTable, HashTable2};
+use maelstrom_concord::concord::aut::{HashTable, HashTable2, aut_basename};
+
+#[test]
+fn basename_matches_alliance_path_and_extension_rules() {
+    for (path, extension, expected) in [
+        ("/tmp/design.vhd", Some("vhd"), "design"),
+        ("dir/design.vhd///", Some("vhd"), "design"),
+        ("design.vhd", Some("VHD"), "design.vhd"),
+        ("design.vhd", Some(".vhd"), "design.vhd"),
+        (".vhd", Some("vhd"), ""),
+        ("name.", Some(""), "name"),
+        ("name", Some("name"), "name"),
+        ("", None, "."),
+        ("////", None, "/"),
+        ("a//b/", None, "b"),
+        ("a/..", None, ".."),
+        ("file.vhd\0ignored", Some("vhd\0ignored"), "file"),
+    ] {
+        assert_eq!(
+            aut_basename(path, extension),
+            expected,
+            "{path:?} {extension:?}"
+        );
+    }
+}
 
 #[test]
 fn hash_table_add_search_and_duplicate_update_by_string_key() {

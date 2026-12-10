@@ -83,7 +83,8 @@ AUT-local deprecation marker was audited.
 | `createautgraph`, `searchautgraphnode`, `searchautgrapharc`, `addautgraphnode`, `addautgrapharc`, `delautgraphnode`, `delautgrapharc`, `destroyautgraph`, `viewautgraph` | not implemented | Graph and callback-based view APIs remain unported. |
 | `autalloc`, `autresize`, `autfree`, `autallocblock`, `autallocheap`, `autresizeblock`, `autfreeblock`, `autfreeheap` | not applicable | Rust's typed allocation and ownership replace the C raw-memory allocator facade. |
 | `autenv`, `autexit`, `HEAD_AUTDEBUG`, `AUT_DEBUG_ON`, `AUT_HASH_PRIME_NUMBER`, `AUT_HASH_MAX_SCAN`, `AUT_HASH_STRETCH_FACTOR`, `autdebug`, `addautdebug`, `delautdebug`, `allocautdebug`, `freeautdebug`, `autbegin`, `autend` | not implemented | Initialization, process exit, mutable globals, and debug-stack behavior remain unported. |
-| `sortautcompare`, `sortautarray`, `autbasename`, `autnamealloc` | not implemented | Sorting callbacks, path formatting, and global name interning remain unported. |
+| `autbasename` | implemented (`aut::aut_basename`) | Source-derived from `autenv.c:116-145` (glibc `basename` plus Alliance's dot-extension stripping); returns an owned `String`, and the C copy-and-free step is replaced by Rust ownership. Input is truncated at the first NUL like the C strings. Covered by `tests/concord_aut.rs`; not Oracle-tested. |
+| `sortautcompare`, `sortautarray`, `autnamealloc` | not implemented | Sorting callbacks and global name interning remain unported. |
 
 ## BDD declaration status
 
