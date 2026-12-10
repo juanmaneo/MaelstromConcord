@@ -483,3 +483,190 @@ fn rcn_errors_have_descriptive_messages() {
         "logical RCN wire handle is foreign or stale"
     );
 }
+
+#[test]
+fn network_capacitance_and_wire_mutators_match_rcn_float_operations() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+
+    assert_eq!(database.get_rc_network_capacitance(network), Ok(0.0));
+    assert_eq!(database.set_rc_network_capacitance(network, 3.75), Ok(3.75));
+    assert_eq!(database.get_rc_network_capacitance(network), Ok(3.75));
+    assert_eq!(
+        database.get_rc_network(network).unwrap().get_capacitance(),
+        3.75
+    );
+
+    let wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                12.0,
+                1.25,
+                1,
+                2,
+            ),
+        )
+        .expect("the wire should be created");
+    database
+        .add_rc_wire_capacitance(wire, 0.25)
+        .expect("the wire handle should resolve");
+    assert_eq!(database.get_rc_wire(wire).unwrap().get_capacitance(), 1.5);
+    database
+        .set_rc_wire_capacitance(wire, 2.75)
+        .expect("the wire handle should resolve");
+    assert_eq!(database.get_rc_wire(wire).unwrap().get_capacitance(), 2.75);
+
+    database
+        .add_rc_wire_resistance(wire, 3.0)
+        .expect("the wire handle should resolve");
+    assert_eq!(database.get_rc_wire(wire).unwrap().get_resistance(), 15.0);
+    database
+        .set_rc_wire_resistance(wire, 6.0)
+        .expect("the wire handle should resolve");
+    database
+        .add_parallel_rc_wire_resistance(wire, 3.0)
+        .expect("the wire handle should resolve");
+    assert_eq!(database.get_rc_wire(wire).unwrap().get_resistance(), 2.0);
+
+    let zero_wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::RESI,
+                LogicalRcWireFlags::from_bits(0),
+                -0.0,
+                0.0,
+                3,
+                4,
+            ),
+        )
+        .expect("the zero-resistance wire should be created");
+    database
+        .add_parallel_rc_wire_resistance(zero_wire, 5.0)
+        .expect("the zero-resistance wire handle should resolve");
+    assert_eq!(
+        database
+            .get_rc_wire(zero_wire)
+            .unwrap()
+            .get_resistance()
+            .to_bits(),
+        0.0_f32.to_bits(),
+        "a zero current resistance stores positive 0.0"
+    );
+    database
+        .set_rc_wire_resistance(zero_wire, 8.0)
+        .expect("the zero-resistance wire handle should resolve");
+    database
+        .add_parallel_rc_wire_resistance(zero_wire, -0.0)
+        .expect("the zero added resistance should be accepted");
+    assert_eq!(
+        database
+            .get_rc_wire(zero_wire)
+            .unwrap()
+            .get_resistance()
+            .to_bits(),
+        0.0_f32.to_bits(),
+        "a zero added resistance stores positive 0.0"
+    );
+}
+
+#[test]
+fn network_capacitance_and_wire_mutators_reject_missing_and_stale_handles() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let networkless = signal(&mut database, figure, 2, "networkless");
+    assert_eq!(database.get_rc_network_for_signal(networkless), Ok(None));
+
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                2.0,
+                1,
+                2,
+            ),
+        )
+        .expect("the wire should be created");
+    assert_eq!(database.delete_rc_wire(network, 1, 2), Ok(true));
+
+    assert_eq!(
+        database.add_rc_wire_capacitance(wire, 1.0),
+        Err(LogicalError::InvalidRcWire)
+    );
+    assert_eq!(
+        database.set_rc_wire_capacitance(wire, 1.0),
+        Err(LogicalError::InvalidRcWire)
+    );
+    assert_eq!(
+        database.add_rc_wire_resistance(wire, 1.0),
+        Err(LogicalError::InvalidRcWire)
+    );
+    assert_eq!(
+        database.set_rc_wire_resistance(wire, 1.0),
+        Err(LogicalError::InvalidRcWire)
+    );
+    assert_eq!(
+        database.add_parallel_rc_wire_resistance(wire, 1.0),
+        Err(LogicalError::InvalidRcWire)
+    );
+
+    database
+        .free_rc_network(network)
+        .expect("the network should be freed");
+    assert_eq!(
+        database.get_rc_network_capacitance(network),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(
+        database.set_rc_network_capacitance(network, 1.0),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+
+    let mut foreign_database = LogicalDatabase::new();
+    let foreign_figure = foreign_database
+        .create_figure("foreign")
+        .expect("the foreign figure should be created");
+    let foreign_signal = signal(&mut foreign_database, foreign_figure, 1, "foreign");
+    let foreign_network = foreign_database
+        .create_rc_network(foreign_signal)
+        .expect("the foreign network should be created");
+    let foreign_wire = foreign_database
+        .create_rc_wire(
+            foreign_network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                2.0,
+                1,
+                2,
+            ),
+        )
+        .expect("the foreign wire should be created");
+    assert_eq!(
+        database.set_rc_network_capacitance(foreign_network, 1.0),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(
+        database.set_rc_wire_capacitance(foreign_wire, 1.0),
+        Err(LogicalError::InvalidRcWire)
+    );
+}

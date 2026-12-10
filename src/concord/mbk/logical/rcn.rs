@@ -127,6 +127,8 @@ pub struct LogicalRcWireParams {
 #[derive(Debug, PartialEq)]
 pub struct LogicalRcNetwork {
     id: LogicalRcNetworkId,
+    /// Stored total network capacitance (`CAPA`), initialized to 0.0.
+    capacitance: f32,
     /// Upstream `NBNODE`: starts at 1 and tracks the high-water node number plus one.
     node_count: i64,
     /// Nodes explicitly allocated by `addlonode`; wire endpoints need not be in this list.
@@ -140,6 +142,7 @@ impl LogicalRcNetwork {
     fn new(id: LogicalRcNetworkId) -> Self {
         Self {
             id,
+            capacitance: 0.0,
             node_count: 1,
             nodes: Vec::new(),
             node_indexes: HashMap::new(),
@@ -161,6 +164,12 @@ impl LogicalRcNetwork {
             figure_index: self.id.figure_index,
             index: self.id.signal_index,
         }
+    }
+
+    /// Returns the stored network capacitance (`getcapa`); this does not calculate it.
+    #[must_use]
+    pub const fn get_capacitance(&self) -> f32 {
+        self.capacitance
     }
 
     /// Returns explicitly allocated node handles in allocation order.
@@ -365,6 +374,34 @@ impl LogicalDatabase {
         self.rc_network_ref(id)
     }
 
+    /// Reads the stored network capacitance (`getcapa`).
+    ///
+    /// This returns `lorcnet_list.CAPA` as stored; it does not calculate capacitance from wires
+    /// or coupling records (`rcncalccapa`).
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle.
+    pub fn get_rc_network_capacitance(
+        &self,
+        network_id: LogicalRcNetworkId,
+    ) -> Result<f32, LogicalError> {
+        Ok(self.rc_network_ref(network_id)?.capacitance)
+    }
+
+    /// Sets the stored network capacitance (`setcapa`) and returns the assigned value.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle.
+    pub fn set_rc_network_capacitance(
+        &mut self,
+        network_id: LogicalRcNetworkId,
+        capacitance: f32,
+    ) -> Result<f32, LogicalError> {
+        let network = self.rc_network_mut(network_id)?;
+        network.capacitance = capacitance;
+        Ok(network.capacitance)
+    }
+
     /// Frees a network (`freelorcnet`-style).
     ///
     /// The owned graph is dropped without Alliance's `LOFIGCHAIN`/connector-`PNODE` side
@@ -529,6 +566,80 @@ impl LogicalDatabase {
             .ok_or(LogicalError::InvalidRcWire)
     }
 
+    /// Adds to a wire's capacitance (`addcapawire`).
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle.
+    pub fn add_rc_wire_capacitance(
+        &mut self,
+        wire_id: LogicalRcWireId,
+        capacitance: f32,
+    ) -> Result<(), LogicalError> {
+        self.rc_wire_mut(wire_id)?.params.capacitance += capacitance;
+        Ok(())
+    }
+
+    /// Replaces a wire's capacitance (`setcapawire`).
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle.
+    pub fn set_rc_wire_capacitance(
+        &mut self,
+        wire_id: LogicalRcWireId,
+        capacitance: f32,
+    ) -> Result<(), LogicalError> {
+        self.rc_wire_mut(wire_id)?.params.capacitance = capacitance;
+        Ok(())
+    }
+
+    /// Adds to a wire's resistance (`addresiwire`).
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle.
+    pub fn add_rc_wire_resistance(
+        &mut self,
+        wire_id: LogicalRcWireId,
+        resistance: f32,
+    ) -> Result<(), LogicalError> {
+        self.rc_wire_mut(wire_id)?.params.resistance += resistance;
+        Ok(())
+    }
+
+    /// Replaces a wire's resistance (`setresiwire`).
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle.
+    pub fn set_rc_wire_resistance(
+        &mut self,
+        wire_id: LogicalRcWireId,
+        resistance: f32,
+    ) -> Result<(), LogicalError> {
+        self.rc_wire_mut(wire_id)?.params.resistance = resistance;
+        Ok(())
+    }
+
+    /// Combines a wire's resistance in parallel (`addpararesiwire`).
+    ///
+    /// Alliance stores 0.0 if either resistance compares equal to zero; otherwise it stores
+    /// `1 / (1 / current + 1 / added)` using `float` arithmetic.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle.
+    pub fn add_parallel_rc_wire_resistance(
+        &mut self,
+        wire_id: LogicalRcWireId,
+        resistance: f32,
+    ) -> Result<(), LogicalError> {
+        let wire = self.rc_wire_mut(wire_id)?;
+        let current = wire.params.resistance;
+        wire.params.resistance = if current == 0.0 || resistance == 0.0 {
+            0.0
+        } else {
+            1.0_f32 / (1.0_f32 / current + 1.0_f32 / resistance)
+        };
+        Ok(())
+    }
+
     /// Finds the newest live, undirected endpoint match (`getlowire`).
     ///
     /// Wires with `RCN_FLAG_DEL` are skipped, matching `getlowire`. The node-table adjacency
@@ -585,6 +696,17 @@ impl LogicalDatabase {
         } else {
             Ok(false)
         }
+    }
+
+    fn rc_wire_mut(&mut self, id: LogicalRcWireId) -> Result<&mut LogicalRcWire, LogicalError> {
+        let network = self
+            .rc_network_mut(id.network)
+            .map_err(|_| LogicalError::InvalidRcWire)?;
+        network
+            .wires
+            .get_mut(id.index)
+            .and_then(Option::as_mut)
+            .ok_or(LogicalError::InvalidRcWire)
     }
 
     fn rc_network_ref(&self, id: LogicalRcNetworkId) -> Result<&LogicalRcNetwork, LogicalError> {
