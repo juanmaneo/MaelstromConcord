@@ -211,6 +211,21 @@ mod tests {
         panic!("child did not finish within the test timeout");
     }
 
+    fn poll_until_reaped_without_queueing(registry: &mut MbkChildRegistry) {
+        for _ in 0..500 {
+            assert_eq!(
+                registry.poll().expect("poll children"),
+                0,
+                "auto-acknowledged child must never be queued"
+            );
+            if registry.running_children() == 0 {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("auto-acknowledged child was not reaped within the test timeout");
+    }
+
     #[test]
     fn wait_supports_nonblocking_and_blocking_modes() {
         let mut registry = MbkChildRegistry::new();
@@ -252,8 +267,7 @@ mod tests {
         registry.set_auto_ack(id);
 
         assert_eq!(registry.wait(id, true).unwrap(), None);
-        thread::sleep(Duration::from_millis(40));
-        assert_eq!(registry.poll().unwrap(), 0);
+        poll_until_reaped_without_queueing(&mut registry);
         assert_eq!(registry.running_children(), 0);
         assert_eq!(registry.queued_statuses(), 0);
         assert_eq!(
