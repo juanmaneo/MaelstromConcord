@@ -1756,6 +1756,23 @@ impl DataBase {
         Ok(self.technology(technology_id)?.find_layer(name))
     }
 
+    /// Ports `Technology::getLayer(Name)`: resolves a real layer name first, then a layer alias.
+    ///
+    /// Only basic layers are modeled, so the result equals [`DataBase::get_basic_layer`]. The
+    /// return type is expected to widen to a layer-kind handle once other layer types are ported.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign.
+    pub fn get_layer(
+        &self,
+        technology_id: TechnologyId,
+        name: &str,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.get_basic_layer(technology_id, name)
+    }
+
     /// Ports `Technology::addLayerAlias(reference, alias)`.
     ///
     /// Returns `Ok(true)` when `alias` now resolves to the layer that `reference` (a layer name or
