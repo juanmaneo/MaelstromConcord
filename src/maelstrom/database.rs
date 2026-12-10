@@ -1838,15 +1838,41 @@ impl DataBase {
         technology_id: TechnologyId,
         index: u32,
     ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.nth_layer_by_material(technology_id, index, Material::Metal)
+    }
+
+    /// Returns the zero-based cut layer in ascending mask order, if present.
+    ///
+    /// Only basic layers are represented; symbolic and other layer types are not modeled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] for a destroyed database,
+    /// [`DatabaseError::InvalidTechnology`] for a stale or foreign technology, or
+    /// [`DatabaseError::InvalidBasicLayer`] for an inconsistent layer handle.
+    pub fn get_nth_cut(
+        &self,
+        technology_id: TechnologyId,
+        index: u32,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.nth_layer_by_material(technology_id, index, Material::Cut)
+    }
+
+    fn nth_layer_by_material(
+        &self,
+        technology_id: TechnologyId,
+        index: u32,
+        material: Material,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
         self.ensure_alive()?;
         let technology = self.technology(technology_id)?;
-        let mut metal_index = 0_u32;
+        let mut matching_index = 0_u32;
         for layer_id in &technology.basic_layers {
-            if self.basic_layer(*layer_id)?.material == Material::Metal {
-                if metal_index == index {
+            if self.basic_layer(*layer_id)?.material == material {
+                if matching_index == index {
                     return Ok(Some(*layer_id));
                 }
-                metal_index += 1;
+                matching_index += 1;
             }
         }
         Ok(None)
