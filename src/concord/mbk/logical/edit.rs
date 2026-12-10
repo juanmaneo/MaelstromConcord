@@ -191,15 +191,33 @@ impl LogicalDatabase {
     /// Deletes the signal with an Alliance index (`dellosig`).
     ///
     /// Returns `false` when no signal has the index. Connectors, instances and elements
-    /// that referenced the signal keep a handle that is now stale.
+    /// that referenced the signal keep handles that are now stale. If it has an RCN network,
+    /// that network and its couplings are freed before the signal is removed.
     ///
     /// # Errors
-    /// Returns [`LogicalError::InvalidFigure`] for a foreign or stale handle.
+    /// Returns [`LogicalError::InvalidFigure`] for a foreign or stale handle, or
+    /// [`LogicalError::InvalidRcCoupling`] if the attached network contains a stale coupling
+    /// reference during cleanup.
     pub fn delete_signal(
         &mut self,
         figure_id: LogicalFigureId,
         index: i64,
     ) -> Result<bool, LogicalError> {
+        let network_id = {
+            let figure = self.get_figure(figure_id)?;
+            let Some(slot) = figure.signal_indexes.get(&index).copied() else {
+                return Ok(false);
+            };
+            figure
+                .rc_networks
+                .get(&slot)
+                .map(|network| network.get_id())
+        };
+
+        if let Some(network_id) = network_id {
+            self.free_rc_network(network_id)?;
+        }
+
         let figure = self.get_figure_mut(figure_id)?;
         let Some(slot) = figure.signal_indexes.remove(&index) else {
             return Ok(false);

@@ -373,9 +373,13 @@ fn freed_and_signal_deleted_networks_invalidate_handles() {
         .create_figure("top")
         .expect("the figure should be created");
     let net = signal(&mut database, figure, 1, "net");
+    let peer = signal(&mut database, figure, 2, "peer");
     let old_network = database
         .create_rc_network(net)
         .expect("the network should be created");
+    let peer_network = database
+        .create_rc_network(peer)
+        .expect("the peer network should be created");
     let old_node = database
         .create_rc_node(old_network)
         .expect("the node should be created");
@@ -441,6 +445,21 @@ fn freed_and_signal_deleted_networks_invalidate_handles() {
             ),
         )
         .expect("the replacement wire should be created");
+    let coupling = database
+        .create_rc_coupling(net, first_index, peer, 2, 0.5)
+        .expect("the coupling to the peer signal should be created");
+    assert_eq!(
+        database
+            .get_rc_network(peer_network)
+            .unwrap()
+            .get_coupling_ids(),
+        &[coupling]
+    );
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(peer_network),
+        Ok(0.5)
+    );
+
     assert_eq!(database.delete_signal(figure, 1), Ok(true));
     assert_eq!(
         database.get_rc_network_for_signal(net),
@@ -455,9 +474,29 @@ fn freed_and_signal_deleted_networks_invalidate_handles() {
         Err(LogicalError::InvalidRcNode)
     );
     assert_eq!(database.get_rc_wire(wire), Err(LogicalError::InvalidRcWire));
-    database
-        .free_rc_network(replacement)
-        .expect("the stale ID can release its figure-owned sidecar");
+    assert_eq!(
+        database.get_rc_coupling(coupling),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.free_rc_network(replacement),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert!(
+        database
+            .get_rc_network(peer_network)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(peer_network),
+        Ok(0.0)
+    );
+    assert_eq!(
+        database.get_rc_network_for_signal(peer),
+        Ok(Some(peer_network))
+    );
 }
 
 #[test]
@@ -481,6 +520,10 @@ fn rcn_errors_have_descriptive_messages() {
     assert_eq!(
         LogicalError::InvalidRcWire.to_string(),
         "logical RCN wire handle is foreign or stale"
+    );
+    assert_eq!(
+        LogicalError::InvalidRcCoupling.to_string(),
+        "logical RCN coupling handle is foreign or stale"
     );
 }
 
@@ -668,5 +711,431 @@ fn network_capacitance_and_wire_mutators_reject_missing_and_stale_handles() {
     assert_eq!(
         database.set_rc_wire_capacitance(foreign_wire, 1.0),
         Err(LogicalError::InvalidRcWire)
+    );
+}
+
+#[test]
+fn coupling_lists_preserve_duplicates_order_wildcards_and_reversed_endpoints() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    let network_b = database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+
+    let oldest = database
+        .create_rc_coupling(signal_a, 1, signal_b, 2, 1.25)
+        .expect("the oldest coupling should be created");
+    let middle = database
+        .create_rc_coupling(signal_b, 2, signal_a, 1, 2.5)
+        .expect("a reversed duplicate coupling should be retained");
+    let newest = database
+        .create_rc_coupling(signal_a, 9, signal_b, 8, 3.75)
+        .expect("the newest coupling should be created");
+
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[newest, middle, oldest]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_b)
+            .unwrap()
+            .get_coupling_ids(),
+        &[newest, middle, oldest]
+    );
+    assert_eq!(
+        database.get_rc_network(network_a).unwrap().get_node_count(),
+        10
+    );
+    assert_eq!(
+        database.get_rc_network(network_b).unwrap().get_node_count(),
+        9
+    );
+
+    let record = database
+        .get_rc_coupling(middle)
+        .expect("the coupling handle should resolve");
+    assert_eq!(record.get_id(), middle);
+    assert_eq!(record.get_signals(), [signal_b, signal_a]);
+    assert_eq!(record.get_nodes(), [2, 1]);
+    assert_eq!(record.get_capacitance(), 2.5);
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 1, signal_b, 2),
+        Ok(Some(middle))
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_b, 2, signal_a, 1),
+        Ok(Some(middle))
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 0, signal_b, 2),
+        Ok(Some(middle)),
+        "node 0 is a wildcard for the first endpoint"
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 1, signal_b, 0),
+        Ok(Some(middle)),
+        "node 0 is a wildcard for the second endpoint"
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 0, signal_b, 0),
+        Ok(Some(newest)),
+        "wildcards still return the newest matching record"
+    );
+
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 0, signal_b, 2),
+        Ok(true)
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[newest, oldest]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_b)
+            .unwrap()
+            .get_coupling_ids(),
+        &[newest, oldest]
+    );
+    assert_eq!(
+        database.get_rc_coupling(middle),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_b, 0, signal_a, 1),
+        Ok(true)
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[newest]
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 1, signal_b, 2),
+        Ok(false)
+    );
+}
+
+#[test]
+fn self_couplings_are_listed_once_and_advance_node_high_water() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+
+    let coupling = database
+        .create_rc_coupling(net, 2, net, 5, 0.5)
+        .expect("the self-coupling should be created");
+    let network_record = database.get_rc_network(network).unwrap();
+    assert_eq!(network_record.get_coupling_ids(), &[coupling]);
+    assert_eq!(network_record.get_node_count(), 6);
+    let record = database.get_rc_coupling(coupling).unwrap();
+    assert_eq!(record.get_signals(), [net, net]);
+    assert_eq!(record.get_nodes(), [2, 5]);
+    assert_eq!(
+        database.find_rc_coupling(net, 5, net, 2),
+        Ok(Some(coupling))
+    );
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(network),
+        Ok(0.5)
+    );
+
+    assert_eq!(database.delete_rc_coupling(net, 0, net, 0), Ok(true));
+    assert!(
+        database
+            .get_rc_network(network)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(network),
+        Ok(0.0)
+    );
+}
+
+#[test]
+fn freeing_either_network_removes_couplings_from_its_peer() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    let network_b = database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+
+    let first = database
+        .create_rc_coupling(signal_a, 1, signal_b, 2, 0.25)
+        .expect("the first coupling should be created");
+    let first_duplicate = database
+        .create_rc_coupling(signal_b, 2, signal_a, 1, 0.5)
+        .expect("the duplicate coupling should be created");
+    assert_eq!(
+        database
+            .get_rc_network(network_b)
+            .unwrap()
+            .get_coupling_ids(),
+        &[first_duplicate, first]
+    );
+    database
+        .free_rc_network(network_a)
+        .expect("the first network should be freed");
+    assert!(
+        database
+            .get_rc_network(network_b)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.get_rc_coupling(first),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.get_rc_coupling(first_duplicate),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+
+    let replacement_a = database
+        .create_rc_network(signal_a)
+        .expect("a replacement network should be created");
+    let second = database
+        .create_rc_coupling(signal_b, 3, signal_a, 4, 0.75)
+        .expect("the reversed coupling should be created");
+    let negative = database
+        .create_rc_coupling(signal_b, 5, signal_a, 6, -0.25)
+        .expect("the negative-capacitance coupling should be created");
+    assert_eq!(
+        database
+            .get_rc_network(replacement_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative, second]
+    );
+    database
+        .free_rc_network(network_b)
+        .expect("the second network should be freed");
+    assert!(
+        database
+            .get_rc_network(replacement_a)
+            .unwrap()
+            .get_coupling_ids()
+            .is_empty()
+    );
+    assert_eq!(
+        database.get_rc_coupling(second),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.get_rc_coupling(negative),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+}
+
+#[test]
+fn capacitance_recalculation_uses_wire_then_coupling_list_order() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+
+    let oldest_wire = database
+        .create_rc_wire(
+            network_a,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                0.0,
+                1.0e20,
+                1,
+                2,
+            ),
+        )
+        .expect("the oldest wire should be created");
+    let middle_wire = database
+        .create_rc_wire(
+            network_a,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                0.0,
+                -1.0e20,
+                1,
+                2,
+            ),
+        )
+        .expect("the middle wire should be created");
+    let newest_wire = database
+        .create_rc_wire(
+            network_a,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                0.0,
+                3.0,
+                1,
+                2,
+            ),
+        )
+        .expect("the newest wire should be created");
+    assert_eq!(
+        database.get_rc_network(network_a).unwrap().get_wire_ids(),
+        vec![newest_wire, middle_wire, oldest_wire]
+    );
+
+    let oldest_coupling = database
+        .create_rc_coupling(signal_a, 1, signal_b, 2, 1.0e20)
+        .expect("the oldest coupling should be created");
+    let middle_coupling = database
+        .create_rc_coupling(signal_a, 1, signal_b, 2, -1.0e20)
+        .expect("the middle coupling should be created");
+    let newest_coupling = database
+        .create_rc_coupling(signal_a, 1, signal_b, 2, 2.0)
+        .expect("the newest coupling should be created");
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[newest_coupling, middle_coupling, oldest_coupling]
+    );
+
+    database
+        .set_rc_network_capacitance(network_a, 99.0)
+        .expect("the network handle should resolve");
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(network_a),
+        Ok(0.0),
+        "newest-first wire and PCTC additions each round to zero"
+    );
+    assert_eq!(database.get_rc_network_capacitance(network_a), Ok(0.0));
+}
+
+#[test]
+fn coupling_operations_report_missing_foreign_stale_and_overflow_errors() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+    let networkless = signal(&mut database, figure, 3, "networkless");
+    assert_eq!(
+        database.create_rc_coupling(signal_a, 0, networkless, 0, 1.0),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(
+        database.find_rc_coupling(signal_a, 0, networkless, 0),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 0, networkless, 0),
+        Err(LogicalError::InvalidRcNetwork)
+    );
+
+    let foreign_figure = database
+        .create_figure("other")
+        .expect("the other figure should be created");
+    let foreign_signal = signal(&mut database, foreign_figure, 1, "foreign");
+    assert_eq!(
+        database.create_rc_coupling(signal_a, 1, foreign_signal, 1, 1.0),
+        Err(LogicalError::InvalidSignal)
+    );
+
+    let coupling = database
+        .create_rc_coupling(signal_a, 1, signal_b, 2, 0.5)
+        .expect("the coupling should be created");
+    let node_count = database.get_rc_network(network_a).unwrap().get_node_count();
+    let coupling_ids = database
+        .get_rc_network(network_a)
+        .unwrap()
+        .get_coupling_ids()
+        .to_vec();
+    assert_eq!(
+        database.create_rc_coupling(signal_a, i64::MAX, signal_b, 0, 1.0),
+        Err(LogicalError::RcNodeIndexOverflow)
+    );
+    assert_eq!(
+        database.get_rc_network(network_a).unwrap().get_node_count(),
+        node_count
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        coupling_ids
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 1, signal_b, 2),
+        Ok(true)
+    );
+    assert_eq!(
+        database.get_rc_coupling(coupling),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.delete_rc_coupling(signal_a, 1, signal_b, 2),
+        Ok(false)
+    );
+
+    let mut foreign_database = LogicalDatabase::new();
+    let foreign_figure = foreign_database
+        .create_figure("foreign-top")
+        .expect("the foreign database figure should be created");
+    let foreign_a = signal(&mut foreign_database, foreign_figure, 1, "foreign-a");
+    let foreign_b = signal(&mut foreign_database, foreign_figure, 2, "foreign-b");
+    foreign_database
+        .create_rc_network(foreign_a)
+        .expect("the foreign first network should be created");
+    foreign_database
+        .create_rc_network(foreign_b)
+        .expect("the foreign second network should be created");
+    let foreign_coupling = foreign_database
+        .create_rc_coupling(foreign_a, 1, foreign_b, 2, 1.0)
+        .expect("the foreign coupling should be created");
+    assert_eq!(
+        database.get_rc_coupling(foreign_coupling),
+        Err(LogicalError::InvalidRcCoupling)
     );
 }

@@ -19,8 +19,9 @@ pub use element::{
     LogicalTransistorTerminal, LogicalTransistorType,
 };
 pub use rcn::{
-    LogicalRcNetwork, LogicalRcNetworkId, LogicalRcNode, LogicalRcNodeId, LogicalRcWire,
-    LogicalRcWireFlags, LogicalRcWireId, LogicalRcWireLayer, LogicalRcWireParams,
+    LogicalRcCoupling, LogicalRcCouplingId, LogicalRcNetwork, LogicalRcNetworkId, LogicalRcNode,
+    LogicalRcNodeId, LogicalRcWire, LogicalRcWireFlags, LogicalRcWireId, LogicalRcWireLayer,
+    LogicalRcWireParams,
 };
 pub use user::{LogicalObject, LogicalUserValue};
 
@@ -231,6 +232,8 @@ pub enum LogicalError {
     InvalidRcNode,
     /// A parasitic wire handle is foreign or stale.
     InvalidRcWire,
+    /// A parasitic coupling handle is foreign or stale.
+    InvalidRcCoupling,
     /// A signal block size is zero.
     InvalidSignalSize,
     /// The signal block size cannot change once the figure has had a signal.
@@ -267,6 +270,7 @@ impl fmt::Display for LogicalError {
             Self::RcNodeIndexOverflow => "logical RCN node index space is exhausted",
             Self::InvalidRcNode => "logical RCN node handle is foreign or stale",
             Self::InvalidRcWire => "logical RCN wire handle is foreign or stale",
+            Self::InvalidRcCoupling => "logical RCN coupling handle is foreign or stale",
             Self::InvalidSignalSize => "logical signal block size must be positive",
             Self::SignalBlocksAllocated => {
                 "logical signal block size cannot change after signals were added"
@@ -480,6 +484,7 @@ pub struct LogicalFigure {
     transistors: Vec<Option<LogicalTransistor>>,
     passives: Vec<Option<LogicalPassive>>,
     rc_networks: HashMap<usize, LogicalRcNetwork>,
+    rc_couplings: Vec<Option<LogicalRcCoupling>>,
     user: UserData,
 }
 
@@ -690,6 +695,7 @@ impl LogicalDatabase {
             transistors: Vec::new(),
             passives: Vec::new(),
             rc_networks: HashMap::new(),
+            rc_couplings: Vec::new(),
             user: UserData::new(),
         }));
         id

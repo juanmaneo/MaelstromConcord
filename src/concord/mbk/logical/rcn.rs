@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{LogicalConnectorId, LogicalDatabase, LogicalError, LogicalFigureId, LogicalSignalId};
+use super::{
+    LogicalConnectorId, LogicalDatabase, LogicalError, LogicalFigure, LogicalFigureId,
+    LogicalSignalId,
+};
 
 static NEXT_LOGICAL_RC_NETWORK_GENERATION: AtomicU64 = AtomicU64::new(1);
+static NEXT_LOGICAL_RC_COUPLING_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 /// Database-, figure-, signal-, and generation-scoped handle to a parasitic RC network.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -25,6 +29,15 @@ pub struct LogicalRcNodeId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct LogicalRcWireId {
     network: LogicalRcNetworkId,
+    index: usize,
+}
+
+/// Database-, figure-, and generation-scoped handle to a cross-talk capacitance record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LogicalRcCouplingId {
+    database: u64,
+    figure_index: usize,
+    generation: u64,
     index: usize,
 }
 
@@ -136,6 +149,8 @@ pub struct LogicalRcNetwork {
     node_indexes: HashMap<i64, usize>,
     /// `PWIRE` list slots; insertion prepends in Alliance traversal order.
     wires: Vec<Option<LogicalRcWire>>,
+    /// `PCTC` entries in Alliance traversal order (newest first).
+    couplings: Vec<LogicalRcCouplingId>,
 }
 
 impl LogicalRcNetwork {
@@ -147,6 +162,7 @@ impl LogicalRcNetwork {
             nodes: Vec::new(),
             node_indexes: HashMap::new(),
             wires: Vec::new(),
+            couplings: Vec::new(),
         }
     }
 
@@ -191,6 +207,13 @@ impl LogicalRcNetwork {
             .rev()
             .filter_map(|(index, wire)| wire.as_ref().map(|_| self.wire_handle(index)))
             .collect()
+    }
+
+    /// Returns `PCTC` coupling handles in Alliance traversal order (newest first).
+    /// Duplicate records appear separately; self-couplings appear once.
+    #[must_use]
+    pub fn get_coupling_ids(&self) -> &[LogicalRcCouplingId] {
+        &self.couplings
     }
 
     /// Returns `NBNODE`, including the reserved initial node and implicit wire endpoints.
@@ -308,6 +331,100 @@ impl LogicalRcWire {
     }
 }
 
+/// Owned cross-talk capacitance record (`loctc_list`).
+#[derive(Debug, PartialEq)]
+pub struct LogicalRcCoupling {
+    id: LogicalRcCouplingId,
+    signal1: LogicalSignalId,
+    node1: i64,
+    signal2: LogicalSignalId,
+    node2: i64,
+    capacitance: f32,
+}
+
+impl LogicalRcCoupling {
+    /// Returns this coupling's safe handle.
+    #[must_use]
+    pub const fn get_id(&self) -> LogicalRcCouplingId {
+        self.id
+    }
+
+    /// Returns the endpoint signals in stored (`SIG1`, `SIG2`) order.
+    #[must_use]
+    pub const fn get_signals(&self) -> [LogicalSignalId; 2] {
+        [self.signal1, self.signal2]
+    }
+
+    /// Returns the endpoint node numbers in stored (`NODE1`, `NODE2`) order.
+    #[must_use]
+    pub const fn get_nodes(&self) -> [i64; 2] {
+        [self.node1, self.node2]
+    }
+
+    /// Returns this record's capacitance (`CAPA`).
+    #[must_use]
+    pub const fn get_capacitance(&self) -> f32 {
+        self.capacitance
+    }
+
+    fn matches(
+        &self,
+        signal1: LogicalSignalId,
+        node1: i64,
+        signal2: LogicalSignalId,
+        node2: i64,
+    ) -> bool {
+        (self.signal1 == signal1
+            && self.signal2 == signal2
+            && (node1 == 0 || self.node1 == node1)
+            && (node2 == 0 || self.node2 == node2))
+            || (self.signal1 == signal2
+                && self.signal2 == signal1
+                && (node1 == 0 || self.node2 == node1)
+                && (node2 == 0 || self.node1 == node2))
+    }
+}
+
+fn advance_node_count(current: i64, endpoint: i64) -> Result<i64, LogicalError> {
+    if endpoint >= current {
+        endpoint
+            .checked_add(1)
+            .ok_or(LogicalError::RcNodeIndexOverflow)
+    } else {
+        Ok(current)
+    }
+}
+
+fn remove_rc_coupling_from_figure(
+    figure: &mut LogicalFigure,
+    id: LogicalRcCouplingId,
+) -> Result<(), LogicalError> {
+    if id.database != figure.id.database || id.figure_index != figure.id.index {
+        return Err(LogicalError::InvalidRcCoupling);
+    }
+    let (signal1_index, signal2_index) = figure
+        .rc_couplings
+        .get(id.index)
+        .and_then(Option::as_ref)
+        .filter(|coupling| coupling.id == id)
+        .map(|coupling| (coupling.signal1.index, coupling.signal2.index))
+        .ok_or(LogicalError::InvalidRcCoupling)?;
+
+    if let Some(network) = figure.rc_networks.get_mut(&signal1_index) {
+        network.couplings.retain(|coupling_id| *coupling_id != id);
+    }
+    if signal2_index != signal1_index
+        && let Some(network) = figure.rc_networks.get_mut(&signal2_index)
+    {
+        network.couplings.retain(|coupling_id| *coupling_id != id);
+    }
+    *figure
+        .rc_couplings
+        .get_mut(id.index)
+        .ok_or(LogicalError::InvalidRcCoupling)? = None;
+    Ok(())
+}
+
 impl LogicalDatabase {
     /// Creates the owned RCN for a signal (`addlorcnet`-style).
     ///
@@ -402,15 +519,239 @@ impl LogicalDatabase {
         Ok(network.capacitance)
     }
 
-    /// Frees a network (`freelorcnet`-style).
+    /// Adds a cross-talk capacitance record (`addloctc`).
     ///
-    /// The owned graph is dropped without Alliance's `LOFIGCHAIN`/connector-`PNODE` side
-    /// effects. A previously freed or superseded generation is an invalid handle. The network
-    /// ID can still release the figure-owned sidecar after its signal is deleted; reads reject
-    /// the stale signal association. Deleting the figure drops any remaining network.
+    /// Both signals must have networks in the same figure. Duplicate records are retained,
+    /// each participant's `PCTC` list is prepended, and a self-coupling is listed once. The
+    /// raw endpoint numbers advance each participating network's `NBNODE` high-water mark.
     ///
     /// # Errors
-    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle.
+    /// Returns [`LogicalError::InvalidSignal`] for foreign, stale, or cross-figure signals,
+    /// [`LogicalError::InvalidRcNetwork`] if either signal has no network, or
+    /// [`LogicalError::RcNodeIndexOverflow`] if a node number cannot be represented by the
+    /// network high-water mark.
+    pub fn create_rc_coupling(
+        &mut self,
+        signal1: LogicalSignalId,
+        node1: i64,
+        signal2: LogicalSignalId,
+        node2: i64,
+        capacitance: f32,
+    ) -> Result<LogicalRcCouplingId, LogicalError> {
+        let figure_id = self.check_rc_signal_pair(signal1, signal2)?;
+        let (node_count1, node_count2) = {
+            let figure = self.get_figure(figure_id)?;
+            let network1 = figure
+                .rc_networks
+                .get(&signal1.index)
+                .ok_or(LogicalError::InvalidRcNetwork)?;
+            let network2 = figure
+                .rc_networks
+                .get(&signal2.index)
+                .ok_or(LogicalError::InvalidRcNetwork)?;
+            if signal1.index == signal2.index {
+                let node_count =
+                    advance_node_count(advance_node_count(network1.node_count, node1)?, node2)?;
+                (node_count, node_count)
+            } else {
+                (
+                    advance_node_count(network1.node_count, node1)?,
+                    advance_node_count(network2.node_count, node2)?,
+                )
+            }
+        };
+
+        let figure = self.get_figure_mut(figure_id)?;
+        let id = LogicalRcCouplingId {
+            database: signal1.database,
+            figure_index: signal1.figure_index,
+            generation: NEXT_LOGICAL_RC_COUPLING_GENERATION.fetch_add(1, Ordering::Relaxed),
+            index: figure.rc_couplings.len(),
+        };
+        let coupling = LogicalRcCoupling {
+            id,
+            signal1,
+            node1,
+            signal2,
+            node2,
+            capacitance,
+        };
+
+        if signal1.index == signal2.index {
+            let network = figure
+                .rc_networks
+                .get_mut(&signal1.index)
+                .ok_or(LogicalError::InvalidRcNetwork)?;
+            network.node_count = node_count1;
+            network.couplings.insert(0, id);
+        } else {
+            let network1 = figure
+                .rc_networks
+                .get_mut(&signal1.index)
+                .ok_or(LogicalError::InvalidRcNetwork)?;
+            network1.node_count = node_count1;
+            network1.couplings.insert(0, id);
+            let network2 = figure
+                .rc_networks
+                .get_mut(&signal2.index)
+                .ok_or(LogicalError::InvalidRcNetwork)?;
+            network2.node_count = node_count2;
+            network2.couplings.insert(0, id);
+        }
+        figure.rc_couplings.push(Some(coupling));
+        Ok(id)
+    }
+
+    /// Returns a coupling record associated with a safe handle.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcCoupling`] for a foreign, stale, or deleted handle.
+    pub fn get_rc_coupling(
+        &self,
+        id: LogicalRcCouplingId,
+    ) -> Result<&LogicalRcCoupling, LogicalError> {
+        let figure_id = LogicalFigureId {
+            database: id.database,
+            index: id.figure_index,
+        };
+        self.get_figure(figure_id)
+            .map_err(|_| LogicalError::InvalidRcCoupling)?
+            .rc_couplings
+            .get(id.index)
+            .and_then(Option::as_ref)
+            .filter(|coupling| coupling.id == id)
+            .ok_or(LogicalError::InvalidRcCoupling)
+    }
+
+    /// Finds the newest matching cross-talk record (`getloctc`).
+    ///
+    /// Endpoint node 0 is a wildcard. Signal/node endpoint pairs may be supplied in either
+    /// order; duplicate records are searched in the first signal's `PCTC` traversal order.
+    /// The optional node-table `CTCLIST` fast path is not modeled.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidSignal`] for foreign, stale, or cross-figure signals,
+    /// [`LogicalError::InvalidRcNetwork`] if either signal has no network, or
+    /// [`LogicalError::InvalidRcCoupling`] if a stored `PCTC` reference is stale.
+    pub fn find_rc_coupling(
+        &self,
+        signal1: LogicalSignalId,
+        node1: i64,
+        signal2: LogicalSignalId,
+        node2: i64,
+    ) -> Result<Option<LogicalRcCouplingId>, LogicalError> {
+        let figure_id = self.check_rc_signal_pair(signal1, signal2)?;
+        let figure = self.get_figure(figure_id)?;
+        let network = figure
+            .rc_networks
+            .get(&signal1.index)
+            .ok_or(LogicalError::InvalidRcNetwork)?;
+        for coupling_id in &network.couplings {
+            let coupling = figure
+                .rc_couplings
+                .get(coupling_id.index)
+                .and_then(Option::as_ref)
+                .filter(|coupling| coupling.id == *coupling_id)
+                .ok_or(LogicalError::InvalidRcCoupling)?;
+            if coupling.matches(signal1, node1, signal2, node2) {
+                return Ok(Some(*coupling_id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Deletes the newest matching cross-talk record (`delloctc`); returns `false` if absent.
+    ///
+    /// Endpoint node 0 is a wildcard, and signal/node endpoint pairs may be reversed. The
+    /// record is removed from each participating network's `PCTC` list.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidSignal`] for foreign, stale, or cross-figure signals,
+    /// [`LogicalError::InvalidRcNetwork`] if either signal has no network, or
+    /// [`LogicalError::InvalidRcCoupling`] if a stored `PCTC` reference is stale.
+    pub fn delete_rc_coupling(
+        &mut self,
+        signal1: LogicalSignalId,
+        node1: i64,
+        signal2: LogicalSignalId,
+        node2: i64,
+    ) -> Result<bool, LogicalError> {
+        let Some(id) = self.find_rc_coupling(signal1, node1, signal2, node2)? else {
+            return Ok(false);
+        };
+        let figure_id = LogicalFigureId {
+            database: id.database,
+            index: id.figure_index,
+        };
+        let figure = self
+            .get_figure_mut(figure_id)
+            .map_err(|_| LogicalError::InvalidRcCoupling)?;
+        remove_rc_coupling_from_figure(figure, id)?;
+        Ok(true)
+    }
+
+    /// Recalculates stored capacitance from wires followed by `PCTC` couplings (`rcncalccapa`).
+    ///
+    /// Each list is traversed newest first, matching Alliance's prepended `PWIRE` and `PCTC`
+    /// chains. The accumulated value uses sequential `f32` additions and is stored in `CAPA`.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle, or
+    /// [`LogicalError::InvalidRcCoupling`] if the network contains a stale coupling reference.
+    pub fn recalculate_rc_network_capacitance(
+        &mut self,
+        network_id: LogicalRcNetworkId,
+    ) -> Result<f32, LogicalError> {
+        let figure_id = LogicalFigureId {
+            database: network_id.database,
+            index: network_id.figure_index,
+        };
+        let figure = self
+            .get_figure_mut(figure_id)
+            .map_err(|_| LogicalError::InvalidRcNetwork)?;
+        if figure
+            .signals
+            .get(network_id.signal_index)
+            .and_then(Option::as_ref)
+            .is_none()
+        {
+            return Err(LogicalError::InvalidRcNetwork);
+        }
+
+        let (rc_networks, rc_couplings) = (&mut figure.rc_networks, &figure.rc_couplings);
+        let network = rc_networks
+            .get_mut(&network_id.signal_index)
+            .filter(|network| network.id == network_id)
+            .ok_or(LogicalError::InvalidRcNetwork)?;
+        let mut capacitance = 0.0_f32;
+        for wire in network.wires.iter().rev().flatten() {
+            capacitance += wire.params.capacitance;
+        }
+        for coupling_id in &network.couplings {
+            let coupling = rc_couplings
+                .get(coupling_id.index)
+                .and_then(Option::as_ref)
+                .filter(|coupling| coupling.id == *coupling_id)
+                .ok_or(LogicalError::InvalidRcCoupling)?;
+            capacitance += coupling.capacitance;
+        }
+        network.capacitance = capacitance;
+        Ok(network.capacitance)
+    }
+
+    /// Frees a network (`freelorcnet`-style).
+    ///
+    /// Every owned coupling is removed from this network and any peer network before its graph
+    /// is dropped, including records with negative `CAPA`. Alliance's `freectcsig` processes
+    /// `CAPA >= 0` records and marks them `-1.0` while walking peer lists; that visitation-sentinel
+    /// behavior and Alliance's `LOFIGCHAIN`/connector-`PNODE` side effects are not modeled.
+    /// A previously freed or superseded generation is an invalid handle. Deleting the owning
+    /// signal also frees this network and its couplings before invalidating the signal handle.
+    /// Deleting the figure drops any remaining network.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle, or
+    /// [`LogicalError::InvalidRcCoupling`] if a stored `PCTC` reference is stale.
     pub fn free_rc_network(&mut self, id: LogicalRcNetworkId) -> Result<(), LogicalError> {
         let figure_id = LogicalFigureId {
             database: id.database,
@@ -419,13 +760,17 @@ impl LogicalDatabase {
         let figure = self
             .get_figure_mut(figure_id)
             .map_err(|_| LogicalError::InvalidRcNetwork)?;
-        match figure.rc_networks.get(&id.signal_index) {
-            Some(network) if network.id == id => {
-                figure.rc_networks.remove(&id.signal_index);
-                Ok(())
-            }
-            _ => Err(LogicalError::InvalidRcNetwork),
+        let coupling_ids = figure
+            .rc_networks
+            .get(&id.signal_index)
+            .filter(|network| network.id == id)
+            .map(|network| network.couplings.clone())
+            .ok_or(LogicalError::InvalidRcNetwork)?;
+        for coupling_id in coupling_ids {
+            remove_rc_coupling_from_figure(figure, coupling_id)?;
         }
+        figure.rc_networks.remove(&id.signal_index);
+        Ok(())
     }
 
     /// Allocates the next node number (`addlonode` with a null connector).
@@ -696,6 +1041,29 @@ impl LogicalDatabase {
         } else {
             Ok(false)
         }
+    }
+
+    fn check_rc_signal_pair(
+        &self,
+        signal1: LogicalSignalId,
+        signal2: LogicalSignalId,
+    ) -> Result<LogicalFigureId, LogicalError> {
+        if signal1.database != signal2.database || signal1.figure_index != signal2.figure_index {
+            return Err(LogicalError::InvalidSignal);
+        }
+        let figure_id = LogicalFigureId {
+            database: signal1.database,
+            index: signal1.figure_index,
+        };
+        self.check_signal_in(figure_id, signal1)?;
+        self.check_signal_in(figure_id, signal2)?;
+        let figure = self.get_figure(figure_id)?;
+        if !figure.rc_networks.contains_key(&signal1.index)
+            || !figure.rc_networks.contains_key(&signal2.index)
+        {
+            return Err(LogicalError::InvalidRcNetwork);
+        }
+        Ok(figure_id)
     }
 
     fn rc_wire_mut(&mut self, id: LogicalRcWireId) -> Result<&mut LogicalRcWire, LogicalError> {
