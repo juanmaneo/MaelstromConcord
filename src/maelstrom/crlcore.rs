@@ -2,6 +2,8 @@
 
 /// Terminal banner (`CRL::Banner`) with Coriolis's built-in font.
 pub mod banner;
+/// Catalog state flags, depth, and Hurricane associations (`CRL::Catalog::State`).
+pub mod catalog;
 /// Standard-cell gauge (`CRL::CellGauge`).
 pub mod cell_gauge;
 /// Instance-owned cell-gauge registry (`AllianceFramework::CellGaugeMap`).
