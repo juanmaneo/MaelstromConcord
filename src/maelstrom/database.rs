@@ -255,6 +255,7 @@ pub enum DatabaseError {
     InvalidTechnology,
     DuplicateBasicLayer,
     InvalidBasicLayer,
+    BasicLayerMaskExhausted,
     DuplicateNet,
     InvalidNet,
     InvalidComponent,
@@ -308,6 +309,7 @@ struct BasicLayer {
     technology: TechnologyId,
     name: InternedName,
     material: Material,
+    mask: u64,
     minimal_size: Unit,
     minimal_spacing: Unit,
     gds2_layer: u32,
@@ -1661,22 +1663,36 @@ impl DataBase {
             return Err(DatabaseError::EmptyName);
         }
         let name = intern_name(name);
+        let (mask, mask_index) = {
+            let technology = self.technology(technology_id)?;
+            if technology.basic_layer_names.contains_key(&name) {
+                return Err(DatabaseError::DuplicateBasicLayer);
+            }
+
+            let mut used_mask = 0_u64;
+            for layer_id in &technology.basic_layers {
+                used_mask |= self.basic_layer(*layer_id)?.mask;
+            }
+            let mask_index = (!used_mask).trailing_zeros();
+            let mask = 1_u64
+                .checked_shl(mask_index)
+                .ok_or(DatabaseError::BasicLayerMaskExhausted)?;
+            (mask, mask_index as usize)
+        };
         let id = BasicLayerId {
             database: self.id,
             index: self.basic_layers.len(),
         };
         {
             let technology = self.technology_mut(technology_id)?;
-            if technology.basic_layer_names.contains_key(&name) {
-                return Err(DatabaseError::DuplicateBasicLayer);
-            }
-            technology.basic_layers.push(id);
+            technology.basic_layers.insert(mask_index, id);
             technology.basic_layer_names.insert(Arc::clone(&name), id);
         }
         self.basic_layers.push(Some(BasicLayer {
             technology: technology_id,
             name,
             material,
+            mask,
             minimal_size,
             minimal_spacing,
             gds2_layer: 0,
@@ -1699,7 +1715,7 @@ impl DataBase {
             .copied())
     }
 
-    /// Returns this technology's basic layers in creation order.
+    /// Returns this technology's basic layers in ascending layer-mask order.
     ///
     /// # Errors
     ///
@@ -1711,6 +1727,31 @@ impl DataBase {
     ) -> Result<Vec<BasicLayerId>, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.technology(technology_id)?.basic_layers.clone())
+    }
+
+    /// Returns the basic layers whose assigned `u64` masks intersect `mask`.
+    ///
+    /// Filtering preserves ascending layer-mask order. The `u64` argument represents Hurricane's
+    /// 64-bit `Layer::Mask`; a zero mask returns no layers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign.
+    pub fn get_basic_layers_by_mask(
+        &self,
+        technology_id: TechnologyId,
+        mask: u64,
+    ) -> Result<Vec<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        let technology = self.technology(technology_id)?;
+        let mut matching_layers = Vec::new();
+        for layer_id in &technology.basic_layers {
+            if (self.basic_layer(*layer_id)?.mask & mask) != 0 {
+                matching_layers.push(*layer_id);
+            }
+        }
+        Ok(matching_layers)
     }
 
     /// Reports whether a basic layer is metal in the given technology.

@@ -33,7 +33,7 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | `getRegularLayer(name)` | — | missing | unknown |
 | `getViaLayer(name)` | — | missing | unknown |
 | `getLayers()` | — | missing | unknown |
-| `getBasicLayers(mask)` | `DataBase::get_basic_layers` | partial (creation-order enumeration; layer-mask filtering is not ported) | unknown |
+| `getBasicLayers(mask)` | `DataBase::get_basic_layers_by_mask(technology, u64)` | implemented (64-bit mask filtering in ascending layer-mask order; Rust IDs replace pointers) | unknown |
 | `getRegularLayers()` | — | missing | unknown |
 | `getViaLayers()` | — | missing | unknown |
 | `addLayerAlias(name, layer)` | — | missing | unknown |
@@ -69,7 +69,7 @@ Binding sources: `isobar/PyBasicLayer.cpp`, `isobar/PyMaterial.cpp`; Rust source
 | `destroy()` | `DataBase::destroy_basic_layer` | implemented | unknown |
 | `Material(code)` | `Material::from_code`, `Material::code` | implemented | unknown |
 
-`DataBase::get_basic_layers` returns valid technology-owned handles in insertion order, rejects foreign/stale technology handles, and propagates destruction errors. The upstream `Technology.getBasicLayers` takes a `Layer::Mask`; that filtering and the other layer subclasses are not included in this increment. BasicLayer GDSII metadata setters are ported with the upstream defaults (`0` layer/datatype and `"<not associated>"` real name); Rust getter methods expose the stored values for verification and API use. The active binding registers these setters and contains no explicit deprecation marker.
+`DataBase::get_basic_layers` returns valid technology-owned handles in ascending layer-mask order, rejects foreign/stale technology handles, and propagates destruction errors. `DataBase::get_basic_layers_by_mask` uses a `u64` (`Layer::Mask`) and returns layers whose assigned lowest-free bit intersects the query mask; zero returns no layers, and results retain ascending mask order. Destroying a basic layer makes its bit available for reuse. Creating a layer when all 64 bits are occupied returns `DatabaseError::BasicLayerMaskExhausted`. Rust database-scoped `BasicLayerId` handles and Rust string names replace Hurricane object/name pointers. Other layer subclasses remain outside this increment. BasicLayer GDSII metadata setters are ported with the upstream defaults (`0` layer/datatype and `"<not associated>"` real name); Rust getter methods expose the stored values for verification and API use. The active binding registers these setters and contains no explicit deprecation marker.
 
 ## Component, Segment, Horizontal, Vertical, Pad, and Plug
 
