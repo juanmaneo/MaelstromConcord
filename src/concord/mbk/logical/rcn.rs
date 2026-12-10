@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{
@@ -621,6 +621,138 @@ impl LogicalDatabase {
             .and_then(Option::as_ref)
             .filter(|coupling| coupling.id == id)
             .ok_or(LogicalError::InvalidRcCoupling)
+    }
+
+    /// Returns all coupling IDs in `getallctc`'s result-chain order.
+    ///
+    /// Alliance visits `LOSIG` newest first and each `PCTC` newest first, then prepends each
+    /// first-seen record to its result chain. This returns that reverse-discovery order and
+    /// deduplicates a shared record without collapsing distinct duplicate records. No coupling
+    /// or user-ptype state is changed.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidFigure`] for a foreign or stale figure, or
+    /// [`LogicalError::InvalidRcCoupling`] if a `PCTC` entry has a stale handle.
+    pub fn get_all_rc_coupling_ids(
+        &self,
+        figure_id: LogicalFigureId,
+    ) -> Result<Vec<LogicalRcCouplingId>, LogicalError> {
+        let figure = self.get_figure(figure_id)?;
+        let mut seen = HashSet::new();
+        let mut coupling_ids = Vec::new();
+
+        for signal_index in figure.signal_order.iter().rev() {
+            if let Some(network) = figure.rc_networks.get(signal_index) {
+                for coupling_id in &network.couplings {
+                    let _coupling = figure
+                        .rc_couplings
+                        .get(coupling_id.index)
+                        .and_then(Option::as_ref)
+                        .filter(|coupling| coupling.id == *coupling_id)
+                        .ok_or(LogicalError::InvalidRcCoupling)?;
+                    if seen.insert(*coupling_id) {
+                        coupling_ids.push(*coupling_id);
+                    }
+                }
+            }
+        }
+
+        coupling_ids.reverse();
+        Ok(coupling_ids)
+    }
+
+    /// Frees nonnegative coupling records from every network (`freectclist(ptfig, NULL)`).
+    ///
+    /// Signals without RCN networks are ignored. Records are detached from both endpoint
+    /// networks, and only `CAPA >= 0.0` records (including zero) are removed; other negative and
+    /// NaN capacitances remain. In particular, Rust does not reinterpret a pre-existing `-1.0`
+    /// value as Alliance's temporary visitation marker, so such a record remains linked even
+    /// though Oracle may unlink it when another eligible record shares an endpoint. This uses
+    /// owned IDs rather than Alliance's `USER` ptype sentinel. Node-table `CTCLIST` adjacency is
+    /// not represented or updated.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidFigure`] for a foreign or stale figure, or
+    /// [`LogicalError::InvalidRcCoupling`] if a `PCTC` entry has a stale handle.
+    pub fn free_all_rc_couplings(
+        &mut self,
+        figure_id: LogicalFigureId,
+    ) -> Result<(), LogicalError> {
+        let signals = {
+            let figure = self.get_figure(figure_id)?;
+            figure
+                .signal_order
+                .iter()
+                .filter_map(|signal_index| {
+                    figure
+                        .rc_networks
+                        .get(signal_index)
+                        .map(LogicalRcNetwork::get_signal)
+                })
+                .collect::<Vec<_>>()
+        };
+        self.free_rc_couplings_for_signals(figure_id, &signals)
+    }
+
+    /// Frees nonnegative couplings found on selected signals (`freectcsig`-style).
+    ///
+    /// Signals are examined in input order and their `PCTC` lists newest first. Duplicate signal
+    /// inputs are harmless. Each selected record is removed from every participant network, even
+    /// when its peer was not selected. Signals without networks are ignored; `CAPA >= 0.0`
+    /// (including zero) is removed while other negative and NaN capacitances remain. Unlike
+    /// Alliance's temporary `-1.0` marker and `RCN_REPORTED` ptypes, this does not mutate stored
+    /// values or user data; a pre-existing `-1.0` coupling is therefore retained, unlike Oracle's
+    /// touched-list unlinking quirk. Node-table `CTCLIST` adjacency is not represented or updated.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidFigure`] for a foreign or stale figure,
+    /// [`LogicalError::InvalidSignal`] for a foreign, stale, or cross-figure signal, or
+    /// [`LogicalError::InvalidRcCoupling`] if a selected `PCTC` entry has a stale handle.
+    pub fn free_rc_couplings_for_signals(
+        &mut self,
+        figure_id: LogicalFigureId,
+        signal_ids: &[LogicalSignalId],
+    ) -> Result<(), LogicalError> {
+        self.get_figure(figure_id)?;
+        for signal_id in signal_ids {
+            self.check_signal_in(figure_id, *signal_id)?;
+        }
+
+        let coupling_ids = {
+            let figure = self.get_figure(figure_id)?;
+            let mut seen_signals = HashSet::new();
+            let mut seen_couplings = HashSet::new();
+            let mut coupling_ids = Vec::new();
+
+            for signal_id in signal_ids {
+                if !seen_signals.insert(signal_id.index) {
+                    continue;
+                }
+                let Some(network) = figure.rc_networks.get(&signal_id.index) else {
+                    continue;
+                };
+                for coupling_id in &network.couplings {
+                    let coupling = figure
+                        .rc_couplings
+                        .get(coupling_id.index)
+                        .and_then(Option::as_ref)
+                        .filter(|coupling| coupling.id == *coupling_id)
+                        .ok_or(LogicalError::InvalidRcCoupling)?;
+                    if coupling.capacitance >= 0.0 && seen_couplings.insert(*coupling_id) {
+                        coupling_ids.push(*coupling_id);
+                    }
+                }
+            }
+
+            coupling_ids.reverse();
+            coupling_ids
+        };
+
+        let figure = self.get_figure_mut(figure_id)?;
+        for coupling_id in coupling_ids {
+            remove_rc_coupling_from_figure(figure, coupling_id)?;
+        }
+        Ok(())
     }
 
     /// Finds the newest matching cross-talk record (`getloctc`).

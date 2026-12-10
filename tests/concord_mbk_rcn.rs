@@ -833,6 +833,190 @@ fn coupling_lists_preserve_duplicates_order_wildcards_and_reversed_endpoints() {
 }
 
 #[test]
+fn figure_coupling_enumeration_deduplicates_in_alliance_result_order() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let signal_c = signal(&mut database, figure, 3, "c");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+    let network_c = database
+        .create_rc_network(signal_c)
+        .expect("the third network should be created");
+    let _networkless = signal(&mut database, figure, 4, "networkless");
+
+    let oldest_ab = database
+        .create_rc_coupling(signal_a, 1, signal_b, 1, 0.25)
+        .expect("the oldest cross-signal coupling should be created");
+    let bc = database
+        .create_rc_coupling(signal_b, 2, signal_c, 2, 0.5)
+        .expect("the second cross-signal coupling should be created");
+    let newest_ab = database
+        .create_rc_coupling(signal_a, 3, signal_b, 3, 0.75)
+        .expect("the duplicate cross-signal coupling should be created");
+    let self_c = database
+        .create_rc_coupling(signal_c, 4, signal_c, 5, 0.0)
+        .expect("the self-coupling should be created");
+    let negative_ac = database
+        .create_rc_coupling(signal_a, 6, signal_c, 6, -0.25)
+        .expect("the negative coupling should be created");
+
+    assert_eq!(
+        database.get_all_rc_coupling_ids(figure),
+        Ok(vec![oldest_ab, newest_ab, bc, self_c, negative_ac])
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative_ac, newest_ab, oldest_ab]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_c)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative_ac, self_c, bc]
+    );
+}
+
+#[test]
+fn selected_and_all_coupling_cleanup_remove_nonnegative_couplings() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let signal_a = signal(&mut database, figure, 1, "a");
+    let signal_b = signal(&mut database, figure, 2, "b");
+    let signal_c = signal(&mut database, figure, 3, "c");
+    let network_a = database
+        .create_rc_network(signal_a)
+        .expect("the first network should be created");
+    let network_b = database
+        .create_rc_network(signal_b)
+        .expect("the second network should be created");
+    let network_c = database
+        .create_rc_network(signal_c)
+        .expect("the third network should be created");
+    let networkless = signal(&mut database, figure, 4, "networkless");
+
+    let zero_ab = database
+        .create_rc_coupling(signal_a, 1, signal_b, 1, 0.0)
+        .expect("the zero-capacitance coupling should be created");
+    let positive_ac = database
+        .create_rc_coupling(signal_a, 2, signal_c, 2, 0.5)
+        .expect("the positive cross-signal coupling should be created");
+    let negative_ab = database
+        .create_rc_coupling(signal_a, 3, signal_b, 3, -0.25)
+        .expect("the negative coupling should be created");
+    let negative_sentinel_ac = database
+        .create_rc_coupling(signal_a, 5, signal_c, 5, -1.0)
+        .expect("the negative sentinel-valued coupling should be created");
+    let unselected_bc = database
+        .create_rc_coupling(signal_b, 4, signal_c, 4, 0.75)
+        .expect("the unselected cross-signal coupling should be created");
+
+    assert_eq!(
+        database.free_rc_couplings_for_signals(figure, &[signal_a, networkless, signal_a]),
+        Ok(())
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative_sentinel_ac, negative_ab]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_b)
+            .unwrap()
+            .get_coupling_ids(),
+        &[unselected_bc, negative_ab]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_c)
+            .unwrap()
+            .get_coupling_ids(),
+        &[unselected_bc, negative_sentinel_ac]
+    );
+    assert_eq!(
+        database
+            .get_rc_coupling(negative_sentinel_ac)
+            .unwrap()
+            .get_capacitance(),
+        -1.0,
+        "the Rust-owned traversal must not confuse a stored -1.0 with its marker"
+    );
+    assert_eq!(
+        database.get_rc_coupling(zero_ab),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database.get_rc_coupling(positive_ac),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database
+            .get_rc_coupling(negative_ab)
+            .unwrap()
+            .get_capacitance(),
+        -0.25
+    );
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(network_b),
+        Ok(0.5)
+    );
+
+    assert_eq!(database.free_all_rc_couplings(figure), Ok(()));
+    assert_eq!(
+        database
+            .get_rc_network(network_a)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative_sentinel_ac, negative_ab]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_b)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative_ab]
+    );
+    assert_eq!(
+        database
+            .get_rc_network(network_c)
+            .unwrap()
+            .get_coupling_ids(),
+        &[negative_sentinel_ac]
+    );
+    assert_eq!(
+        database.get_rc_coupling(unselected_bc),
+        Err(LogicalError::InvalidRcCoupling)
+    );
+    assert_eq!(
+        database
+            .get_rc_coupling(negative_ab)
+            .unwrap()
+            .get_capacitance(),
+        -0.25
+    );
+    assert_eq!(
+        database.recalculate_rc_network_capacitance(network_b),
+        Ok(-0.25)
+    );
+}
+
+#[test]
 fn self_couplings_are_listed_once_and_advance_node_high_water() {
     let mut database = LogicalDatabase::new();
     let figure = database
