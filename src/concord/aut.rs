@@ -1,6 +1,12 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::collections::hash_map::Entry;
+use std::sync::{Mutex, OnceLock};
+
+use super::mbk::util::InternedName;
+
+static AUT_NAMES: OnceLock<Mutex<HashSet<InternedName>>> = OnceLock::new();
 
 /// The upstream header providing Concord's AUT surface.
 pub const UPSTREAM_HEADERS: &[&str] = &["aut.h"];
@@ -21,6 +27,26 @@ pub fn aut_basename(path: &str, extension: Option<&str>) -> String {
         .and_then(|stem| stem.strip_suffix('.'))
         .unwrap_or(base)
         .to_owned()
+}
+
+/// Implements Alliance `autnamealloc`: interns the exact spelling of a name.
+///
+/// Unlike MBK `namealloc`, no case folding is applied. The input is read up to its first
+/// NUL byte like a C string, and `None` (a NULL pointer) yields `None`. Equal spellings
+/// share one allocation for the process lifetime, in a pool separate from MBK's.
+#[must_use]
+pub fn aut_namealloc(name: Option<&str>) -> Option<InternedName> {
+    let text = truncate_at_nul(name?);
+    let names = AUT_NAMES.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut names = names
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(interned) = names.get(text) {
+        return Some(InternedName::clone(interned));
+    }
+    let interned = InternedName::from(text);
+    names.insert(InternedName::clone(&interned));
+    Some(interned)
 }
 
 /// Returns Alliance `sortautarray` indices ordered by descending value, using `sortautcompare`.
