@@ -1,5 +1,7 @@
 use std::ffi::c_long;
+use std::sync::Arc;
 
+use maelstrom_concord::concord::mbk::util::namealloc;
 use maelstrom_concord::concord::scl::*;
 
 #[test]
@@ -268,5 +270,59 @@ fn wrapping_existing_flags_preserves_unknown_bits() {
         (box_flags.bits(), connector_type.bits(), net_flags.bits()),
         (c_long::from(0x4000), 0x8000, c_long::from(0x8000)),
         "typed SCL wrappers should preserve unknown bits from existing C records"
+    );
+}
+
+#[test]
+fn vector_name_interns_radical_and_parses_index() {
+    let (radical, index) = get_vector_name("VDD 3")
+        .expect("index should be in range")
+        .expect("space-separated vector name");
+
+    assert_eq!((&*radical, index), ("vdd", 3));
+    assert!(Arc::ptr_eq(&radical, &namealloc("vdd")));
+}
+
+#[test]
+fn vector_name_index_follows_atoi_semantics() {
+    let cases = [
+        ("bus 12x", "bus", 12),
+        ("bus abc", "bus", 0),
+        ("bus   -4", "bus", -4),
+        ("bus +5", "bus", 5),
+        ("bus\t 7", "bus\t", 7),
+        ("a 1 2", "a", 1),
+    ];
+
+    for (vector, expected_radical, expected_index) in cases {
+        let (radical, index) = get_vector_name(vector)
+            .expect("index should be in range")
+            .expect("vector name has a space");
+        assert_eq!(
+            (&*radical, index),
+            (expected_radical, expected_index),
+            "vector name {vector:?} should split like getschvectorname"
+        );
+    }
+}
+
+#[test]
+fn vector_name_without_space_is_rejected() {
+    assert!(
+        get_vector_name("VDD")
+            .expect("missing separator is not an error")
+            .is_none(),
+        "a name without a space should not be a vector"
+    );
+}
+
+#[test]
+fn vector_name_index_outside_c_int_range_is_rejected() {
+    assert!(
+        matches!(
+            get_vector_name("bus 2147483648"),
+            Err(VectorNameError::IndexOutOfRange { .. })
+        ),
+        "an index beyond the C int range should be rejected as IndexOutOfRange"
     );
 }

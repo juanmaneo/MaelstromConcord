@@ -1,3 +1,5 @@
+use crate::concord::mbk::util::{InternedName, namealloc, vector_index};
+
 /// Header files installed by the upstream Alliance `scl` package.
 pub const UPSTREAM_HEADERS: &[&str] = &["scl.h"];
 
@@ -499,4 +501,48 @@ impl SchNetFlags {
     pub fn clear_direction(&mut self) {
         self.bits &= !(SCH_NET_MINDIR | SCH_NET_MAXDIR);
     }
+}
+
+/// Error returned when a vector name's index cannot be represented as an Alliance `int`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VectorNameError {
+    /// The index after the first space exceeds the `i32` range; C `atoi` leaves this undefined.
+    IndexOutOfRange {
+        /// The complete vector name that was rejected.
+        vector: String,
+    },
+}
+
+impl std::fmt::Display for VectorNameError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::IndexOutOfRange { vector } => {
+                write!(
+                    formatter,
+                    "vector index in {vector:?} is outside the C int range"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for VectorNameError {}
+
+/// Splits a `radical index` vector name as Alliance's `getschvectorname` does.
+///
+/// Returns `Ok(None)` when the name has no space, matching the C function's null result.
+/// The radical is interned with `namealloc`; the index follows `atoi` semantics as in
+/// [`vector_index`].
+///
+/// # Errors
+///
+/// Returns [`VectorNameError::IndexOutOfRange`] when the index does not fit in `i32`.
+pub fn get_vector_name(vector: &str) -> Result<Option<(InternedName, i32)>, VectorNameError> {
+    let Some((radical, _)) = vector.split_once(' ') else {
+        return Ok(None);
+    };
+    let index = vector_index(vector).ok_or_else(|| VectorNameError::IndexOutOfRange {
+        vector: vector.to_owned(),
+    })?;
+    Ok(Some((namealloc(radical), index)))
 }
