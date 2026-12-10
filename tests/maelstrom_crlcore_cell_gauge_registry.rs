@@ -1,5 +1,7 @@
 use maelstrom_concord::maelstrom::crlcore::cell_gauge::CellGauge;
-use maelstrom_concord::maelstrom::crlcore::cell_gauge_registry::CellGaugeMap;
+use maelstrom_concord::maelstrom::crlcore::cell_gauge_registry::{
+    CellGaugeMap, CellGaugeSelectionDiagnostic,
+};
 
 fn gauge(name: &str) -> CellGauge {
     CellGauge::new(name, "ALU2", 5, 50, 5).expect("a gauge with a name is created")
@@ -102,4 +104,82 @@ fn duplicate_name_is_rejected_without_replacing_the_existing_gauge() {
         "the original registration remains unchanged"
     );
     assert_eq!(registry.get_cell_gauge(None), Some(&existing));
+}
+
+#[test]
+fn set_cell_gauge_selects_and_returns_a_valid_name() {
+    let mut registry = CellGaugeMap::new();
+    let first = gauge("sxlib");
+    let selected = gauge("stdcell");
+    registry
+        .add_cell_gauge(first)
+        .expect("first gauge is added");
+    registry
+        .add_cell_gauge(selected.clone())
+        .expect("second gauge is added");
+
+    let outcome = registry.set_cell_gauge(Some("stdcell"));
+
+    assert_eq!(outcome.gauge, Some(&selected));
+    assert_eq!(outcome.diagnostic, None);
+    assert_eq!(registry.get_cell_gauge(None), Some(&selected));
+}
+
+#[test]
+fn set_cell_gauge_with_empty_or_omitted_name_keeps_current_default() {
+    let mut registry = CellGaugeMap::new();
+    let current = gauge("sxlib");
+    registry
+        .add_cell_gauge(current.clone())
+        .expect("first gauge is added");
+
+    let empty = registry.set_cell_gauge(Some(""));
+    assert_eq!(empty.gauge, Some(&current));
+    assert_eq!(empty.diagnostic, None);
+
+    let omitted = registry.set_cell_gauge(None);
+    assert_eq!(omitted.gauge, Some(&current));
+    assert_eq!(omitted.diagnostic, None);
+    assert_eq!(registry.get_cell_gauge(None), Some(&current));
+}
+
+#[test]
+fn set_cell_gauge_miss_returns_the_previous_default_and_diagnostic() {
+    let mut registry = CellGaugeMap::new();
+    let first = gauge("sxlib");
+    let current = gauge("stdcell");
+    registry
+        .add_cell_gauge(first)
+        .expect("first gauge is added");
+    registry
+        .add_cell_gauge(current.clone())
+        .expect("second gauge is added");
+    registry.set_cell_gauge(Some("stdcell"));
+
+    let outcome = registry.set_cell_gauge(Some("missing"));
+
+    assert_eq!(outcome.gauge, Some(&current));
+    assert_eq!(
+        outcome.diagnostic,
+        Some(CellGaugeSelectionDiagnostic::MissingName {
+            name: "missing".to_owned(),
+        })
+    );
+    assert_eq!(registry.get_cell_gauge(None), Some(&current));
+}
+
+#[test]
+fn set_cell_gauge_with_no_default_returns_none_and_empty_name_diagnostic() {
+    let mut registry = CellGaugeMap::new();
+
+    let outcome = registry.set_cell_gauge(None);
+
+    assert_eq!(outcome.gauge, None);
+    assert_eq!(
+        outcome.diagnostic,
+        Some(CellGaugeSelectionDiagnostic::MissingName {
+            name: String::new(),
+        })
+    );
+    assert_eq!(registry.get_cell_gauge(None), None);
 }
