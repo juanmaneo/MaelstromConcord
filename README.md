@@ -28,6 +28,10 @@ The pinned declaration inventory and current status are tracked in
 [`docs/upstream-api-inventory.md`](docs/upstream-api-inventory.md), with per-slice notes under
 [`docs/inventory/`](docs/inventory/). ABL expression views are available as owned strings through
 `Expression::to_view` and `Expression::to_view_line` (`viewablexprstrln`, which appends a newline).
+ELP technology-file selection is available through `concord::elp::ElpEnvironment`; it returns
+an owned environment snapshot rather than updating Alliance globals. Hurricane's
+`maelstrom::database::DataBaseContext` similarly owns a database scope rather than installing
+a process-global singleton. See the inventories for these intentional parity limits.
 
 ## License
 

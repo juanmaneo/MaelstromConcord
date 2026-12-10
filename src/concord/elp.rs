@@ -1,7 +1,53 @@
+use std::ffi::{OsStr, OsString};
 use std::num::NonZeroI64;
 
 /// Header files installed by the upstream Alliance `elp` package.
 pub const UPSTREAM_HEADERS: &[&str] = &["elp.h"];
+
+/// Owned technology-file selection produced by Alliance's `elpenv`.
+///
+/// This replaces the global `elpTechnoFile` buffer; selecting a filename does
+/// not open the file or parse technology parameters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElpEnvironment {
+    /// Selected filename, preserving its original operating-system spelling.
+    pub technology_file: OsString,
+}
+
+impl ElpEnvironment {
+    /// Selects a technology file from the process environment.
+    ///
+    /// `compiled_alliance_top` supplies the build-specific `ALLIANCE_TOP` C
+    /// macro used when neither environment variable is present.
+    #[must_use]
+    pub fn from_environment(compiled_alliance_top: &OsStr) -> Self {
+        Self::from_lookup(compiled_alliance_top, |name| std::env::var_os(name))
+    }
+
+    /// Selects a technology file using an injectable environment lookup.
+    ///
+    /// A present `ELP_TECHNO_NAME` wins, even if empty. Otherwise the result is
+    /// `ALLIANCE_TOP` plus the literal `/etc/prol.elp` suffix, falling back to
+    /// `compiled_alliance_top` if `ALLIANCE_TOP` is absent. Inputs are OS
+    /// environment strings (without embedded NULs); no path normalization or
+    /// UTF-8 conversion is performed. Unlike C's unchecked 256-byte buffer,
+    /// owned storage also safely represents longer paths. MBK lookup tracing
+    /// and process-global mutation are not reproduced.
+    #[must_use]
+    pub fn from_lookup(
+        compiled_alliance_top: &OsStr,
+        mut lookup: impl FnMut(&str) -> Option<OsString>,
+    ) -> Self {
+        let technology_file = lookup("ELP_TECHNO_NAME").unwrap_or_else(|| {
+            let mut top =
+                lookup("ALLIANCE_TOP").unwrap_or_else(|| compiled_alliance_top.to_os_string());
+            // PathBuf::push would alter empty roots and trailing separators.
+            top.push("/etc/prol.elp");
+            top
+        });
+        Self { technology_file }
+    }
+}
 
 /// Number of supported transistor kinds in an ELP technology file.
 pub const TRANSISTOR_COUNT: usize = 4;
