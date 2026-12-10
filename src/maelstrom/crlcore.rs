@@ -8,5 +8,7 @@ pub mod cell_gauge_registry;
 pub mod constants;
 /// Routing gauge stack (`CRL::RoutingGauge`).
 pub mod routing_gauge;
+/// Instance-owned routing-gauge registry (`AllianceFramework::_routingGauges`).
+pub mod routing_gauge_registry;
 /// Per-layer routing gauge (`CRL::RoutingLayerGauge`).
 pub mod routing_layer_gauge;

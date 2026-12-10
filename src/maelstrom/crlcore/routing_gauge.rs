@@ -17,9 +17,9 @@
 //! Layer lookups that return `NULL` upstream return [`None`], and those that
 //! return `0` upstream still return `0`.
 //!
-//! The `AllianceFramework` registry, the JSON reader/writer, the inspector
-//! records and the back pointer from layer gauges to their routing gauge are
-//! not ported.
+//! The process-wide `AllianceFramework` routing-gauge registry is represented separately by
+//! `routing_gauge_registry::RoutingGaugeMap` as caller-owned state. The JSON reader/writer, inspector
+//! records and the back pointer from layer gauges to their routing gauge are not ported.
 
 use std::fmt;
 
