@@ -39,7 +39,7 @@ ABL-local deprecation marker was checked, and absence of a marker would not esta
 | `simpablctlexpr` | partial | `Expression::simplify_ctl` applies repeated temporal collapse, `AG(EG(f))`, `EF(AF(f))`, matching-prefix `AU`, `AND(AG(f), AG(g))`, and `OR(EF(f), EF(g))`; additional source patterns remain unported. |
 | `flatablexpr`, `unflatablexpr` | implemented | Flattening and right-associated unflattening are available as owned transformations. |
 | `strablexpr` | not implemented | The ABL expression parser remains unported. |
-| `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | partial | `Expression::to_view` returns owned text for all modes with Alliance's 50-character wrapping; file/stdout APIs are intentionally replaced by returned strings, and newline convenience variants are not separate methods. |
+| `viewablexpr`, `viewablexprln`, `viewablexprfile`, `viewablexprfileln`, `viewablexprstr`, `viewablexprstrln` | partial | `Expression::to_view` returns owned text with Alliance's 50-character wrapping; `to_view_line` models `viewablexprstrln` only (`ablview.c:423-464, 510-523`). `viewablexprfile`, `viewablexprfileln` and `viewablexprln` are not ported: their wrap counter resets to zero after each wrap, while the string path counts the inserted newline, so later wrap positions differ (`ablview.c:93-106, 115-140`). |
 
 ### Formatting semantics
 

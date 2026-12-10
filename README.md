@@ -26,7 +26,8 @@ in deprecated `nero`, then builds Coriolis.
 The Rust APIs are being ported incrementally; package namespaces do not imply full upstream parity.
 The pinned declaration inventory and current status are tracked in
 [`docs/upstream-api-inventory.md`](docs/upstream-api-inventory.md), with per-slice notes under
-[`docs/inventory/`](docs/inventory/).
+[`docs/inventory/`](docs/inventory/). ABL expression views are available as owned strings through
+`Expression::to_view` and `Expression::to_view_line` (`viewablexprstrln`, which appends a newline).
 
 ## License
 

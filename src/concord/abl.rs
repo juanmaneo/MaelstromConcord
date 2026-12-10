@@ -1350,6 +1350,21 @@ impl Expression {
         Ok(output.text)
     }
 
+    /// Formats the expression like [`Expression::to_view`] and appends one newline.
+    ///
+    /// This models `viewablexprstrln` (`ablview.c`) only. The file and stdout variants
+    /// (`viewablexprfileln`, `viewablexprln`) use a different wrap counter that resets after each
+    /// wrap, so their later wrap positions can differ from this string view.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Expression::to_view`].
+    pub fn to_view_line(&self, mode: ViewMode) -> Result<String, ExpressionError> {
+        let mut text = self.to_view(mode)?;
+        text.push('\n');
+        Ok(text)
+    }
+
     /// Returns the VHDL-compatible identifier corresponding to an ABL atom name.
     ///
     /// VHDL reserved words are prefixed with `x_`; unsupported characters are
