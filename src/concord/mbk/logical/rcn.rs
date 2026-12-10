@@ -111,6 +111,97 @@ impl LogicalRcWireFlags {
     }
 }
 
+/// Raw Alliance `lonode_list.FLAG` bits (`RCN_FLAG_*` in `rcn.h`).
+///
+/// Node flags use a C `long`; unknown bits are retained when degree classification changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LogicalRcNodeFlags(u64);
+
+impl LogicalRcNodeFlags {
+    /// Exactly one incident wire (`RCN_FLAG_ONE`).
+    pub const ONE: Self = Self(0x01);
+    /// Exactly two incident wire-list entries (`RCN_FLAG_TWO`).
+    pub const TWO: Self = Self(0x02);
+    /// More than two incident wire-list entries (`RCN_FLAG_CROSS`).
+    pub const CROSS: Self = Self(0x04);
+    /// Degree-classification mask (`ONE | TWO | CROSS`).
+    pub const DEGREE_MASK: Self = Self(0x07);
+    /// Node has a connector association (`RCN_FLAG_LOCON`).
+    pub const LOCON: Self = Self(0x08);
+    /// Node was visited by a traversal (`RCN_FLAG_PASS`).
+    pub const PASS: Self = Self(0x10);
+    /// `RCN_FLAG_TRUE` (`ONE | TWO | CROSS | LOCON`).
+    pub const TRUE: Self = Self(0x0f);
+
+    /// Retains raw `long FLAG` bits, including bits not named in `rcn.h`.
+    #[must_use]
+    pub const fn from_bits(bits: u64) -> Self {
+        Self(bits)
+    }
+
+    /// Returns the raw node-flag bits.
+    #[must_use]
+    pub const fn bits(self) -> u64 {
+        self.0
+    }
+
+    /// Returns whether every bit in `flags` is set.
+    #[must_use]
+    pub const fn contains(self, flags: Self) -> bool {
+        self.0 & flags.0 == flags.0
+    }
+
+    fn set(&mut self, flags: Self) {
+        self.0 |= flags.0;
+    }
+
+    fn clear(&mut self, flags: Self) {
+        self.0 &= !flags.0;
+    }
+
+    fn after_wire_added(mut self) -> Self {
+        match self.0 & Self::DEGREE_MASK.0 {
+            degree if degree == Self::ONE.0 => {
+                self.clear(Self::ONE);
+                self.set(Self::TWO);
+            }
+            degree if degree == Self::TWO.0 => {
+                self.clear(Self::TWO);
+                self.set(Self::CROSS);
+            }
+            degree if degree == Self::CROSS.0 => {}
+            _ => self.set(Self::ONE),
+        }
+        self
+    }
+
+    fn after_wire_removed(
+        self,
+        node_index: i64,
+        remaining_wire_count: usize,
+    ) -> Result<Self, LogicalError> {
+        let degree = self.0 & Self::DEGREE_MASK.0;
+        let mut next = self;
+        if degree == Self::CROSS.0 && remaining_wire_count >= 2 {
+            if remaining_wire_count == 2 {
+                next.clear(Self::CROSS);
+                next.set(Self::TWO);
+            }
+        } else if degree == Self::TWO.0 {
+            next.clear(Self::TWO);
+            next.set(Self::ONE);
+        } else if degree == Self::ONE.0 {
+            next.clear(Self::ONE);
+        } else {
+            return Err(LogicalError::InvalidRcNodeDegreeFlags {
+                node_index,
+                flags: self.bits(),
+            });
+        }
+        Ok(next)
+    }
+}
+
 /// Arguments stored by `addlowire` (`rcn.h:185-188`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LogicalRcWireParams {
@@ -248,6 +339,7 @@ impl LogicalRcNetwork {
         self.nodes.push(LogicalRcNode {
             index,
             explicit: false,
+            flags: LogicalRcNodeFlags::default(),
             connector: None,
             connectors: Vec::new(),
             wires: Vec::new(),
@@ -290,6 +382,84 @@ impl LogicalRcNetwork {
             index,
         }
     }
+
+    fn prepare_wire_removal(
+        &self,
+        wire_id: LogicalRcWireId,
+        endpoints: [i64; 2],
+    ) -> Result<Option<HashMap<i64, LogicalRcNodeFlags>>, LogicalError> {
+        let Some(node_table) = &self.node_table else {
+            return Ok(None);
+        };
+        let mut states: HashMap<i64, (LogicalRcNodeFlags, usize, usize)> = HashMap::new();
+        for node_index in endpoints {
+            let slot = node_table
+                .contains(&node_index)
+                .then(|| self.node_indexes.get(&node_index).copied())
+                .flatten()
+                .ok_or(LogicalError::RcWireNotInNodeTable { node_index })?;
+            let node = &self.nodes[slot];
+            let state = states.entry(node_index).or_insert_with(|| {
+                (
+                    node.flags,
+                    node.wires.len(),
+                    node.wires
+                        .iter()
+                        .filter(|adjacent_wire| **adjacent_wire == wire_id)
+                        .count(),
+                )
+            });
+            if state.2 == 0 {
+                return Err(LogicalError::RcWireNotInNodeTable { node_index });
+            }
+            state.1 -= 1;
+            state.2 -= 1;
+        }
+        // C removes both entries before either switch; shared endpoints see the final list twice.
+        for node_index in endpoints {
+            if let Some(state) = states.get_mut(&node_index) {
+                state.0 = state.0.after_wire_removed(node_index, state.1)?;
+            }
+        }
+        Ok(Some(
+            states
+                .into_iter()
+                .map(|(node_index, (flags, _, _))| (node_index, flags))
+                .collect(),
+        ))
+    }
+
+    fn apply_wire_removal(
+        &mut self,
+        wire_id: LogicalRcWireId,
+        endpoints: [i64; 2],
+        next_flags: Option<HashMap<i64, LogicalRcNodeFlags>>,
+    ) {
+        let Some(next_flags) = next_flags else {
+            return;
+        };
+        for node_index in endpoints {
+            let slot = self.node_table.as_ref().and_then(|node_table| {
+                node_table
+                    .contains(&node_index)
+                    .then(|| self.node_indexes.get(&node_index).copied())
+                    .flatten()
+            });
+            if let Some(slot) = slot
+                && let Some(position) = self.nodes[slot]
+                    .wires
+                    .iter()
+                    .position(|adjacent_wire| *adjacent_wire == wire_id)
+            {
+                self.nodes[slot].wires.remove(position);
+            }
+        }
+        for (node_index, flags) in next_flags {
+            if let Some(slot) = self.node_indexes.get(&node_index).copied() {
+                self.nodes[slot].flags = flags;
+            }
+        }
+    }
 }
 
 /// Explicit node-number allocation or sparse node-table entry.
@@ -297,6 +467,7 @@ impl LogicalRcNetwork {
 pub struct LogicalRcNode {
     index: i64,
     explicit: bool,
+    flags: LogicalRcNodeFlags,
     /// The legacy `addlonode`/primary connector association survives table free.
     connector: Option<LogicalConnectorId>,
     /// The reciprocal `RCN_LOCON` table list, rebuilt/freed with the sparse table.
@@ -310,6 +481,12 @@ impl LogicalRcNode {
     #[must_use]
     pub const fn get_index(&self) -> i64 {
         self.index
+    }
+
+    /// Returns this node's raw Alliance `FLAG` bits.
+    #[must_use]
+    pub const fn get_flags(&self) -> LogicalRcNodeFlags {
+        self.flags
     }
 
     /// Returns the primary connector association, if any.
@@ -1175,7 +1352,8 @@ impl LogicalDatabase {
             .filter(|network| network.id == network_id)
             .ok_or(LogicalError::InvalidRcNetwork)?;
         network.node_count = node_count;
-        let slot = if network.node_table.is_some() {
+        let table_built = network.node_table.is_some();
+        let slot = if table_built {
             Some(network.ensure_table_node(node_index))
         } else {
             network.node_indexes.get(&node_index).copied()
@@ -1185,8 +1363,11 @@ impl LogicalDatabase {
             if node.connector.is_none() {
                 node.connector = Some(connector_id);
             }
-            if network.node_table.is_some() && !node.connectors.contains(&connector_id) {
-                node.connectors.insert(0, connector_id);
+            if table_built {
+                if !node.connectors.contains(&connector_id) {
+                    node.connectors.insert(0, connector_id);
+                }
+                node.flags.set(LogicalRcNodeFlags::LOCON);
             }
         }
         connector.rc_node_indices.insert(0, node_index);
@@ -1241,10 +1422,18 @@ impl LogicalDatabase {
             .get_mut(&signal_id.index)
             .filter(|network| network.id == network_id)
             .ok_or(LogicalError::InvalidRcNetwork)?;
+        let table_built = network.node_table.is_some();
         if let Some(slot) = network.node_indexes.get(&node_index).copied() {
             let node = &mut network.nodes[slot];
             node.connectors
                 .retain(|associated_connector| *associated_connector != connector_id);
+            if table_built {
+                if node.connectors.is_empty() {
+                    node.flags.clear(LogicalRcNodeFlags::LOCON);
+                } else {
+                    node.flags.set(LogicalRcNodeFlags::LOCON);
+                }
+            }
             if node.connector == Some(connector_id) {
                 node.connector = node.connectors.first().copied().or(replacement_connector);
             }
@@ -1255,9 +1444,11 @@ impl LogicalDatabase {
     /// Builds the signal's sparse node table (`buildtable`).
     ///
     /// Only explicit nodes, connector associations, non-deleted wire endpoints, nonzero coupling
-    /// endpoints, node 0, and the current `NBNODE` boundary are materialized. Like upstream
-    /// `givelonode(NBNODE)`, each successful build advances `NBNODE` by one; overflow is checked
-    /// before any table state is changed. This intentionally avoids Alliance's dense allocation
+    /// endpoints, node 0, and the current `NBNODE` boundary are materialized. Non-deleted wires
+    /// update each endpoint's `ONE`/`TWO`/`CROSS` flags in `PWIRE` traversal order; a self-loop
+    /// applies the transition twice. Like upstream `givelonode(NBNODE)`, each successful build
+    /// advances `NBNODE` by one; overflow is checked before any table state is changed. This
+    /// intentionally avoids Alliance's dense allocation
     /// for large raw node numbers, so an unmaterialized hole returns `None` from
     /// [`Self::get_rc_node_by_index`]. Instead of requiring C `LOFIGCHAIN`, connectors are derived
     /// from this Rust figure's owned connectors attached to the signal.
@@ -1372,6 +1563,7 @@ impl LogicalDatabase {
             network.ensure_table_node(index);
         }
         for node in &mut network.nodes {
+            node.flags = LogicalRcNodeFlags::default();
             node.connectors.clear();
             node.wires.clear();
             node.couplings.clear();
@@ -1391,12 +1583,15 @@ impl LogicalDatabase {
                     node.connector = Some(*connector_id);
                 }
                 node.connectors.insert(0, *connector_id);
+                node.flags.set(LogicalRcNodeFlags::LOCON);
             }
         }
         for (wire_id, params) in wires {
             for node_index in [params.node1, params.node2] {
                 let slot = network.ensure_table_node(node_index);
-                network.nodes[slot].wires.insert(0, wire_id);
+                let node = &mut network.nodes[slot];
+                node.wires.insert(0, wire_id);
+                node.flags = node.flags.after_wire_added();
             }
         }
         for (coupling_id, coupling_signal1, node1, coupling_signal2, node2) in couplings {
@@ -1416,8 +1611,8 @@ impl LogicalDatabase {
     /// Frees a built sparse node table (`freetable`).
     ///
     /// Explicit node allocations and connector `PNODE` values survive; table-only nodes,
-    /// reciprocal `RCN_LOCON` lists, and wire/coupling adjacency are dropped. Building the table
-    /// again reconstructs these links.
+    /// reciprocal `RCN_LOCON` lists, node flags, and wire/coupling adjacency are dropped. Building
+    /// the table again reconstructs these links and classifications.
     ///
     /// # Errors
     /// Returns [`LogicalError::InvalidSignal`] for a foreign or stale signal,
@@ -1438,6 +1633,7 @@ impl LogicalDatabase {
             return Err(LogicalError::RcNodeTableNotBuilt);
         }
         for node in &mut network.nodes {
+            node.flags = LogicalRcNodeFlags::default();
             node.connectors.clear();
             node.wires.clear();
             node.couplings.clear();
@@ -1530,8 +1726,9 @@ impl LogicalDatabase {
     /// Endpoints are raw node numbers, not node handles: Alliance accepts them without prior
     /// `addlonode` calls and raises `NBNODE` to one greater than the largest endpoint that is
     /// at least the current count. Wire records are prepended, so handle enumeration follows
-    /// newest-first `PWIRE` traversal. A built table receives both endpoint `WIRELIST` entries;
-    /// like `addlowire`, this also links a newly added record carrying `RCN_FLAG_DEL`.
+    /// newest-first `PWIRE` traversal. A built table receives both endpoint `WIRELIST` entries
+    /// and applies `ONE`/`TWO`/`CROSS` transitions for each endpoint; like `addlowire`, this also
+    /// links and classifies a newly added record carrying `RCN_FLAG_DEL`.
     ///
     /// # Errors
     /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle, or
@@ -1558,7 +1755,9 @@ impl LogicalDatabase {
         if network.node_table.is_some() {
             for node_index in [params.node1, params.node2] {
                 let node_slot = network.ensure_table_node(node_index);
-                network.nodes[node_slot].wires.insert(0, wire_id);
+                let node = &mut network.nodes[node_slot];
+                node.wires.insert(0, wire_id);
+                node.flags = node.flags.after_wire_added();
             }
         }
         Ok(wire_id)
@@ -1579,40 +1778,38 @@ impl LogicalDatabase {
 
     /// Marks a wire deleted without removing its `PWIRE` record (`setdellowire`).
     ///
-    /// If a sparse node table is built, the wire is removed from both endpoint `WIRELIST`s.
-    /// Repeated calls are harmless. Unlike [`Self::delete_rc_wire`], this preserves the wire
-    /// handle and its stored fields.
+    /// With a built table, one adjacency is removed per endpoint before either source degree
+    /// transition runs. There is no `DEL` guard: a newly added deleted-marked wire still has
+    /// adjacency, but a second mark fails in C's `delchain` before the switches. Rust returns
+    /// [`LogicalError::RcWireNotInNodeTable`] instead. Without a table, repeated marks are harmless.
+    /// Unlike [`Self::delete_rc_wire`], this preserves the wire handle and its stored fields.
     ///
     /// # Errors
-    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle.
+    /// Returns [`LogicalError::InvalidRcWire`] for a foreign or stale wire handle,
+    /// [`LogicalError::RcWireNotInNodeTable`] for missing adjacency, or
+    /// [`LogicalError::InvalidRcNodeDegreeFlags`] for an invalid degree state or a `CROSS` node
+    /// whose remaining list is too short for C's unchecked dereference. Errors leave Rust state
+    /// unchanged, rather than reproducing C's partial mutation, fatal exit, or null dereference.
     pub fn mark_rc_wire_deleted(&mut self, wire_id: LogicalRcWireId) -> Result<(), LogicalError> {
         let network = self
             .rc_network_mut(wire_id.network)
             .map_err(|_| LogicalError::InvalidRcWire)?;
-        let [node1, node2] = {
-            let wire = network
-                .wires
-                .get_mut(wire_id.index)
-                .and_then(Option::as_mut)
-                .ok_or(LogicalError::InvalidRcWire)?;
-            let nodes = wire.get_nodes();
-            wire.params.flags = LogicalRcWireFlags::from_bits(
-                wire.params.flags.bits() | LogicalRcWireFlags::DELETED.bits(),
-            );
-            nodes
-        };
-        for node_index in [node1, node2] {
-            let node_slot = network
-                .node_table
-                .as_ref()
-                .filter(|node_table| node_table.contains(&node_index))
-                .and_then(|_| network.node_indexes.get(&node_index).copied());
-            if let Some(node_slot) = node_slot {
-                network.nodes[node_slot]
-                    .wires
-                    .retain(|adjacent_wire| *adjacent_wire != wire_id);
-            }
-        }
+        let endpoints = network
+            .wires
+            .get(wire_id.index)
+            .and_then(Option::as_ref)
+            .map(|wire| wire.get_nodes())
+            .ok_or(LogicalError::InvalidRcWire)?;
+        let next_flags = network.prepare_wire_removal(wire_id, endpoints)?;
+        let wire = network
+            .wires
+            .get_mut(wire_id.index)
+            .and_then(Option::as_mut)
+            .ok_or(LogicalError::InvalidRcWire)?;
+        wire.params.flags = LogicalRcWireFlags::from_bits(
+            wire.params.flags.bits() | LogicalRcWireFlags::DELETED.bits(),
+        );
+        network.apply_wire_removal(wire_id, endpoints, next_flags);
         Ok(())
     }
 
@@ -1743,11 +1940,15 @@ impl LogicalDatabase {
     /// Deletes the newest undirected endpoint match (`dellowire`); returns `false` if absent.
     ///
     /// Unlike `getlowire`, Alliance `dellowire` does not skip `RCN_FLAG_DEL` records. This
-    /// owned operation physically removes the first matching record from newest-first order and
-    /// removes its `WIRELIST` entries if a table is built.
+    /// operation physically removes the first matching record from newest-first order and, with a
+    /// built table, removes one adjacency per endpoint before applying the source degree
+    /// transitions. Invalid degree state returns a typed error before Rust mutates the record.
     ///
     /// # Errors
-    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle.
+    /// Returns [`LogicalError::InvalidRcNetwork`] for a foreign or stale network handle,
+    /// [`LogicalError::RcWireNotInNodeTable`] for missing adjacency, or
+    /// [`LogicalError::InvalidRcNodeDegreeFlags`] if a built node's degree state is invalid or
+    /// its remaining `CROSS` list is too short for C's unchecked dereference.
     pub fn delete_rc_wire(
         &mut self,
         network_id: LogicalRcNetworkId,
@@ -1766,24 +1967,14 @@ impl LogicalDatabase {
                     .then_some(slot)
             });
         if let Some(slot) = slot {
-            let Some(wire) = network.wires.get(slot).and_then(Option::as_ref) else {
+            if network.wires.get(slot).and_then(Option::as_ref).is_none() {
                 return Ok(false);
-            };
-            let wire_id = network.wire_handle(slot);
-            let [node1, node2] = wire.get_nodes();
-            network.wires[slot] = None;
-            for node_index in [node1, node2] {
-                if network
-                    .node_table
-                    .as_ref()
-                    .is_some_and(|node_table| node_table.contains(&node_index))
-                    && let Some(node_slot) = network.node_indexes.get(&node_index).copied()
-                {
-                    network.nodes[node_slot]
-                        .wires
-                        .retain(|adjacent_wire| *adjacent_wire != wire_id);
-                }
             }
+            let wire_id = network.wire_handle(slot);
+            let endpoints = [node1, node2];
+            let next_flags = network.prepare_wire_removal(wire_id, endpoints)?;
+            network.wires[slot] = None;
+            network.apply_wire_removal(wire_id, endpoints, next_flags);
             Ok(true)
         } else {
             Ok(false)

@@ -1,6 +1,7 @@
 use maelstrom_concord::concord::mbk::logical::{
-    LogicalDatabase, LogicalDirection, LogicalError, LogicalFigureId, LogicalRcWireFlags,
-    LogicalRcWireLayer, LogicalRcWireParams, LogicalSignalId, LogicalSignalType,
+    LogicalDatabase, LogicalDirection, LogicalError, LogicalFigureId, LogicalRcNodeFlags,
+    LogicalRcWireFlags, LogicalRcWireLayer, LogicalRcWireParams, LogicalSignalId,
+    LogicalSignalType,
 };
 
 fn signal(
@@ -537,8 +538,20 @@ fn rcn_errors_have_descriptive_messages() {
         "logical RCN node handle is foreign or stale"
     );
     assert_eq!(
+        LogicalError::InvalidRcNodeDegreeFlags {
+            node_index: 7,
+            flags: 0,
+        }
+        .to_string(),
+        "logical RCN node has invalid degree-classification flags"
+    );
+    assert_eq!(
         LogicalError::InvalidRcWire.to_string(),
         "logical RCN wire handle is foreign or stale"
+    );
+    assert_eq!(
+        LogicalError::RcWireNotInNodeTable { node_index: 7 }.to_string(),
+        "logical RCN wire is absent from the node's built adjacency list"
     );
     assert_eq!(
         LogicalError::InvalidRcCoupling.to_string(),
@@ -1735,6 +1748,333 @@ fn connector_pnode_duplicates_and_reciprocal_node_connectors_are_consistent() {
 }
 
 #[test]
+fn node_degree_flags_track_build_add_delete_and_connector_associations() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let connector = database
+        .create_connector(figure, "port", Some(net), LogicalDirection::Input)
+        .expect("the connector should be created");
+    let node_id = database
+        .create_rc_node_for_connector(network, connector)
+        .expect("the connector node should be allocated");
+
+    let first = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                1,
+                2,
+            ),
+        )
+        .expect("the first pre-table wire should be created");
+    let second = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU2,
+                LogicalRcWireFlags::from_bits(0),
+                2.0,
+                0.0,
+                1,
+                3,
+            ),
+        )
+        .expect("the second pre-table wire should be created");
+    let deleted_before_build = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::RESI,
+                LogicalRcWireFlags::DELETED,
+                1.0,
+                0.0,
+                1,
+                4,
+            ),
+        )
+        .expect("the pre-deleted wire should be retained");
+    database
+        .mark_rc_wire_deleted(deleted_before_build)
+        .expect("marking a wire without a table does not update node flags");
+    database
+        .mark_rc_wire_deleted(deleted_before_build)
+        .expect("without a table, repeated marking remains harmless");
+    database
+        .create_rc_coupling(net, 1, net, 9, 0.5)
+        .expect("coupling-only endpoints do not contribute to wire degree");
+    assert_eq!(database.get_rc_node(node_id).unwrap().get_flags().bits(), 0);
+
+    database
+        .build_rc_node_table(net)
+        .expect("the sparse node table should build");
+    let node1 = database.get_rc_node(node_id).unwrap();
+    assert_eq!(
+        node1.get_flags().bits() & LogicalRcNodeFlags::DEGREE_MASK.bits(),
+        LogicalRcNodeFlags::TWO.bits(),
+        "buildtable classifies the two non-deleted incident wire entries"
+    );
+    assert!(node1.get_flags().contains(LogicalRcNodeFlags::LOCON));
+    let coupling_node = database.get_rc_node_by_index(network, 9).unwrap().unwrap();
+    assert_eq!(
+        database
+            .get_rc_node(coupling_node)
+            .unwrap()
+            .get_flags()
+            .bits(),
+        0
+    );
+    let empty_node = database.give_rc_node_by_index(network, 10).unwrap();
+    assert_eq!(
+        database.get_rc_node(empty_node).unwrap().get_flags().bits(),
+        0
+    );
+    assert_eq!(
+        database.get_rc_node_by_index(network, 4),
+        Ok(None),
+        "buildtable skips endpoints of wires already marked DEL"
+    );
+    assert!(
+        database
+            .get_rc_wire(deleted_before_build)
+            .unwrap()
+            .get_flags()
+            .is_deleted()
+    );
+
+    let deleted_after_build = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::RESI,
+                LogicalRcWireFlags::DELETED,
+                3.0,
+                0.0,
+                1,
+                4,
+            ),
+        )
+        .expect("a post-build deleted wire is still linked and classified");
+    assert!(
+        database
+            .get_rc_node(node_id)
+            .unwrap()
+            .get_flags()
+            .contains(LogicalRcNodeFlags::CROSS)
+    );
+    let node4 = database
+        .get_rc_node_by_index(network, 4)
+        .unwrap()
+        .expect("the post-build add materializes its endpoint");
+    assert!(
+        database
+            .get_rc_node(node4)
+            .unwrap()
+            .get_flags()
+            .contains(LogicalRcNodeFlags::ONE)
+    );
+    assert_eq!(database.find_rc_wire(network, 1, 4), Ok(None));
+    assert_eq!(
+        database.get_rc_node(node_id).unwrap().get_wire_ids(),
+        &[deleted_after_build, first, second]
+    );
+
+    assert_eq!(database.delete_rc_wire(network, 1, 4), Ok(true));
+    assert_eq!(
+        database.get_rc_wire(deleted_after_build),
+        Err(LogicalError::InvalidRcWire)
+    );
+    assert!(
+        database
+            .get_rc_node(node_id)
+            .unwrap()
+            .get_flags()
+            .contains(LogicalRcNodeFlags::TWO),
+        "CROSS falls to TWO only after the remaining WIRELIST has exactly two entries"
+    );
+    assert_eq!(database.get_rc_node(node4).unwrap().get_flags().bits(), 0);
+
+    let third = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::POLY,
+                LogicalRcWireFlags::from_bits(0),
+                4.0,
+                0.0,
+                1,
+                5,
+            ),
+        )
+        .expect("a post-build live wire should be added");
+    assert!(
+        database
+            .get_rc_node(node_id)
+            .unwrap()
+            .get_flags()
+            .contains(LogicalRcNodeFlags::CROSS)
+    );
+    assert_eq!(database.delete_rc_wire(network, 1, 5), Ok(true));
+    assert!(
+        database
+            .get_rc_node(node_id)
+            .unwrap()
+            .get_flags()
+            .contains(LogicalRcNodeFlags::TWO)
+    );
+    assert_eq!(
+        database.get_rc_wire(third),
+        Err(LogicalError::InvalidRcWire)
+    );
+
+    assert_eq!(database.delete_rc_wire(network, 1, 2), Ok(true));
+    let one_with_connector = database.get_rc_node(node_id).unwrap().get_flags();
+    assert!(one_with_connector.contains(LogicalRcNodeFlags::ONE));
+    assert!(one_with_connector.contains(LogicalRcNodeFlags::LOCON));
+    database
+        .free_rc_node_table(net)
+        .expect("the node table should free");
+    assert_eq!(database.get_rc_node(node_id).unwrap().get_flags().bits(), 0);
+    database
+        .build_rc_node_table(net)
+        .expect("the node table should rebuild from remaining records");
+    let rebuilt_flags = database.get_rc_node(node_id).unwrap().get_flags();
+    assert!(rebuilt_flags.contains(LogicalRcNodeFlags::ONE));
+    assert!(rebuilt_flags.contains(LogicalRcNodeFlags::LOCON));
+
+    assert_eq!(database.delete_rc_connector_node(connector, 1), Ok(true));
+    let one_without_connector = database.get_rc_node(node_id).unwrap().get_flags();
+    assert_eq!(
+        one_without_connector.bits() & LogicalRcNodeFlags::DEGREE_MASK.bits(),
+        LogicalRcNodeFlags::ONE.bits()
+    );
+    assert!(!one_without_connector.contains(LogicalRcNodeFlags::LOCON));
+    assert_eq!(database.delete_rc_wire(network, 1, 3), Ok(true));
+    assert_eq!(database.get_rc_node(node_id).unwrap().get_flags().bits(), 0);
+}
+
+#[test]
+fn node_degree_classification_counts_self_loops_twice() {
+    let mut database = LogicalDatabase::new();
+    let figure = database
+        .create_figure("top")
+        .expect("the figure should be created");
+    let net = signal(&mut database, figure, 1, "net");
+    let network = database
+        .create_rc_network(net)
+        .expect("the network should be created");
+    let connector = database
+        .create_connector(figure, "port", Some(net), LogicalDirection::Input)
+        .expect("the connector should be created");
+    database
+        .set_rc_connector_node(connector, 7)
+        .expect("the connector should be associated before table build");
+    let self_wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::UNKNOWN,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                7,
+                7,
+            ),
+        )
+        .expect("the pre-table self-loop should be created");
+
+    database
+        .build_rc_node_table(net)
+        .expect("the sparse node table should build");
+    let node = database
+        .get_rc_node_by_index(network, 7)
+        .unwrap()
+        .expect("the self-loop endpoint should materialize");
+    let flags = database.get_rc_node(node).unwrap().get_flags();
+    assert!(flags.contains(LogicalRcNodeFlags::TWO));
+    assert!(flags.contains(LogicalRcNodeFlags::LOCON));
+    assert_eq!(
+        database.get_rc_node(node).unwrap().get_wire_ids(),
+        &[self_wire, self_wire],
+        "a self-loop adds two WIRELIST entries and advances the degree state twice"
+    );
+
+    let branch = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::ALU1,
+                LogicalRcWireFlags::from_bits(0),
+                2.0,
+                0.0,
+                7,
+                8,
+            ),
+        )
+        .expect("the post-build branch should be added");
+    let flags = database.get_rc_node(node).unwrap().get_flags();
+    assert!(flags.contains(LogicalRcNodeFlags::CROSS));
+    assert!(flags.contains(LogicalRcNodeFlags::LOCON));
+    assert_eq!(database.delete_rc_wire(network, 7, 8), Ok(true));
+    let flags = database.get_rc_node(node).unwrap().get_flags();
+    assert!(flags.contains(LogicalRcNodeFlags::TWO));
+    assert!(flags.contains(LogicalRcNodeFlags::LOCON));
+    assert_eq!(
+        database.get_rc_wire(branch),
+        Err(LogicalError::InvalidRcWire)
+    );
+
+    assert_eq!(database.delete_rc_wire(network, 7, 7), Ok(true));
+    assert_eq!(database.get_rc_node(node).unwrap().get_wire_ids(), &[]);
+    assert_eq!(
+        database.get_rc_node(node).unwrap().get_flags().bits(),
+        LogicalRcNodeFlags::LOCON.bits(),
+        "deleting the self-loop applies the removal transition twice but preserves LOCON"
+    );
+
+    let post_build_self_wire = database
+        .create_rc_wire(
+            network,
+            wire_params(
+                LogicalRcWireLayer::UNKNOWN,
+                LogicalRcWireFlags::from_bits(0),
+                1.0,
+                0.0,
+                7,
+                7,
+            ),
+        )
+        .expect("a post-build self-loop should be added");
+    assert!(
+        database
+            .get_rc_node(node)
+            .unwrap()
+            .get_flags()
+            .contains(LogicalRcNodeFlags::TWO)
+    );
+    assert_eq!(database.delete_rc_wire(network, 7, 7), Ok(true));
+    assert_eq!(
+        database.get_rc_wire(post_build_self_wire),
+        Err(LogicalError::InvalidRcWire)
+    );
+    assert_eq!(
+        database.get_rc_node(node).unwrap().get_flags().bits(),
+        LogicalRcNodeFlags::LOCON.bits()
+    );
+    assert_eq!(database.delete_rc_connector_node(connector, 7), Ok(true));
+    assert_eq!(database.get_rc_node(node).unwrap().get_flags().bits(), 0);
+}
+
+#[test]
 fn node_table_wire_adjacency_tracks_creation_deletion_and_deleted_flags() {
     let mut database = LogicalDatabase::new();
     let figure = database
@@ -1875,13 +2215,19 @@ fn node_table_wire_adjacency_tracks_creation_deletion_and_deleted_flags() {
             .is_empty()
     );
     assert_eq!(database.find_rc_wire(network, 80, 90), Ok(None));
-    database
-        .mark_rc_wire_deleted(marked_live)
-        .expect("marking an already-deleted wire is harmless");
-    assert_eq!(database.delete_rc_wire(network, 80, 90), Ok(true));
     assert_eq!(
-        database.get_rc_wire(marked_live),
-        Err(LogicalError::InvalidRcWire)
+        database.mark_rc_wire_deleted(marked_live),
+        Err(LogicalError::RcWireNotInNodeTable { node_index: 80 }),
+        "setdellowire's missing adjacency makes delchain exit before the degree switches"
+    );
+    assert_eq!(
+        database.delete_rc_wire(network, 90, 80),
+        Err(LogicalError::RcWireNotInNodeTable { node_index: 90 }),
+        "dellowire checks adjacency in the caller's endpoint order, even for a DEL wire"
+    );
+    assert!(
+        database.get_rc_wire(marked_live).is_ok(),
+        "the typed error leaves the stored wire unchanged"
     );
 
     let added = database

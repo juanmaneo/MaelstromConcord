@@ -20,8 +20,8 @@ pub use element::{
 };
 pub use rcn::{
     LogicalRcCoupling, LogicalRcCouplingId, LogicalRcNetwork, LogicalRcNetworkId, LogicalRcNode,
-    LogicalRcNodeId, LogicalRcWire, LogicalRcWireFlags, LogicalRcWireId, LogicalRcWireLayer,
-    LogicalRcWireParams,
+    LogicalRcNodeFlags, LogicalRcNodeId, LogicalRcWire, LogicalRcWireFlags, LogicalRcWireId,
+    LogicalRcWireLayer, LogicalRcWireParams,
 };
 pub use user::{LogicalObject, LogicalUserValue};
 
@@ -246,6 +246,10 @@ pub enum LogicalError {
     InvalidRcNodeIndex,
     /// A parasitic node handle is foreign or stale.
     InvalidRcNode,
+    /// A built RCN node's degree flags or remaining adjacency cannot support wire removal.
+    InvalidRcNodeDegreeFlags { node_index: i64, flags: u64 },
+    /// A wire to remove has no matching adjacency entry in its built node table.
+    RcWireNotInNodeTable { node_index: i64 },
     /// A parasitic wire handle is foreign or stale.
     InvalidRcWire,
     /// A parasitic coupling handle is foreign or stale.
@@ -301,6 +305,12 @@ impl fmt::Display for LogicalError {
             Self::RcNodeIndexOverflow => "logical RCN node index space is exhausted",
             Self::InvalidRcNodeIndex => "logical RCN node index must be nonnegative",
             Self::InvalidRcNode => "logical RCN node handle is foreign or stale",
+            Self::InvalidRcNodeDegreeFlags { .. } => {
+                "logical RCN node has invalid degree-classification flags"
+            }
+            Self::RcWireNotInNodeTable { .. } => {
+                "logical RCN wire is absent from the node's built adjacency list"
+            }
             Self::InvalidRcWire => "logical RCN wire handle is foreign or stale",
             Self::InvalidRcCoupling => "logical RCN coupling handle is foreign or stale",
             Self::InvalidSignalSize => "logical signal block size must be positive",
