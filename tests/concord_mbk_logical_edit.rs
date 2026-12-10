@@ -66,6 +66,24 @@ fn connector_names(database: &LogicalDatabase, figure: LogicalFigureId) -> Vec<S
         .collect()
 }
 
+fn connectors_in_traversal_order(
+    database: &mut LogicalDatabase,
+    figure: LogicalFigureId,
+    names: &[&str],
+) {
+    for name in names.iter().rev().copied() {
+        connector(database, figure, name);
+    }
+}
+
+fn connector_order_error(names: &[&str]) -> LogicalError {
+    let (mut database, figure) = database_with_figure("connector-order");
+    connectors_in_traversal_order(&mut database, figure, names);
+    database
+        .check_connector_order(figure)
+        .expect_err("the connector order should be rejected")
+}
+
 #[test]
 fn new_error_variants_have_messages() {
     let errors = [
@@ -96,6 +114,26 @@ fn new_error_variants_have_messages() {
         (
             LogicalError::InvalidMode,
             "logical figure mode is unsupported",
+        ),
+        (
+            LogicalError::DuplicateConnectorRadical,
+            "logical connector radical is used more than once",
+        ),
+        (
+            LogicalError::InvalidConnectorVectorIndex,
+            "logical connector vector index must contain only ASCII digits",
+        ),
+        (
+            LogicalError::ConnectorVectorIndexOverflow,
+            "logical connector vector index exceeds the supported integer range",
+        ),
+        (
+            LogicalError::NonContiguousConnectorVector,
+            "logical connector vector radical is not contiguous",
+        ),
+        (
+            LogicalError::InvalidConnectorVectorOrder,
+            "logical connector vector indices do not follow a constant unit step",
         ),
     ];
     for (error, message) in errors {
@@ -1137,6 +1175,108 @@ fn sort_connectors_rejects_stale_figures() {
             .expect_err("a stale figure should be rejected"),
         LogicalError::InvalidFigure
     );
+}
+
+#[test]
+fn check_connector_order_accepts_current_traversal_order_without_mutating() {
+    let cases: &[&[&str]] = &[
+        &["bus 0", "bus 1", "bus 2"],
+        &["bus 2", "bus 1", "bus 0"],
+        &["single 7"],
+        &["empty ", "empty 1"],
+    ];
+    for names in cases {
+        let (mut database, figure) = database_with_figure("connector-order");
+        connectors_in_traversal_order(&mut database, figure, names);
+        let before = connector_names(&database, figure);
+
+        assert_eq!(
+            before,
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        );
+        database
+            .check_connector_order(figure)
+            .expect("a valid connector traversal order should pass");
+        assert_eq!(connector_names(&database, figure), before);
+    }
+}
+
+#[test]
+fn check_connector_order_accepts_an_empty_figure() {
+    let (database, figure) = database_with_figure("empty-connector-order");
+    database
+        .check_connector_order(figure)
+        .expect("an empty connector list should pass");
+}
+
+#[test]
+fn check_connector_order_rejects_reused_scalar_radicals() {
+    for names in [&["bus", "bus 0"][..], &["bus 0", "bus"][..]] {
+        assert_eq!(
+            connector_order_error(names),
+            LogicalError::DuplicateConnectorRadical
+        );
+    }
+}
+
+#[test]
+fn check_connector_order_rejects_noncontiguous_vector_radicals() {
+    for names in [
+        &["bus 0", "other 0", "bus 1"][..],
+        &["bus 0", "other", "bus 1"][..],
+    ] {
+        assert_eq!(
+            connector_order_error(names),
+            LogicalError::NonContiguousConnectorVector
+        );
+    }
+}
+
+#[test]
+fn check_connector_order_rejects_malformed_vector_suffixes() {
+    assert_eq!(
+        connector_order_error(&["bus 1x"]),
+        LogicalError::InvalidConnectorVectorIndex
+    );
+}
+
+#[test]
+fn check_connector_order_rejects_non_unit_or_changing_vector_steps() {
+    for names in [
+        &["bus 0", "bus 2"][..],
+        &["bus 0", "bus 1", "bus 3"][..],
+        &["bus 3", "bus 2", "bus 0"][..],
+    ] {
+        assert_eq!(
+            connector_order_error(names),
+            LogicalError::InvalidConnectorVectorOrder
+        );
+    }
+}
+
+#[test]
+fn check_connector_order_rejects_vector_index_overflow() {
+    assert_eq!(
+        connector_order_error(&["bus 2147483648"]),
+        LogicalError::ConnectorVectorIndexOverflow
+    );
+}
+
+#[test]
+fn check_connector_order_rejects_foreign_and_stale_figures() {
+    let (mut database, _) = database_with_figure("connector-order");
+    let stale = stale_figure(&mut database, "stale-connector-order");
+    for figure in [stale, foreign_figure()] {
+        assert_eq!(
+            database
+                .check_connector_order(figure)
+                .expect_err("an invalid figure handle should be rejected"),
+            LogicalError::InvalidFigure
+        );
+    }
 }
 
 #[test]

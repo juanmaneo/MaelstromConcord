@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::sync::Arc;
 
@@ -15,6 +15,24 @@ fn connector_name(connectors: &[Option<LogicalConnector>], slot: usize) -> &str 
         .get(slot)
         .and_then(Option::as_ref)
         .map_or("", |connector| connector.name.as_ref())
+}
+
+#[derive(Clone, Copy)]
+enum ConnectorRadicalKind {
+    Scalar,
+    Vector,
+}
+
+fn connector_vector_index(suffix: &str) -> Result<i32, LogicalError> {
+    if !suffix.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(LogicalError::InvalidConnectorVectorIndex);
+    }
+    if suffix.is_empty() {
+        return Ok(0);
+    }
+    suffix
+        .parse::<i32>()
+        .map_err(|_| LogicalError::ConnectorVectorIndexOverflow)
 }
 
 impl LogicalFigure {
@@ -506,6 +524,76 @@ impl LogicalDatabase {
     /// Returns [`LogicalError::InvalidSignal`] for a foreign or stale handle.
     pub fn get_signal_name(&self, id: LogicalSignalId) -> Result<String, LogicalError> {
         Ok(self.get_signal(id)?.display_name(self.separator))
+    }
+
+    /// Checks connector names in their current Alliance traversal order (`checkloconorder`).
+    ///
+    /// Scalar radicals may appear only once. Vector radicals must occupy one contiguous run,
+    /// and their ASCII-digit indices must proceed by a constant step of `+1` or `-1`; a
+    /// one-element vector is valid. An empty vector suffix is interpreted as zero, matching
+    /// C's `atoi` behavior. Unlike C's undefined behavior for out-of-range `atoi` results or
+    /// signed overflow, this method returns [`LogicalError::ConnectorVectorIndexOverflow`]
+    /// when a value cannot be represented as an `i32`. This method does not reorder or mutate
+    /// the figure.
+    ///
+    /// # Errors
+    /// Returns [`LogicalError::InvalidFigure`] for a foreign or stale handle, or a typed
+    /// connector-order error for duplicate/reappearing radicals, malformed indices, or an
+    /// invalid vector sequence.
+    pub fn check_connector_order(&self, figure_id: LogicalFigureId) -> Result<(), LogicalError> {
+        let figure = self.get_figure(figure_id)?;
+        let mut seen_radicals = HashMap::<&str, ConnectorRadicalKind>::new();
+        let mut active_vector: Option<(&str, i32, Option<i32>)> = None;
+
+        // The accessor reverses the stored order vector, matching C's linked-list traversal.
+        for id in figure.get_connector_ids() {
+            let connector = figure
+                .connectors
+                .get(id.index)
+                .and_then(Option::as_ref)
+                .ok_or(LogicalError::InvalidConnector)?;
+            let name = connector.name.as_ref();
+            let Some((radical, suffix)) = name.split_once(' ') else {
+                if seen_radicals.contains_key(name) {
+                    return Err(LogicalError::DuplicateConnectorRadical);
+                }
+                seen_radicals.insert(name, ConnectorRadicalKind::Scalar);
+                active_vector = None;
+                continue;
+            };
+
+            let index = connector_vector_index(suffix)?;
+            match active_vector {
+                Some((active_radical, previous_index, previous_step))
+                    if active_radical == radical =>
+                {
+                    let step = previous_index
+                        .checked_sub(index)
+                        .ok_or(LogicalError::ConnectorVectorIndexOverflow)?;
+                    let step = match previous_step {
+                        Some(expected) if step != expected => {
+                            return Err(LogicalError::InvalidConnectorVectorOrder);
+                        }
+                        Some(expected) => expected,
+                        None if step == 1 || step == -1 => step,
+                        None => return Err(LogicalError::InvalidConnectorVectorOrder),
+                    };
+                    active_vector = Some((radical, index, Some(step)));
+                    continue;
+                }
+                _ => {}
+            }
+
+            if let Some(kind) = seen_radicals.get(radical).copied() {
+                return Err(match kind {
+                    ConnectorRadicalKind::Scalar => LogicalError::DuplicateConnectorRadical,
+                    ConnectorRadicalKind::Vector => LogicalError::NonContiguousConnectorVector,
+                });
+            }
+            seen_radicals.insert(radical, ConnectorRadicalKind::Vector);
+            active_vector = Some((radical, index, None));
+        }
+        Ok(())
     }
 
     /// Sorts the connector list of a figure (`sortlocon`).

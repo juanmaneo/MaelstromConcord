@@ -35,7 +35,7 @@ Pinned upstream: Alliance VLSI 5.1.1, `alliance/src/mbk/src/`. The installed log
 | `loadlofig`, `savelofig` | `mlu.h:51-52` | missing | File I/O and loader/writer formats are intentionally out of scope. |
 | `duplosig*`, `duplocon*`, `duploins*`, `duplotrs*`, `duplofig*` and analog duplicators | `mlu.h:54-65,76-81` | missing | Pointer-list cloning helpers are not exposed as operations over the owned graph. Flattening performs only the specific value copies it needs. |
 | `sortlocon`, `sortlosig`, `givelosig` | `mlu.h:66-68` | implemented | Covered by `sort_connectors`, `sort_signals`, and `get_signal_by_index`. |
-| `checkloconorder` | `mlu.h:69` | missing | C connector-order consistency diagnostics are not exposed. |
+| `checkloconorder` | `mlu.h:69`; `mbk_lo_util.c:3687-3805` | implemented | `LogicalDatabase::check_connector_order` validates the current Alliance connector traversal order without mutation, rejecting reused scalar/vector radicals, noncontiguous vector runs, malformed suffixes, and non-unit or inconsistent index steps. One-element vectors are accepted and empty suffixes map to zero like `atoi`. Checked `i32` parsing/arithmetic return typed errors for overflow; this intentionally avoids C `atoi`/integer-overflow undefined behavior. |
 
 ## `rcn.h` parasitic RC network
 

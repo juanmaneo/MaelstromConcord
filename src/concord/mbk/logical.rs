@@ -204,6 +204,16 @@ pub enum LogicalError {
     ConnectorCountMismatch,
     /// An external model connector has no corresponding instance terminal during flattening.
     ConnectorMismatch,
+    /// A scalar connector name or vector radical has already been used.
+    DuplicateConnectorRadical,
+    /// A vector connector suffix contains characters other than ASCII digits.
+    InvalidConnectorVectorIndex,
+    /// A vector index cannot be represented as a signed 32-bit integer.
+    ConnectorVectorIndexOverflow,
+    /// A vector radical reappears after its contiguous group has ended.
+    NonContiguousConnectorVector,
+    /// Vector indices do not follow a constant step of exactly one.
+    InvalidConnectorVectorOrder,
     /// A figure handle is foreign or stale.
     InvalidFigure,
     /// A signal handle is foreign or stale.
@@ -256,6 +266,19 @@ impl fmt::Display for LogicalError {
                 "instance mapping count differs from model connector count"
             }
             Self::ConnectorMismatch => "flattened model connector has no instance terminal",
+            Self::DuplicateConnectorRadical => "logical connector radical is used more than once",
+            Self::InvalidConnectorVectorIndex => {
+                "logical connector vector index must contain only ASCII digits"
+            }
+            Self::ConnectorVectorIndexOverflow => {
+                "logical connector vector index exceeds the supported integer range"
+            }
+            Self::NonContiguousConnectorVector => {
+                "logical connector vector radical is not contiguous"
+            }
+            Self::InvalidConnectorVectorOrder => {
+                "logical connector vector indices do not follow a constant unit step"
+            }
             Self::InvalidFigure => "logical figure handle is foreign or stale",
             Self::InvalidSignal => "logical signal handle is foreign or stale",
             Self::InvalidConnector => "logical connector handle is foreign or stale",
