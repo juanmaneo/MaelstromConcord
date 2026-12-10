@@ -64,8 +64,8 @@ exist in `abe`, `abl`, `abt`, `abv`, `aut`, `bdd`, `beh`, `bhl`, `btr`, `bvl`, `
 than package-wide parity. BEH includes owned behavior records, list operations, attribute/VHDL helpers,
 diagnostics and CST sorted sets; ABT includes expression freeing, dependency collection and auxiliary
 removal, while BDD/GEX construction still needs circuit and node ownership. MBK now includes the owned
-logical netlist model, transistor/passive records, aliases, renaming, and flattening; RCN and file I/O
-remain unported. `fks`, `ctp`, and `rtd` have per-package inventories documenting why their installed
+logical netlist model, transistor/passive records, aliases, renaming, flattening, and partial RCN
+parasitic networks; file I/O remains unported. `fks`, `ctp`, and `rtd` have per-package inventories documenting why their installed
 APIs remain unported. The other package namespaces currently record their exported header surface only.
 Per-slice details are tracked in
 [`docs/inventory/`](inventory/). A header being installed does not establish that every contained
