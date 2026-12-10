@@ -1,3 +1,5 @@
+use std::num::NonZeroI64;
+
 /// Header files installed by the upstream Alliance `elp` package.
 pub const UPSTREAM_HEADERS: &[&str] = &["elp.h"];
 
@@ -258,6 +260,37 @@ impl Language {
 /// The default diagnostic language selected by Alliance ELP.
 pub const DEFAULT_LANGUAGE: Language = Language::English;
 
+/// The MBK transistor polarity (`TRANSN` / `TRANSP`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChannelPolarity {
+    /// N-type transistor (`TRANSN`).
+    N,
+    /// P-type transistor (`TRANSP`).
+    P,
+}
+
+impl ChannelPolarity {
+    /// Returns the ELP table row selected by the model family, like `elp.c`.
+    #[must_use]
+    pub const fn transistor_type(self, model: SimulatorModel) -> TransistorType {
+        match (model, self) {
+            (SimulatorModel::Mos, Self::N) => TransistorType::Nmos,
+            (SimulatorModel::Mos, Self::P) => TransistorType::Pmos,
+            (SimulatorModel::Mes, Self::N) => TransistorType::Emes,
+            (SimulatorModel::Mes, Self::P) => TransistorType::Dmes,
+        }
+    }
+}
+
+/// Whether the gate shares a signal with each diffusion terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GridShorts {
+    /// Gate and drain share a signal.
+    pub drain: bool,
+    /// Gate and source share a signal.
+    pub source: bool,
+}
+
 /// Mutable ELP numeric parameters with the upstream global-table defaults.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TechnologyParameters {
@@ -320,6 +353,53 @@ impl TechnologyParameters {
         value: f64,
     ) {
         self.capacitance[transistor.index()][parameter.index()] = value;
+    }
+
+    /// Computes the gate capacitance of a transistor (`elpLotrsCapaGrid`).
+    ///
+    /// `model` is the global `elpModelType` and `polarity` the MBK transistor
+    /// type; together they select the table row. `width` and `length` are in
+    /// lambda units and `scale` is `SCALE_X`. MOS devices use the area term
+    /// `CGS` plus the perimeter term `CGP`; MESFETs add the `CSGD`/`CSGS` area
+    /// term of each terminal not shorted to the gate. The `double` sum is
+    /// rounded to `f32`, like the C `float` return.
+    #[must_use]
+    pub fn grid_capacitance(
+        &self,
+        model: SimulatorModel,
+        polarity: ChannelPolarity,
+        width: i64,
+        length: i64,
+        scale: NonZeroI64,
+        shorts: GridShorts,
+    ) -> f32 {
+        // Alliance converts geometry to double before the calculation.
+        let scale_value = scale.get() as f64;
+        let width_value = width as f64;
+        let area = width_value * (length as f64) / (scale_value * scale_value);
+        let transistor = polarity.transistor_type(model);
+        let sum = match model {
+            SimulatorModel::Mos => {
+                area * self.capacitance(transistor, CapacitanceParameter::GateArea)
+                    + (2.0 * width_value / scale_value)
+                        * self.capacitance(transistor, CapacitanceParameter::GatePerimeter)
+            }
+            SimulatorModel::Mes => {
+                let drain = if shorts.drain {
+                    0.0
+                } else {
+                    self.capacitance(transistor, CapacitanceParameter::GateDrain)
+                };
+                let source = if shorts.source {
+                    0.0
+                } else {
+                    self.capacitance(transistor, CapacitanceParameter::GateSource)
+                };
+                area * (drain + source)
+            }
+        };
+        // Alliance returns the double expression as a C float.
+        sum as f32
     }
 
     /// Returns one general simulation value.
