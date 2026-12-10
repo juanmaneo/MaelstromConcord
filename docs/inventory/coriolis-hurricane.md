@@ -55,14 +55,14 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 
 ## BasicLayer and Material
 
-Binding sources: `isobar/PyBasicLayer.cpp`, `isobar/PyMaterial.cpp`; Rust source: `src/maelstrom/database.rs`.
+Binding sources: `isobar/PyBasicLayer.cpp`, `isobar/PyMaterial.cpp`; C++ sources: `hurricane/BasicLayer.cpp`, `hurricane/hurricane/BasicLayer.h`; Rust source: `src/maelstrom/database.rs`.
 
 | Python declaration | Rust surface | Status | Deprecation |
 | --- | --- | --- | --- |
 | `BasicLayer.create(...)` | `DataBase::create_basic_layer` | partial (database-owned constructor) | unknown |
 | `getMaterial()` | `DataBase::get_basic_layer_material` | implemented | unknown |
-| `getBlockageLayer()` | — | missing | unknown |
-| `setBlockageLayer(layer)` | — | missing | unknown |
+| `getBlockageLayer()` | `DataBase::get_basic_layer_blockage_layer` | implemented (returns an optional database-scoped handle and validates stored ownership) | unknown |
+| `setBlockageLayer(layer)` | `DataBase::set_basic_layer_blockage_layer` | implemented (validates live same-technology handles and mirrors target blockage/routing-layer updates) | unknown |
 | `setGds2Layer(code)` | `DataBase::set_basic_layer_gds2_layer` | implemented | unknown |
 | `setGds2Datatype(code)` | `DataBase::set_basic_layer_gds2_datatype` | implemented | unknown |
 | `setRealName(name)` | `DataBase::set_basic_layer_real_name` | implemented | unknown |
@@ -70,6 +70,8 @@ Binding sources: `isobar/PyBasicLayer.cpp`, `isobar/PyMaterial.cpp`; Rust source
 | `Material(code)` | `Material::from_code`, `Material::code` | implemented | unknown |
 
 `DataBase::get_basic_layers` returns valid technology-owned handles in ascending layer-mask order, rejects foreign/stale technology handles, and propagates destruction errors. `DataBase::get_basic_layers_by_mask` uses a `u64` (`Layer::Mask`) and returns layers whose assigned lowest-free bit intersects the query mask; zero returns no layers, and results retain ascending mask order. Destroying a basic layer makes its bit available for reuse. Creating a layer when all 64 bits are occupied returns `DatabaseError::BasicLayerMaskExhausted`. Rust database-scoped `BasicLayerId` handles and Rust string names replace Hurricane object/name pointers. Other layer subclasses remain outside this increment. BasicLayer GDSII metadata setters are ported with the upstream defaults (`0` layer/datatype and `"<not associated>"` real name); Rust getter methods expose the stored values for verification and API use. The active binding registers these setters and contains no explicit deprecation marker.
+
+Source review of the pinned v2.5.4 `BasicLayer.cpp` and `BasicLayer.h` confirms that the getter returns the stored pointer and the inline setter stores its argument, marks the target with `Layer::setBlockage(true)`, and records the source as the target's routing layer. `PyBasicLayer_Methods` actively registers both methods; the setter takes a `BasicLayer` and has no deprecation guard. Rust represents an unset pointer as `None`, mirrors the target-side updates, and rejects stale, foreign, or cross-technology handles with `DatabaseError::InvalidBasicLayer`; that handle/ownership validation is a safe Rust boundary around the unchecked C++ pointers. `is_basic_layer_blockage` exposes the target flag (`Layer.isBlockage` in Python), and `get_basic_layer_routing_layer` exposes the C++ routing pointer; the latter is not registered in Python. Replacement leaves the previous target marked and self-association is accepted. A runtime comparison against the pinned Oracle Python binding confirmed initial state, replacement, target flags, and self-association; routing pointers and invalid-handle behavior were checked against source and Rust integration tests in `tests/maelstrom_basic_layer_metadata.rs`. After target destruction Rust reports a stale association rather than exposing an unchecked dangling pointer.
 
 ## Component, Segment, Horizontal, Vertical, Pad, and Plug
 

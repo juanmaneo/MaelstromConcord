@@ -315,6 +315,9 @@ struct BasicLayer {
     gds2_layer: u32,
     gds2_datatype: u32,
     real_name: String,
+    blockage_layer: Option<BasicLayerId>,
+    is_blockage: bool,
+    routing_layer: Option<BasicLayerId>,
 }
 
 struct Net {
@@ -1698,6 +1701,9 @@ impl DataBase {
             gds2_layer: 0,
             gds2_datatype: 0,
             real_name: "<not associated>".to_owned(),
+            blockage_layer: None,
+            is_blockage: false,
+            routing_layer: None,
         }));
         Ok(id)
     }
@@ -1788,6 +1794,110 @@ impl DataBase {
     pub fn get_basic_layer_material(&self, id: BasicLayerId) -> Result<Material, DatabaseError> {
         self.ensure_alive()?;
         Ok(self.basic_layer(id)?.material)
+    }
+
+    /// Returns this basic layer's associated blockage layer.
+    ///
+    /// An unset association is returned as `None`. The stored target is checked for liveness and
+    /// ownership by the same technology.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed,
+    /// [`DatabaseError::InvalidTechnology`] if the source layer's technology is invalid, or
+    /// [`DatabaseError::InvalidBasicLayer`] if the source or associated layer is stale, foreign,
+    /// or not owned by the source layer's technology.
+    pub fn get_basic_layer_blockage_layer(
+        &self,
+        id: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        let blockage_layer_id = self.basic_layer(id)?.blockage_layer;
+        self.validate_basic_layer_link(id, blockage_layer_id)
+    }
+
+    /// Returns whether the layer has been marked as a blockage.
+    ///
+    /// # Errors
+    /// Returns [`DatabaseError::Destroyed`] for a destroyed database or
+    /// [`DatabaseError::InvalidBasicLayer`] for a stale or foreign layer.
+    pub fn is_basic_layer_blockage(&self, id: BasicLayerId) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        Ok(self.basic_layer(id)?.is_blockage)
+    }
+
+    /// Returns the recorded routing layer, if present and still valid.
+    ///
+    /// # Errors
+    /// Returns [`DatabaseError::Destroyed`] for a destroyed database,
+    /// [`DatabaseError::InvalidTechnology`] for an invalid technology, or
+    /// [`DatabaseError::InvalidBasicLayer`] for an invalid layer or association.
+    pub fn get_basic_layer_routing_layer(
+        &self,
+        id: BasicLayerId,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        self.ensure_alive()?;
+        let routing_layer_id = self.basic_layer(id)?.routing_layer;
+        self.validate_basic_layer_link(id, routing_layer_id)
+    }
+
+    fn validate_basic_layer_link(
+        &self,
+        id: BasicLayerId,
+        link: Option<BasicLayerId>,
+    ) -> Result<Option<BasicLayerId>, DatabaseError> {
+        let technology_id = self.basic_layer(id)?.technology;
+        let technology = self.technology(technology_id)?;
+        if !technology.basic_layers.contains(&id) {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+        if let Some(linked_id) = link {
+            let linked = self.basic_layer(linked_id)?;
+            if linked.technology != technology_id || !technology.basic_layers.contains(&linked_id) {
+                return Err(DatabaseError::InvalidBasicLayer);
+            }
+        }
+        Ok(link)
+    }
+
+    /// Associates a blockage layer with this basic layer (Hurricane `setBlockageLayer`).
+    ///
+    /// The target must be a live layer owned by the same technology. As in Hurricane, setting the
+    /// association also marks the target as a blockage layer and records this layer as its routing
+    /// layer. The active Python binding takes a `BasicLayer` argument; this Rust API therefore does
+    /// not use `None` to clear the association.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed,
+    /// [`DatabaseError::InvalidTechnology`] if the source layer's technology is invalid, or
+    /// [`DatabaseError::InvalidBasicLayer`] if either handle is stale, foreign, or not owned by the
+    /// same technology.
+    pub fn set_basic_layer_blockage_layer(
+        &mut self,
+        id: BasicLayerId,
+        blockage_layer_id: BasicLayerId,
+    ) -> Result<(), DatabaseError> {
+        self.ensure_alive()?;
+        let technology_id = self.basic_layer(id)?.technology;
+        let blockage_technology_id = self.basic_layer(blockage_layer_id)?.technology;
+        if technology_id != blockage_technology_id {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+        let belongs_to_technology = {
+            let technology = self.technology(technology_id)?;
+            technology.basic_layers.contains(&id)
+                && technology.basic_layers.contains(&blockage_layer_id)
+        };
+        if !belongs_to_technology {
+            return Err(DatabaseError::InvalidBasicLayer);
+        }
+
+        self.basic_layer_mut(id)?.blockage_layer = Some(blockage_layer_id);
+        let blockage_layer = self.basic_layer_mut(blockage_layer_id)?;
+        blockage_layer.is_blockage = true;
+        blockage_layer.routing_layer = Some(id);
+        Ok(())
     }
 
     pub fn get_basic_layer_minimal_size(&self, id: BasicLayerId) -> Result<Unit, DatabaseError> {
