@@ -2,8 +2,8 @@
 //!
 //! Upstream stores the gauge name and the pin layer name as Hurricane `Name`
 //! objects; they are plain owned `String`s here. The `AllianceFramework`
-//! registry (`CellGaugeMap`), the JSON reader/writer and the inspector records
-//! are not ported.
+//! registry is available as the instance-owned [`super::cell_gauge_registry::CellGaugeMap`].
+//! Explicit default selection, the JSON reader/writer and the inspector records are not ported.
 
 use std::fmt;
 

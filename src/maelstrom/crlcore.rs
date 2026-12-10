@@ -2,6 +2,8 @@
 
 /// Standard-cell gauge (`CRL::CellGauge`).
 pub mod cell_gauge;
+/// Instance-owned cell-gauge registry (`AllianceFramework::CellGaugeMap`).
+pub mod cell_gauge_registry;
 /// Values exported by the upstream `Constant` Python module.
 pub mod constants;
 /// Routing gauge stack (`CRL::RoutingGauge`).
