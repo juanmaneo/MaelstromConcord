@@ -222,8 +222,10 @@ not a claim that each build profile includes them:
 | Optional `coloquinte_pybind` | `coloquinte/CMakeLists.txt:6-8, 58-61` | missing |
 
 The Hurricane database slice now models database-scoped handles and selected `DataBase`, `Technology`,
-`BasicLayer`, `Component`, `Segment`, `Horizontal`, `Vertical`, `Pad`, `Plug`, and `Net` behavior. It
-still lacks Hook/Occurrence/Path and the complete Layer hierarchy; RoutingPad and Pin are not ported.
+`BasicLayer`, `Component`, `Segment`, `Horizontal`, `Vertical`, `Pad`, `Plug`, and `Net` behavior. Its
+technology slice also ports `Technology::addLayerAlias` for basic-layer names, with alias-aware
+`get_basic_layer` lookup. It still lacks Hook/Occurrence/Path and the complete Layer hierarchy;
+RoutingPad and Pin are not ported.
 The CRL gauge slice covers CellGauge, RoutingLayerGauge, RoutingGauge and their checked track arithmetic,
 while registries, JSON, Technology/via resolution and Python bindings remain unported. These ports have
 source-derived integration tests but no Oracle parity tests yet; per-declaration details are in

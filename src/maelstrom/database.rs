@@ -303,6 +303,17 @@ struct Technology {
     name: InternedName,
     basic_layers: Vec<BasicLayerId>,
     basic_layer_names: HashMap<InternedName, BasicLayerId>,
+    layer_aliases: HashMap<InternedName, BasicLayerId>,
+}
+
+impl Technology {
+    /// Mirrors `Technology::getLayer(Name)`: real layer names win over aliases.
+    fn find_layer(&self, name: &str) -> Option<BasicLayerId> {
+        self.basic_layer_names
+            .get(name)
+            .or_else(|| self.layer_aliases.get(name))
+            .copied()
+    }
 }
 
 struct BasicLayer {
@@ -1625,6 +1636,7 @@ impl DataBase {
             name,
             basic_layers: Vec::new(),
             basic_layer_names: HashMap::new(),
+            layer_aliases: HashMap::new(),
         }));
         self.technology = Some(id);
         Ok(id)
@@ -1682,7 +1694,7 @@ impl DataBase {
         let name = intern_name(name);
         let (mask, mask_index) = {
             let technology = self.technology(technology_id)?;
-            if technology.basic_layer_names.contains_key(&name) {
+            if technology.find_layer(&name).is_some() {
                 return Err(DatabaseError::DuplicateBasicLayer);
             }
 
@@ -1722,17 +1734,49 @@ impl DataBase {
         Ok(id)
     }
 
+    /// Returns the basic layer named `name`, resolving layer aliases added with
+    /// [`DataBase::add_layer_alias`] after real layer names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign.
     pub fn get_basic_layer(
         &self,
         technology_id: TechnologyId,
         name: &str,
     ) -> Result<Option<BasicLayerId>, DatabaseError> {
         self.ensure_alive()?;
-        Ok(self
-            .technology(technology_id)?
-            .basic_layer_names
-            .get(name)
-            .copied())
+        Ok(self.technology(technology_id)?.find_layer(name))
+    }
+
+    /// Ports `Technology::addLayerAlias(reference, alias)`.
+    ///
+    /// Returns `Ok(true)` when `alias` now resolves to the layer that `reference` (a layer name or
+    /// an existing alias) resolves to. Returns `Ok(false)`, leaving the technology unchanged, when
+    /// `alias` already names a layer or alias, or when `reference` resolves to nothing; upstream
+    /// reports these two cases only on `cerr`. Aliases are dropped with their target layer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DatabaseError::Destroyed`] if the database was destroyed or
+    /// [`DatabaseError::InvalidTechnology`] if the technology handle is stale or foreign.
+    pub fn add_layer_alias(
+        &mut self,
+        technology_id: TechnologyId,
+        reference: &str,
+        alias: &str,
+    ) -> Result<bool, DatabaseError> {
+        self.ensure_alive()?;
+        let technology = self.technology_mut(technology_id)?;
+        if technology.find_layer(alias).is_some() {
+            return Ok(false);
+        }
+        let Some(target) = technology.find_layer(reference) else {
+            return Ok(false);
+        };
+        technology.layer_aliases.insert(intern_name(alias), target);
+        Ok(true)
     }
 
     /// Returns this technology's basic layers in ascending layer-mask order.
@@ -2036,7 +2080,7 @@ impl DataBase {
             .get_mut(technology_id.index)
             .and_then(Option::as_mut)
             .ok_or(DatabaseError::InvalidTechnology)?;
-        if technology.basic_layer_names.contains_key(&name) {
+        if technology.find_layer(&name).is_some() {
             return Err(DatabaseError::DuplicateBasicLayer);
         }
         technology.basic_layer_names.remove(&layer.name);
@@ -2054,6 +2098,7 @@ impl DataBase {
         let technology = self.technology_mut(technology_id)?;
         technology.basic_layers.retain(|candidate| *candidate != id);
         technology.basic_layer_names.remove(&name);
+        technology.layer_aliases.retain(|_, target| *target != id);
         self.basic_layers[id.index] = None;
         Ok(())
     }

@@ -29,14 +29,14 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | `getDataBase()` | — | missing | unknown |
 | `getName()` | `DataBase::get_technology_name` | implemented | unknown |
 | `getLayer(name)` | — | missing | unknown |
-| `getBasicLayer(name)` | `DataBase::get_basic_layer` | partial (ID-based lookup only) | unknown |
+| `getBasicLayer(name)` | `DataBase::get_basic_layer` | partial (ID-based lookup only; resolves real names first, then layer aliases, as `Technology::getLayer(Name)` does) | unknown |
 | `getRegularLayer(name)` | — | missing | unknown |
 | `getViaLayer(name)` | — | missing | unknown |
 | `getLayers()` | — | missing | unknown |
 | `getBasicLayers(mask)` | `DataBase::get_basic_layers_by_mask(technology, u64)` | implemented (64-bit mask filtering in ascending layer-mask order; Rust IDs replace pointers) | unknown |
 | `getRegularLayers()` | — | missing | unknown |
 | `getViaLayers()` | — | missing | unknown |
-| `addLayerAlias(name, layer)` | — | missing | unknown |
+| `addLayerAlias(reference, alias)` | `DataBase::add_layer_alias(technology, reference, alias) -> Result<bool, DatabaseError>` | implemented (basic layers only; see note below) | unknown |
 | `getMetalAbove(layer)` | — | missing | unknown |
 | `getMetalBelow(layer)` | — | missing | unknown |
 | `getCutAbove(layer)` | — | missing | unknown |
@@ -52,6 +52,8 @@ Binding source: `isobar/PyTechnology.cpp`; Rust source: `src/maelstrom/database.
 | `getDeviceDescriptor(name)` | — | missing | unknown |
 | `addDeviceDescriptor(...)` | — | missing | unknown |
 | `destroy()` | `DataBase::destroy_technology` | implemented | unknown |
+
+`Technology::addLayerAlias` (`hurricane/Technology.cpp`, `PyTechnology.cpp` `PyTechnology_addLayerAlias`, registered in `PyTechnology_Methods`; commit `e5baf38a394a81eddf2337dc3779161e321a60b4`) returns false, with a `cerr` error, when `alias` already resolves to a layer or alias, or when `reference` resolves to nothing; otherwise it maps `alias` to the layer `reference` resolves to (a real name or an existing alias). Rust returns the same `bool` and leaves the technology unchanged on false; the `cerr` text is not reproduced. Alias names are checked by `Layer` creation and `Layer::setName` through `getLayer`, so `create_basic_layer` and `set_basic_layer_name` now reject names held by an alias with `DatabaseError::DuplicateBasicLayer`. Upstream never removes aliases when a layer is destroyed and keeps a dangling pointer; Rust drops aliases with their target layer so lookups return `None`. No Oracle runtime comparison was run; tests are source-derived (`tests/maelstrom_technology_alias.rs`).
 
 ## BasicLayer and Material
 
