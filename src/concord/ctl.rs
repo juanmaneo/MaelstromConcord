@@ -90,6 +90,32 @@ impl SourceLineList {
         }
     }
 
+    /// Renders the list like Alliance `viewctlline` would print it to stdout.
+    ///
+    /// A source name is printed whenever it differs from the previous entry's name; the
+    /// comparison starts from a null name, so leading unqualified lines print no name. An
+    /// unqualified line after a named one prints glibc's `(null)` rendering of a null `%s`.
+    #[must_use]
+    pub fn view(&self) -> String {
+        let mut text = String::from("\n--> Line\n\t\tLINE  : ");
+        let mut previous_source: Option<&str> = None;
+        for entry in &self.entries {
+            let source = entry.source.as_deref();
+            if source == previous_source {
+                text.push_str(&format!("  [{}]", entry.line));
+            } else {
+                text.push_str(&format!(
+                    "  {} [{}]",
+                    source.unwrap_or("(null)"),
+                    entry.line
+                ));
+                previous_source = source;
+            }
+        }
+        text.push_str("\n<-- Line");
+        text
+    }
+
     /// Returns the entries in linked-list order.
     #[must_use]
     pub fn entries(&self) -> &[SourceLine] {
