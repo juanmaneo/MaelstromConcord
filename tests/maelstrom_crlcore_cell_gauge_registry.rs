@@ -1,10 +1,16 @@
+use maelstrom_concord::maelstrom::Unit;
 use maelstrom_concord::maelstrom::crlcore::cell_gauge::CellGauge;
 use maelstrom_concord::maelstrom::crlcore::cell_gauge_registry::{
-    CellGaugeMap, CellGaugeSelectionDiagnostic,
+    CellGaugeMap, CellGaugeMatchError, CellGaugeMatchOperation, CellGaugeSelectionDiagnostic,
 };
 
 fn gauge(name: &str) -> CellGauge {
-    CellGauge::new(name, "ALU2", 5, 50, 5).expect("a gauge with a name is created")
+    gauge_with_dimensions(name, 50, 5)
+}
+
+fn gauge_with_dimensions(name: &str, slice_height: Unit, slice_step: Unit) -> CellGauge {
+    CellGauge::new(name, "ALU2", 5, slice_height, slice_step)
+        .expect("a gauge with a name is created")
 }
 
 #[test]
@@ -182,4 +188,107 @@ fn set_cell_gauge_with_no_default_returns_none_and_empty_name_diagnostic() {
         })
     );
     assert_eq!(registry.get_cell_gauge(None), None);
+}
+
+#[test]
+fn match_cell_gauge_uses_exact_geometry_and_reports_misses() {
+    let mut registry = CellGaugeMap::new();
+    let cell_gauge = gauge("sxlib");
+    registry
+        .add_cell_gauge(cell_gauge.clone())
+        .expect("the gauge is added");
+
+    assert_eq!(registry.match_cell_gauge(10, 50), Ok(Some(&cell_gauge)));
+    assert_eq!(
+        registry.match_cell_gauge_by_height(50),
+        Ok(Some(&cell_gauge))
+    );
+    assert_eq!(registry.match_cell_gauge(0, 50), Ok(None));
+    assert_eq!(registry.match_cell_gauge(11, 50), Ok(None));
+    assert_eq!(registry.match_cell_gauge(10, 100), Ok(None));
+    assert_eq!(registry.match_cell_gauge(10, 51), Ok(None));
+    assert_eq!(registry.match_cell_gauge_by_height(0), Ok(None));
+    assert_eq!(registry.match_cell_gauge_by_height(51), Ok(None));
+}
+
+#[test]
+fn match_helpers_choose_the_lexically_first_overlapping_gauge() {
+    let mut registry = CellGaugeMap::new();
+    let zeta = gauge("zeta");
+    let alpha = gauge("alpha");
+    registry
+        .add_cell_gauge(zeta)
+        .expect("the first inserted gauge is added");
+    registry
+        .add_cell_gauge(alpha.clone())
+        .expect("the second inserted gauge is added");
+
+    assert_eq!(registry.match_cell_gauge(10, 50), Ok(Some(&alpha)));
+    assert_eq!(registry.match_cell_gauge_by_height(50), Ok(Some(&alpha)));
+}
+
+#[test]
+fn zero_slice_divisors_return_errors_and_other_helper_ignores_unused_step() {
+    let mut zero_step_registry = CellGaugeMap::new();
+    let zero_step = gauge_with_dimensions("zero-step", 50, 0);
+    zero_step_registry
+        .add_cell_gauge(zero_step.clone())
+        .expect("zero slice dimensions are accepted by CellGauge::create");
+
+    assert_eq!(
+        zero_step_registry.match_cell_gauge(10, 50),
+        Err(CellGaugeMatchError::ZeroSliceStep {
+            gauge_name: "zero-step".to_owned(),
+        })
+    );
+    assert_eq!(
+        zero_step_registry.match_cell_gauge_by_height(50),
+        Ok(Some(&zero_step)),
+        "matchCellGaugeByHeight does not divide by slice step"
+    );
+
+    let mut zero_height_registry = CellGaugeMap::new();
+    zero_height_registry
+        .add_cell_gauge(gauge_with_dimensions("zero-height", 0, 5))
+        .expect("zero slice dimensions are accepted by CellGauge::create");
+    assert_eq!(
+        zero_height_registry.match_cell_gauge(0, 0),
+        Err(CellGaugeMatchError::ZeroSliceHeight {
+            gauge_name: "zero-height".to_owned(),
+        }),
+        "the source computes the height division before testing the width predicate"
+    );
+    assert_eq!(
+        zero_height_registry.match_cell_gauge_by_height(50),
+        Err(CellGaugeMatchError::ZeroSliceHeight {
+            gauge_name: "zero-height".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn signed_division_overflow_returns_a_typed_error() {
+    let mut step_registry = CellGaugeMap::new();
+    step_registry
+        .add_cell_gauge(gauge_with_dimensions("overflow-step", 50, -1))
+        .expect("negative slice steps are stored as supplied");
+    assert_eq!(
+        step_registry.match_cell_gauge(i64::MIN, 50),
+        Err(CellGaugeMatchError::DivisionOverflow {
+            gauge_name: "overflow-step".to_owned(),
+            operation: CellGaugeMatchOperation::WidthBySliceStep,
+        })
+    );
+
+    let mut height_registry = CellGaugeMap::new();
+    height_registry
+        .add_cell_gauge(gauge_with_dimensions("overflow-height", -1, 5))
+        .expect("negative slice heights are stored as supplied");
+    assert_eq!(
+        height_registry.match_cell_gauge_by_height(i64::MIN),
+        Err(CellGaugeMatchError::DivisionOverflow {
+            gauge_name: "overflow-height".to_owned(),
+            operation: CellGaugeMatchOperation::HeightBySliceHeight,
+        })
+    );
 }
